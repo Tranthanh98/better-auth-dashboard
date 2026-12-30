@@ -25,6 +25,8 @@ const FIRST_NAMES = "Aisha Ben Chloe Diego Elena Farid Grace Hiro Ines Jonas Kav
 const LAST_NAMES = "Almeida Bauer Costa Dubois Evans Fischer Garcia Haddad Ito Jensen Kim Lopez Mehta Nguyen Okafor Petrov Rossi Sato Tran Weber".split(" ");
 const COMPANIES = "Bright Cedar Delta Ember Falcon Granite Harbor Indigo Juniper Kite".split(" ");
 const COMPANY_TYPES = "Labs Studio Health Robotics Foods Travel".split(" ");
+const PLANS = { free: 65, pro: 28, enterprise: 7 };
+const DEPARTMENTS = ["Engineering", "Product", "Design", "Sales", "Support", "Operations"];
 /** How common each value is, compared with the others. */
 const COUNTRIES = { US: 24, IN: 13, DE: 11, VN: 10, BR: 7, GB: 7, JP: 5, FR: 5, SG: 4, CA: 4, AU: 3, NG: 3, ES: 2, ID: 2, PL: 1, MX: 1, KR: 1, ZA: 1 };
 const PROVIDERS = { credential: 5, google: 4, github: 3 };
@@ -96,6 +98,7 @@ for (let index = 1; index <= USERS; index++) {
   }
   const createdAt = new Date(getTime(signUpDay));
   const isBanned = index % 75 === 0;
+  const plan = pickWeighted(PLANS);
   users.push({
     id,
     name,
@@ -104,6 +107,9 @@ for (let index = 1; index <= USERS; index++) {
     createdAt,
     updatedAt: createdAt,
     role: "user",
+    company: random() < 0.7 ? `${pick(COMPANIES)} ${pick(COMPANY_TYPES)}` : null,
+    plan,
+    credits: plan === "enterprise" ? 500 : plan === "pro" ? 100 : Math.floor(random() * 25),
     banned: isBanned,
     ...(isBanned && {
       banReason: pick(["Spam", "Abusive messages", "Payment fraud"]),
@@ -204,12 +210,15 @@ const members: (typeof schema.member.$inferInsert)[] = [];
 const invitations: (typeof schema.invitation.$inferInsert)[] = [];
 for (let index = 0; index < ORGANIZATIONS; index++) {
   const id = `${PREFIX}organization-${index}`;
-  const name = `${COMPANIES[index % COMPANIES.length]} ${COMPANY_TYPES[Math.floor(index / COMPANIES.length)]}`;
+  const industry = COMPANY_TYPES[Math.floor(index / COMPANIES.length)];
+  const name = `${COMPANIES[index % COMPANIES.length]} ${industry}`;
   const createdAt = new Date(getTime(today - Math.floor(random() ** 1.5 * 200)));
   organizations.push({
     id,
     name,
     slug: `${PREFIX}${name.toLowerCase().replace(" ", "-")}`,
+    industry,
+    seats: pick([5, 10, 25, 50]),
     createdAt,
   });
   const size = 1 + Math.floor(random() ** 2 * 30);
@@ -219,6 +228,7 @@ for (let index = 0; index < ORGANIZATIONS; index++) {
       organizationId: id,
       userId: users[index * 40 + i].id,
       role: i === 0 ? "owner" : random() < 0.15 ? "admin" : "member",
+      department: random() < 0.8 ? pick(DEPARTMENTS) : null,
       createdAt,
     });
   }

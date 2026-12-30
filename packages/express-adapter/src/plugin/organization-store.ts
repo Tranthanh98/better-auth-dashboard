@@ -13,6 +13,7 @@ import {
   type AdminUser,
   type DashboardAccess,
 } from "./access.js";
+import { getCustomFieldValues } from "./custom-fields.js";
 
 const BATCH_SIZE = 100;
 const MAX_INVITATIONS = 1000;
@@ -55,7 +56,10 @@ export function parseMetadata(metadata: StoredOrganization["metadata"]) {
 }
 
 /** Explicit projections, so app-specific private fields are never exposed. */
-export function toOrganization(organization: StoredOrganization) {
+export function toOrganization(
+  organization: StoredOrganization,
+  context?: AuthContext
+) {
   return {
     id: organization.id,
     name: organization.name,
@@ -63,6 +67,9 @@ export function toOrganization(organization: StoredOrganization) {
     logo: organization.logo ?? null,
     metadata: parseMetadata(organization.metadata),
     createdAt: organization.createdAt,
+    ...(context && {
+      customFields: getCustomFieldValues(context, "organization", organization),
+    }),
   };
 }
 
@@ -70,7 +77,8 @@ export function toOrganization(organization: StoredOrganization) {
 export function toMember(
   member: Member,
   user: Pick<AdminUser, "id" | "name" | "email" | "image"> | null | undefined,
-  { canListUsers }: DashboardAccess
+  { canListUsers }: DashboardAccess,
+  context?: AuthContext
 ) {
   return {
     id: member.id,
@@ -78,14 +86,18 @@ export function toMember(
     organizationId: member.organizationId,
     role: member.role,
     createdAt: member.createdAt,
-    user: user && canListUsers
-      ? {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          image: user.image ?? null,
-        }
-      : null,
+    user:
+      user && canListUsers
+        ? {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            image: user.image ?? null,
+          }
+        : null,
+    ...(context && {
+      customFields: getCustomFieldValues(context, "member", member),
+    }),
   };
 }
 

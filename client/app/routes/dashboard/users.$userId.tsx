@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { AuditHistory } from "@/components/audit-history";
 import { Avatar } from "@/components/avatar";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { CustomFieldsPanel } from "@/components/custom-fields";
 import { ErrorMessage, Loading, PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Card, Panel } from "@/components/ui/card";
@@ -17,6 +18,7 @@ import {
   fetchUser,
   fetchUserSummary,
   unwrap,
+  userCustomFields,
   type UserSummary,
 } from "../../lib/dashboard-api";
 import {
@@ -206,6 +208,24 @@ function UserDetail({ userId }: { userId: string }) {
         >
           <div className="grid gap-4">
             <Account user={user} summary={summary.data} />
+            {summary.data && (
+              <CustomFieldsPanel
+                fields={access.customFields.user}
+                values={summary.data.customFields}
+                canEdit={canUser("update") && !isProtected}
+                isDisabled={isLocked}
+                onSave={async (fields) => {
+                  try {
+                    await userCustomFields.update(userId, fields);
+                  } catch (err) {
+                    setVersion((current) => current + 1);
+                    throw err;
+                  }
+                  setActionError(null);
+                  await refresh();
+                }}
+              />
+            )}
             {summary.data && (
               <UserSecurity
                 userId={userId}

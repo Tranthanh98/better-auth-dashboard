@@ -47,6 +47,7 @@ export interface Organization {
   metadata: Record<string, unknown> | null;
   createdAt: string;
   memberCount: number;
+  customFields?: Record<string, unknown>;
 }
 
 export interface Member {
@@ -57,6 +58,7 @@ export interface Member {
   createdAt: string;
   /** Null when the admin may not list users. */
   user: Pick<User, "id" | "name" | "email" | "image"> | null;
+  customFields?: Record<string, unknown>;
 }
 
 export interface Invitation {

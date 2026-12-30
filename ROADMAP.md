@@ -34,7 +34,7 @@ Every feature must keep these true:
 
 - [x] Linked accounts (Google, GitHub and others) and organizations of a user
 - [x] Two-factor status and passkeys, with help for users who lost their phone
-- [ ] View and edit `additionalFields` of users, organizations and members
+- [x] View and edit `additionalFields` of users, organizations and members
 - [x] Overview with sign-up charts and a list of things that need attention
 - [x] Sign-ins, active users, retention and a world map, opt-in
 - [ ] Bulk actions and CSV export for users

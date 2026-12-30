@@ -54,6 +54,7 @@ UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
 
 - **Overview:** user growth, sign-in methods, active sessions and a short list of things that need your attention
 - **Users:** search, filter, create, edit, ban, delete, set a password, impersonate
+- **Additional fields:** view and edit `additionalFields` on users, organizations and members
 - **Sign-in security:** see who uses two-factor authentication and passkeys, and help users who lost their phone
 - **Sessions:** view and revoke
 - **Organizations:** view and manage every organization, including those you do not belong to
@@ -85,6 +86,7 @@ adminDashboard({
 | `protectHigherRoles` | `true` | Admins cannot act on users who can do more than they can. See [Limited roles](#limited-roles). |
 | `auditLog` | `false` | Records what admins do, and optionally sign-ins and other account events. See [Audit log](#audit-log). |
 | `analytics` | `false` | Counts sign-ins, active users and countries. See [Analytics](#analytics). |
+| `editableFields` | none | Additional fields with `input: false` that admins may change. See [Additional fields](#additional-fields). |
 
 Set `loginUrl` if your admins use social login, passkeys or two-factor authentication. The built-in form only supports email and password.
 
@@ -140,6 +142,30 @@ Good to know:
 - Admins cannot use them on their own account. They change it in your app, which asks for their password.
 - The user is not told. Send them an email if your policy requires it.
 - Turning off two-factor authentication also forgets the user's trusted devices. This is not possible if your app keeps verification values only in secondary storage or stores them hashed. If the user turns it on again, devices that they trusted before then skip the second step until that trust ends, after 30 days by default.
+
+## Additional fields
+
+If your app defines `additionalFields` on users, organizations or members, the dashboard shows them on the user and organization pages, on member rows and in the forms for new users and organizations.
+
+Fields with `input: false` are read-only by default. To let admins change specific ones in the dashboard, list them in `editableFields`:
+
+```ts
+adminDashboard({
+  editableFields: {
+    user: ["plan", "credits"],
+    organization: ["seats"],
+    member: ["department"],
+  },
+});
+```
+
+Good to know:
+
+- **Hidden fields:** fields with `returned: false` are never sent to the browser, not even their names. Any field without `returned: false` is visible to every admin who can view that user or organization.
+- **Validation:** types, required fields and `validator.input` (sync or async) are checked by the server before saving. Changes are recorded in the audit log with the field names only, never the values.
+- **Not a permission boundary:** `editableFields` prevents mistakes in the dashboard, but an admin who can create or update users can still send any field directly to Better Auth's `/admin/create-user` or `/admin/update-user` endpoints.
+- **Read-only types:** fields with `bigint: true` or an unknown type are shown, but cannot be edited in the dashboard.
+- **Creating organizations:** organizations cannot be created in the dashboard when the app has a required organization field without a default value that is a `date` or has `input: false`, because Better Auth's create endpoint does not accept it.
 
 ## Theme
 

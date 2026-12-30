@@ -1,8 +1,14 @@
-import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { AuditHistory } from "@/components/audit-history";
 import { Avatar } from "@/components/avatar";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import {
+  CustomFieldsDialog,
+  CustomFieldsList,
+  CustomFieldsPanel,
+  summarizeCustomFields,
+} from "@/components/custom-fields";
 import { ErrorMessage, Loading, PageHeader } from "@/components/page";
 import { Pagination } from "@/components/pagination";
 import {
@@ -11,6 +17,7 @@ import {
 } from "@/components/require-organizations";
 import { Button } from "@/components/ui/button";
 import { Card, Panel } from "@/components/ui/card";
+import { Dialog, DialogFooter } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
 import {
@@ -23,6 +30,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAccess } from "../../contexts/auth-context";
+import type { Member } from "../../lib/auth-client";
 import { organizations } from "../../lib/dashboard-api";
 import { formatDate, formatNumber } from "../../lib/format";
 import { getErrorMessage, useQuery } from "../../lib/hooks";
@@ -48,18 +56,35 @@ function OrganizationDetail({
   access: OrganizationAccess;
 }) {
   const navigate = useNavigate();
-  const { canListUsers } = useAccess();
+  const location = useLocation();
+  const initialWarning =
+    (location.state as { warning?: string } | null)?.warning ?? null;
+  const { canListUsers, customFields } = useAccess();
+  const memberFields = customFields.member;
+  const hasMemberFields = memberFields.length > 0;
+  const canEditMemberFields =
+    access.canManage && memberFields.some((field) => field.isEditable);
+  const hasMemberActions = access.canManage || hasMemberFields;
   const [membersPage, setMembersPage] = useState(1);
   const [invitationsPage, setInvitationsPage] = useState(1);
   const [dialog, setDialog] = useState<
     | { type: "invite" }
     | { type: "delete" }
     | { type: "remove"; memberId: string; name: string }
+    | { type: "member-fields"; member: Member; name: string }
     | null
   >(null);
   const [isBusy, setIsBusy] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(initialWarning);
   const [historyVersion, setHistoryVersion] = useState(0);
+
+  useEffect(() => {
+    if (!initialWarning) return;
+    navigate(`${location.pathname}${location.search}`, {
+      replace: true,
+      state: null,
+    });
+  }, [initialWarning, location.pathname, location.search, navigate]);
 
   const organization = useQuery(orgId, () => organizations.get(orgId));
   const members = useQuery(`${orgId}:${membersPage}`, () =>
@@ -84,7 +109,8 @@ function OrganizationDetail({
     ]);
   };
   /** For dialogs: they show errors themselves. */
-  const confirm = (action: (form: FormData) => Promise<unknown>) =>
+  const confirm =
+    (action: (form: FormData) => Promise<unknown>) =>
     async (form: FormData) => {
       try {
         await action(form);
@@ -157,7 +183,9 @@ function OrganizationDetail({
             [
               [
                 "Organization ID",
-                <span className="font-mono text-[13px] break-all">{org.id}</span>,
+                <span className="font-mono text-[13px] break-all">
+                  {org.id}
+                </span>,
               ],
               ["Created", formatDate(org.createdAt)],
               ["Members", formatNumber(org.memberCount)],
@@ -171,6 +199,23 @@ function OrganizationDetail({
         </dl>
       </Card>
 
+      <CustomFieldsPanel
+        fields={customFields.organization}
+        values={org.customFields ?? {}}
+        canEdit={access.canManage}
+        isDisabled={isBusy}
+        onSave={async (fields) => {
+          try {
+            await organizations.update(orgId, { customFields: fields });
+          } catch (error) {
+            setHistoryVersion((version) => version + 1);
+            throw error;
+          }
+          setActionError(null);
+          await refresh();
+        }}
+      />
+
       <Panel title="Members">
         {members.error && (
           <p role="alert" className="text-destructive p-4">
@@ -183,7 +228,7 @@ function OrganizationDetail({
               <TableHead>User</TableHead>
               <TableHead>Role</TableHead>
               <TableHead>Joined</TableHead>
-              {access.canManage && (
+              {hasMemberActions && (
                 <TableHead>
                   <span className="sr-only">Actions</span>
                 </TableHead>
@@ -194,6 +239,9 @@ function OrganizationDetail({
             {members.data?.members.map((member) => {
               const name =
                 member.user?.name || member.user?.email || member.userId;
+              const fieldSummary = hasMemberFields
+                ? summarizeCustomFields(memberFields, member.customFields)
+                : "";
               // Custom roles and combinations such as "admin,owner".
               const roles = access.roles.includes(member.role)
                 ? access.roles
@@ -221,6 +269,11 @@ function OrganizationDetail({
                         {name}
                       </span>
                     )}
+                    {fieldSummary && (
+                      <p className="text-muted-foreground mt-1 truncate text-[13px]">
+                        {fieldSummary}
+                      </p>
+                    )}
                   </TableCell>
                   <TableCell>
                     {access.canManage ? (
@@ -231,7 +284,11 @@ function OrganizationDetail({
                         onChange={(event) => {
                           const role = event.target.value;
                           void run(() =>
-                            organizations.updateMemberRole(orgId, member.id, role)
+                            organizations.updateMemberRole(
+                              orgId,
+                              member.id,
+                              role
+                            )
                           );
                         }}
                         className="h-8 w-auto"
@@ -247,25 +304,53 @@ function OrganizationDetail({
                   <TableCell className="text-muted-foreground">
                     {formatDate(member.createdAt)}
                   </TableCell>
-                  {access.canManage && (
+                  {hasMemberActions && (
                     <TableCell className="text-right">
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        onClick={() =>
-                          setDialog({ type: "remove", memberId: member.id, name })
-                        }
-                        disabled={isBusy}
-                      >
-                        Remove
-                      </Button>
+                      <div className="flex justify-end gap-2">
+                        {hasMemberFields && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={isBusy}
+                            onClick={() =>
+                              setDialog({
+                                type: "member-fields",
+                                member,
+                                name,
+                              })
+                            }
+                          >
+                            {canEditMemberFields
+                              ? "Edit fields"
+                              : "View fields"}
+                          </Button>
+                        )}
+                        {access.canManage && (
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            onClick={() =>
+                              setDialog({
+                                type: "remove",
+                                memberId: member.id,
+                                name,
+                              })
+                            }
+                            disabled={isBusy}
+                          >
+                            Remove
+                          </Button>
+                        )}
+                      </div>
                     </TableCell>
                   )}
                 </TableRow>
               );
             })}
             {members.data?.members.length === 0 && (
-              <TableMessage columns={4}>No members</TableMessage>
+              <TableMessage columns={hasMemberActions ? 4 : 3}>
+                No members
+              </TableMessage>
             )}
           </TableBody>
         </Table>
@@ -296,7 +381,9 @@ function OrganizationDetail({
               className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5"
             >
               <div>
-                <p className="break-all">{invitation.email ?? "Email hidden"}</p>
+                <p className="break-all">
+                  {invitation.email ?? "Email hidden"}
+                </p>
                 <p className="text-muted-foreground text-[13px]">
                   {invitation.role} ·{" "}
                   {new Date(invitation.expiresAt) < new Date()
@@ -339,8 +426,8 @@ function OrganizationDetail({
         <Panel title="Danger zone">
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
             <p className="text-muted-foreground">
-              Deletes the organization with its members and invitations. Their user
-              accounts stay.
+              Deletes the organization with its members and invitations. Their
+              user accounts stay.
             </p>
             <Button
               variant="destructive"
@@ -376,6 +463,48 @@ function OrganizationDetail({
           )}
         />
       )}
+      {dialog?.type === "member-fields" &&
+        (canEditMemberFields ? (
+          <CustomFieldsDialog
+            title={`Fields for ${dialog.name}`}
+            fields={memberFields}
+            values={dialog.member.customFields ?? {}}
+            showReadOnly
+            onClose={() => setDialog(null)}
+            onSave={async (fields) => {
+              try {
+                await organizations.updateMemberFields(
+                  orgId,
+                  dialog.member.id,
+                  fields
+                );
+              } catch (error) {
+                setHistoryVersion((version) => version + 1);
+                throw error;
+              }
+              setDialog(null);
+              setActionError(null);
+              await refresh();
+            }}
+          />
+        ) : (
+          <Dialog
+            title={`Fields for ${dialog.name}`}
+            onClose={() => setDialog(null)}
+          >
+            <div className="rounded-md border">
+              <CustomFieldsList
+                fields={memberFields}
+                values={dialog.member.customFields ?? {}}
+              />
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setDialog(null)}>
+                Close
+              </Button>
+            </DialogFooter>
+          </Dialog>
+        ))}
       {dialog?.type === "invite" && (
         <ConfirmDialog
           title="Invite member"
@@ -391,7 +520,9 @@ function OrganizationDetail({
           )}
         >
           <Field label="Email address">
-            {(control) => <Input {...control} name="email" type="email" required />}
+            {(control) => (
+              <Input {...control} name="email" type="email" required />
+            )}
           </Field>
           <Field label="Role">
             {(control) => (

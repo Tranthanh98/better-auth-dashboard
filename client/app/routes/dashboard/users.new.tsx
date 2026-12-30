@@ -1,5 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
+import {
+  createCustomFieldsDraft,
+  CustomFieldsInputs,
+  parseCustomFieldsDraft,
+  type CustomFieldDraft,
+} from "@/components/custom-fields";
 import { ErrorMessage, PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -7,14 +13,23 @@ import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
 import { useAccess } from "../../contexts/auth-context";
 import { adminApi } from "../../lib/auth-client";
-import { can, unwrap } from "../../lib/dashboard-api";
+import { can, unwrap, userCustomFields } from "../../lib/dashboard-api";
 import { getErrorMessage } from "../../lib/hooks";
 
 export default function CreateUserPage() {
   const navigate = useNavigate();
   const access = useAccess();
   const { userRoles, defaultRole } = access;
+  const editableFields = access.customFields.user.filter(
+    (field) => field.isEditable
+  );
   const canSetRole = can(access, "user", "set-role") && userRoles.length > 0;
+  const [initialDraft] = useState<CustomFieldDraft>(() =>
+    createCustomFieldsDraft(editableFields, {}, "create")
+  );
+  const [customDraft, setCustomDraft] =
+    useState<CustomFieldDraft>(initialDraft);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,9 +42,31 @@ export default function CreateUserPage() {
       setError("Passwords do not match");
       return;
     }
+    let customData: Record<string, unknown> = {};
+    if (editableFields.length > 0) {
+      const parsed = parseCustomFieldsDraft(
+        editableFields,
+        customDraft,
+        initialDraft,
+        {},
+        "create"
+      );
+      if (Object.keys(parsed.errors).length > 0) {
+        setFieldErrors(parsed.errors);
+        setError(Object.values(parsed.errors)[0]);
+        return;
+      }
+      customData = parsed.values;
+    }
     setIsSubmitting(true);
     setError(null);
+    setFieldErrors({});
     try {
+      let data: Record<string, unknown> | undefined;
+      if (editableFields.length > 0) {
+        const checked = await userCustomFields.check(customData);
+        if (Object.keys(checked.fields).length > 0) data = checked.fields;
+      }
       const { user } = await unwrap(
         adminApi.createUser({
           email: String(form.get("email")),
@@ -37,6 +74,7 @@ export default function CreateUserPage() {
           name: String(form.get("name")),
           // Without a role, the server uses its default role.
           ...(role && { role: String(role) as "user" | "admin" }),
+          ...(data && { data }),
         })
       );
       navigate(`/users/${encodeURIComponent(user.id)}`);
@@ -61,7 +99,9 @@ export default function CreateUserPage() {
             {(control) => <Input {...control} name="name" autoFocus />}
           </Field>
           <Field label="Email address">
-            {(control) => <Input {...control} name="email" type="email" required />}
+            {(control) => (
+              <Input {...control} name="email" type="email" required />
+            )}
           </Field>
           <Field label="Password" hint="At least 8 characters">
             {(control) => (
@@ -92,7 +132,9 @@ export default function CreateUserPage() {
                 <Select
                   {...control}
                   name="role"
-                  defaultValue={userRoles.includes(defaultRole) ? defaultRole : ""}
+                  defaultValue={
+                    userRoles.includes(defaultRole) ? defaultRole : ""
+                  }
                 >
                   {!userRoles.includes(defaultRole) && (
                     <option value="">Default ({defaultRole})</option>
@@ -103,6 +145,24 @@ export default function CreateUserPage() {
                 </Select>
               )}
             </Field>
+          )}
+          {editableFields.length > 0 && (
+            <CustomFieldsInputs
+              fields={editableFields}
+              draft={customDraft}
+              errors={fieldErrors}
+              mode="create"
+              onChange={(name, value) => {
+                setCustomDraft((current) => ({ ...current, [name]: value }));
+                if (fieldErrors[name]) {
+                  setFieldErrors((current) => {
+                    const next = { ...current };
+                    delete next[name];
+                    return next;
+                  });
+                }
+              }}
+            />
           )}
           <div className="flex justify-end gap-2 pt-1">
             <Button variant="outline" asChild>

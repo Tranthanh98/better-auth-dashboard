@@ -11,11 +11,13 @@ export function Field({
   label,
   hint,
   error,
+  required,
   children,
 }: {
   label: string;
   hint?: ReactNode;
   error?: string | null;
+  required?: boolean;
   children: (props: ControlProps) => ReactNode;
 }) {
   const id = useId();
@@ -24,6 +26,12 @@ export function Field({
     <div className="grid gap-1.5">
       <label htmlFor={id} className="font-medium">
         {label}
+        {required && (
+          <span aria-hidden="true" className="text-destructive">
+            {" "}
+            *
+          </span>
+        )}
       </label>
       {children({
         id,

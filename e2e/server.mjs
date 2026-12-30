@@ -13,6 +13,7 @@ import { adminDashboard } from "better-auth-admin/plugin";
 import Database from "better-sqlite3";
 
 const port = Number(process.env.PORT);
+const withCustomFields = process.env.CUSTOM_FIELDS === "1";
 const db = new Database(":memory:");
 const ac = createAccessControl(defaultStatements);
 const roles = {
@@ -28,6 +29,27 @@ const config = {
   database: db,
   emailAndPassword: { enabled: true },
   rateLimit: { enabled: false },
+  ...(withCustomFields && {
+    user: {
+      additionalFields: {
+        companyName: { type: "string", required: true },
+        plan: {
+          type: ["free", "pro", "enterprise"],
+          defaultValue: "free",
+          input: false,
+        },
+        internalId: { type: "string", input: false, required: false },
+        tags: { type: "string[]", required: false },
+        meta: { type: "json", required: false },
+        secretNote: {
+          type: "string",
+          returned: false,
+          required: false,
+          defaultValue: "never-show-this",
+        },
+      },
+    },
+  }),
   logger: {
     log(level, message) {
       log.push(message);
@@ -36,10 +58,60 @@ const config = {
   },
   plugins: [
     admin({ ac, roles, adminRoles: ["admin", "support"] }),
-    organization(),
+    organization(
+      withCustomFields
+        ? {
+            schema: {
+              organization: {
+                additionalFields: {
+                  industry: { type: "string", required: false },
+                  seats: {
+                    type: "number",
+                    input: false,
+                    defaultValue: 5,
+                    validator: {
+                      input: {
+                        "~standard": {
+                          version: 1,
+                          vendor: "test",
+                          validate: (value) =>
+                            typeof value === "number" && value >= 1
+                              ? { value }
+                              : {
+                                  issues: [
+                                    { message: "Seats must be at least 1" },
+                                  ],
+                                },
+                        },
+                      },
+                    },
+                  },
+                  code: {
+                    type: "string",
+                    required: false,
+                    input: false,
+                    unique: true,
+                  },
+                },
+              },
+              member: {
+                additionalFields: {
+                  department: { type: "string", required: false },
+                },
+              },
+            },
+          }
+        : undefined
+    ),
     twoFactor(),
     passkey(),
-    adminDashboard({ auditLog: { accountEvents: true }, analytics: { countryHeader: "x-test-country" } }),
+    adminDashboard({
+      auditLog: { accountEvents: true },
+      analytics: { countryHeader: "x-test-country" },
+      ...(withCustomFields && {
+        editableFields: { user: ["plan"], organization: ["seats", "code"] },
+      }),
+    }),
   ],
 };
 await (await getMigrations(config)).runMigrations();
@@ -48,7 +120,14 @@ const auth = betterAuth(config);
 const actions = {
   log: () => log,
   async user({ name, email, password, role = "user" }) {
-    const { user } = await auth.api.signUpEmail({ body: { name, email, password } });
+    const { user } = await auth.api.signUpEmail({
+      body: {
+        name,
+        email,
+        password,
+        ...(withCustomFields && { companyName: "Default Co" }),
+      },
+    });
     db.prepare("update user set role = ? where id = ?").run(role, user.id);
     return user;
   },

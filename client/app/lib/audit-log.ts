@@ -23,6 +23,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "organization.create": "Create organization",
   "organization.update": "Update organization",
   "organization.delete": "Delete organization",
+  "organization.update-member": "Update member",
   "organization.update-member-role": "Change member role",
   "organization.remove-member": "Remove member",
   "organization.invite": "Invite member",

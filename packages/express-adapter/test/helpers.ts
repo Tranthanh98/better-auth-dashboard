@@ -22,6 +22,10 @@ interface SetupOptions {
   /** Plugins after the dashboard. */
   lastPlugins?: BetterAuthOptions["plugins"];
   secondaryStorage?: BetterAuthOptions["secondaryStorage"];
+  /** Extra fields sent when setup signs up initial users. */
+  signUpData?: Record<string, unknown>;
+  /** Extra fields sent when setup creates the initial organization. */
+  organizationData?: Record<string, unknown>;
   /** Other options of Better Auth. */
   auth?: Partial<BetterAuthOptions>;
 }
@@ -185,10 +189,20 @@ export async function setup(options: SetupOptions = {}) {
     };
   }
 
-  async function signUp(name: string, role = "user"): Promise<TestUser> {
+  async function signUp(
+    name: string,
+    role = "user",
+    extra: Record<string, unknown> = {}
+  ): Promise<TestUser> {
     const email = `${name}@example.com`;
     const response = await request("POST", "/sign-up/email", {
-      data: { email, password: "password-123", name },
+      data: {
+        email,
+        password: "password-123",
+        name,
+        ...options.signUpData,
+        ...extra,
+      },
     });
     if (response.status !== 200) {
       throw new Error(`Sign up failed: ${JSON.stringify(response.body)}`);
@@ -198,10 +212,19 @@ export async function setup(options: SetupOptions = {}) {
     return { id, email, cookie: response.cookie };
   }
 
-  async function createOrganization(owner: TestUser, name: string) {
+  async function createOrganization(
+    owner: TestUser,
+    name: string,
+    extra: Record<string, unknown> = {}
+  ) {
     const response = await request("POST", "/organization/create", {
       user: owner,
-      data: { name, slug: name.toLowerCase() },
+      data: {
+        name,
+        slug: name.toLowerCase(),
+        ...options.organizationData,
+        ...extra,
+      },
     });
     if (response.status !== 200) {
       throw new Error(`Create failed: ${JSON.stringify(response.body)}`);

@@ -22,6 +22,10 @@ export const user = pgTable("user", {
   banExpires: timestamp("ban_expires", { withTimezone: true }),
   // Two-factor plugin field
   twoFactorEnabled: boolean("two_factor_enabled").default(false),
+  // Additional fields
+  company: text("company"),
+  plan: text("plan").default("free"),
+  credits: integer("credits").default(0),
 });
 
 // Session table - extended with organization fields
@@ -93,6 +97,9 @@ export const organization = pgTable("organization", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .$defaultFn(() => new Date()),
+  // Additional fields
+  industry: text("industry"),
+  seats: integer("seats").default(5),
 });
 
 // Member table - organization membership
@@ -108,6 +115,8 @@ export const member = pgTable("member", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .$defaultFn(() => new Date()),
+  // Additional fields
+  department: text("department"),
 });
 
 // Invitation table - pending organization invitations

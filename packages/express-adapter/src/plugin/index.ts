@@ -27,6 +27,13 @@ import {
   type AuditLogOptions,
 } from "./audit-log.js";
 import { auditActions } from "./audit-actions.js";
+import {
+  createCustomFieldEndpoints,
+  getAllCustomFieldDefinitions,
+  validateEditableFields,
+  validateEditableFieldsOption,
+  type EditableFieldsOptions,
+} from "./custom-fields.js";
 import { attachMiddleware } from "./endpoint-middleware.js";
 import { createFirstAdminEndpoints, SETUP_PATH } from "./first-admin.js";
 import { createOrganizationEndpoints } from "./organization-endpoints.js";
@@ -86,9 +93,19 @@ export interface AdminDashboardOptions {
    * @default false
    */
   analytics?: boolean | AnalyticsOptions;
+  /**
+   * Additional fields with `input: false` that admins may change in the
+   * dashboard, grouped by `user`, `organization` and `member`.
+   */
+  editableFields?: EditableFieldsOptions;
 }
 
-export type { AnalyticsOptions, AuditLogOptions, ThemeOptions };
+export type {
+  AnalyticsOptions,
+  AuditLogOptions,
+  EditableFieldsOptions,
+  ThemeOptions,
+};
 
 /**
  * The endpoints only serve the dashboard, so they are left out of the type.
@@ -130,6 +147,8 @@ export const adminDashboard = (
 ): AdminDashboardPlugin => {
   validateOptions(options);
   validateTheme(options.theme);
+  validateEditableFieldsOption(options.editableFields);
+  const editableFields = options.editableFields;
   const managerRoles = options.organizationManagerRoles ?? ["admin"];
   const auditLog = resolveAuditLogOptions(options.auditLog);
   const analytics = resolveAnalyticsOptions(options.analytics);
@@ -184,6 +203,7 @@ export const adminDashboard = (
           'adminDashboard requires the admin plugin. Add admin() from "better-auth/plugins" to your plugins.'
         );
       }
+      validateEditableFields(context, editableFields);
       attachMiddleware(
         context,
         ["admin", "organization", "admin-dashboard"],
@@ -261,6 +281,10 @@ export const adminDashboard = (
                 ]),
               ],
             },
+            customFields: getAllCustomFieldDefinitions(
+              ctx.context,
+              editableFields
+            ),
           });
         }
       ),
@@ -274,11 +298,12 @@ export const adminDashboard = (
         roles,
       }),
       ...createUserSecurityEndpoints(access),
+      ...createCustomFieldEndpoints(access, editableFields),
       ...createOverviewEndpoints(access, {
         hasAuditLog: auditLog !== null,
         hasAccountEvents: Boolean(accountEvents),
       }),
-      ...createOrganizationEndpoints(access),
+      ...createOrganizationEndpoints(access, editableFields),
       ...(auditLog && createAuditLogEndpoints(access, auditLog)),
       ...(analytics && createAnalyticsEndpoints(access, analytics)),
     },

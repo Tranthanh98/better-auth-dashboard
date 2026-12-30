@@ -101,6 +101,7 @@ describe("overview", () => {
       isProtected: false,
       canImpersonate: true,
       security: { twoFactor: null, passkeys: null },
+      customFields: {},
       activity: null,
       signInMethods: ["credential"],
       organizations: null,

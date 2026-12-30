@@ -3,11 +3,13 @@ import { defineConfig, devices } from "@playwright/test";
 const PORT = 4300;
 /** Its database has no admin until the test for that creates one. */
 const EMPTY_APP_PORT = 4301;
+/** An app with additionalFields on users, organizations and members. */
+const CUSTOM_FIELDS_PORT = 4302;
 
-const startServer = (port) => ({
+const startServer = (port, extra = {}) => ({
   command: "node server.mjs",
   url: `http://localhost:${port}/api/auth/dashboard`,
-  env: { PORT: String(port) },
+  env: { PORT: String(port), ...extra },
 });
 
 export default defineConfig({
@@ -21,5 +23,9 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
     trace: "retain-on-failure",
   },
-  webServer: [startServer(PORT), startServer(EMPTY_APP_PORT)],
+  webServer: [
+    startServer(PORT),
+    startServer(EMPTY_APP_PORT),
+    startServer(CUSTOM_FIELDS_PORT, { CUSTOM_FIELDS: "1" }),
+  ],
 });

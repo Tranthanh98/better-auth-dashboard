@@ -72,12 +72,18 @@ async function getMember({ context, body }: AuditInput) {
   return { member, label: toDetail(user?.email ?? body.memberId) };
 }
 
+function serializeValue(value: unknown) {
+  if (value === undefined || value === null) return "null";
+  if (typeof value === "bigint") return value.toString();
+  return JSON.stringify(value);
+}
+
 function getChangedFields(current: Row | null, data: unknown) {
   if (!data || typeof data !== "object") return undefined;
   return Object.entries(data)
     .filter(
       ([field, value]) =>
-        !current || JSON.stringify(current[field]) !== JSON.stringify(value)
+        !current || serializeValue(current[field]) !== serializeValue(value)
     )
     .map(([field]) => field.slice(0, 100))
     .slice(0, 50);
@@ -212,6 +218,16 @@ export const auditActions: Record<string, AuditAction> = {
       };
     },
   },
+  "/admin-dashboard/user/update-fields": {
+    name: "user.update",
+    describe: async (input) => {
+      const { user, target } = await getUser(input);
+      return {
+        target,
+        details: { fields: getChangedFields(user, input.body.fields) },
+      };
+    },
+  },
   "/organization/create": {
     name: "organization.create",
     describe: ({ body }) => ({
@@ -225,9 +241,33 @@ export const auditActions: Record<string, AuditAction> = {
     name: "organization.update",
     describe: async (input) => {
       const { organization, target } = await getOrganization(input);
+      const data = input.body.data as Row | undefined;
+      const { customFields, ...rest } =
+        data && typeof data === "object" ? data : {};
+      const combined = {
+        ...rest,
+        ...(customFields &&
+        typeof customFields === "object" &&
+        !Array.isArray(customFields)
+          ? (customFields as Row)
+          : {}),
+      };
       return {
         target,
-        details: { fields: getChangedFields(organization, input.body.data) },
+        details: { fields: getChangedFields(organization, combined) },
+      };
+    },
+  },
+  "/admin-dashboard/organization/update-member-fields": {
+    name: "organization.update-member",
+    describe: async (input) => {
+      const { member, label } = await getMember(input);
+      return {
+        ...(await describeOrganization(input)),
+        details: {
+          member: label,
+          fields: getChangedFields(member, input.body.fields),
+        },
       };
     },
   },

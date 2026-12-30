@@ -7,6 +7,26 @@ import {
   type User,
 } from "./auth-client";
 
+export type CustomFieldType =
+  | "string"
+  | "number"
+  | "boolean"
+  | "date"
+  | "json"
+  | "string[]"
+  | "number[]"
+  | "select"
+  | "unknown";
+
+export interface CustomFieldDefinition {
+  name: string;
+  type: CustomFieldType;
+  options: string[] | null;
+  isRequired: boolean;
+  hasDefault: boolean;
+  isEditable: boolean;
+}
+
 export interface Access {
   user: Pick<User, "id" | "name" | "email" | "image" | "role">;
   canListUsers: boolean;
@@ -28,6 +48,11 @@ export interface Access {
     creatorRole: string;
     roles: string[];
   } | null;
+  customFields: {
+    user: CustomFieldDefinition[];
+    organization: CustomFieldDefinition[];
+    member: CustomFieldDefinition[];
+  };
   /**
    * False when the server lacks the adminDashboard() plugin. That only happens
    * with the deprecated Express adapter or a standalone build.
@@ -150,6 +175,7 @@ export interface UserSummary {
     twoFactor: { isEnabled: boolean; lockedUntil: string | null } | null;
     passkeys: Passkey[] | null;
   };
+  customFields: Record<string, unknown>;
   /** True when the user has permissions that this admin lacks. */
   isProtected: boolean;
   /** False for other admins, unless the app allows it. */
@@ -284,6 +310,7 @@ export async function fetchAccess(): Promise<Access | null> {
     defaultRole: "user",
     userRoles: ["user", "admin"],
     organizations: null,
+    customFields: { user: [], organization: [], member: [] },
     hasPlugin: false,
   };
 }
@@ -349,6 +376,18 @@ export const userSecurity = {
     post("/user/delete-passkey", { userId, passkeyId }),
 };
 
+export const userCustomFields = {
+  update: (userId: string, fields: Record<string, unknown>) =>
+    post<{ customFields: Record<string, unknown> }>("/user/update-fields", {
+      userId,
+      fields,
+    }),
+  check: (fields: Record<string, unknown>) =>
+    post<{ fields: Record<string, unknown> }>("/user/check-fields", {
+      fields,
+    }),
+};
+
 export async function fetchUser(userId: string) {
   const data = await unwrap(
     adminApi.listUsers({
@@ -390,9 +429,18 @@ export const organizations = {
       "/organization/invitations",
       { organizationId, status: "pending", ...page }
     ),
+  checkFields: (fields: Record<string, unknown>) =>
+    post<{ fields: Record<string, unknown> }>("/organization/check-fields", {
+      fields,
+    }),
   update: (
     organizationId: string,
-    data: { name: string; slug: string; logo: string | null }
+    data: {
+      name?: string;
+      slug?: string;
+      logo?: string | null;
+      customFields?: Record<string, unknown>;
+    }
   ) => post<Organization>("/organization/update", { organizationId, data }),
   delete: (organizationId: string) =>
     post("/organization/delete", { organizationId }),
@@ -401,6 +449,16 @@ export const organizations = {
       organizationId,
       memberId,
       role,
+    }),
+  updateMemberFields: (
+    organizationId: string,
+    memberId: string,
+    fields: Record<string, unknown>
+  ) =>
+    post<Member>("/organization/update-member-fields", {
+      organizationId,
+      memberId,
+      fields,
     }),
   removeMember: (organizationId: string, memberId: string) =>
     post("/organization/remove-member", { organizationId, memberId }),

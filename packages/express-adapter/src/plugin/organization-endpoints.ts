@@ -1,6 +1,10 @@
 import type { Where } from "better-auth";
 import { APIError, createAuthEndpoint } from "better-auth/api";
-import type { Invitation, Member, Organization } from "better-auth/plugins/organization";
+import type {
+  Invitation,
+  Member,
+  Organization,
+} from "better-auth/plugins/organization";
 import * as z from "zod";
 import {
   createAccessMiddleware,
@@ -8,6 +12,12 @@ import {
   parseRoleList,
   type AdminUser,
 } from "./access.js";
+import {
+  createCheckFieldsEndpoint,
+  saveCustomFields,
+  validateCustomFields,
+  type EditableFieldsOptions,
+} from "./custom-fields.js";
 import {
   assertAnotherOwner,
   badRequest,
@@ -36,7 +46,8 @@ const page = {
 const role = z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]);
 
 export function createOrganizationEndpoints(
-  access: ReturnType<typeof createAccessMiddleware>
+  access: ReturnType<typeof createAccessMiddleware>,
+  editableFields?: EditableFieldsOptions
 ) {
   const read = [access];
   const write = [access, organizationManagerMiddleware];
@@ -115,7 +126,10 @@ export function createOrganizationEndpoints(
           model: "member",
           where: [{ field: "organizationId", value: organizationId }],
         });
-        return ctx.json({ ...toOrganization(organization), memberCount });
+        return ctx.json({
+          ...toOrganization(organization, ctx.context),
+          memberCount,
+        });
       }
     ),
 
@@ -142,23 +156,24 @@ export function createOrganizationEndpoints(
           ctx.context.adapter.count({ model: "member", where }),
         ]);
         const { access: caller } = ctx.context;
-        const users = members.length && caller.canListUsers
-          ? await ctx.context.adapter.findMany<AdminUser>({
-              model: "user",
-              where: [
-                {
-                  field: "id",
-                  operator: "in",
-                  value: members.map((member) => member.userId),
-                },
-              ],
-              limit: members.length,
-            })
-          : [];
+        const users =
+          members.length && caller.canListUsers
+            ? await ctx.context.adapter.findMany<AdminUser>({
+                model: "user",
+                where: [
+                  {
+                    field: "id",
+                    operator: "in",
+                    value: members.map((member) => member.userId),
+                  },
+                ],
+                limit: members.length,
+              })
+            : [];
         const usersById = new Map(users.map((user) => [user.id, user]));
         return ctx.json({
           members: members.map((member) =>
-            toMember(member, usersById.get(member.userId), caller)
+            toMember(member, usersById.get(member.userId), caller, ctx.context)
           ),
           total,
           limit,
@@ -209,6 +224,14 @@ export function createOrganizationEndpoints(
       }
     ),
 
+    dashboardCheckOrganizationFields: createCheckFieldsEndpoint(
+      "/admin-dashboard/organization/check-fields",
+      "organization",
+      write,
+      editableFields,
+      getOrganizationOptions
+    ),
+
     dashboardUpdateOrganization: createAuthEndpoint(
       "/admin-dashboard/organization/update",
       {
@@ -222,6 +245,7 @@ export function createOrganizationEndpoints(
               slug: z.string().trim().min(1),
               logo: z.string().nullable(),
               metadata: z.record(z.string(), z.any()),
+              customFields: z.record(z.string(), z.unknown()),
             })
             .partial()
             .refine((data) => Object.keys(data).length > 0, {
@@ -242,7 +266,23 @@ export function createOrganizationEndpoints(
           user
         );
 
-        let data: Record<string, any> = ctx.body.data;
+        const { customFields, ...standard } = ctx.body.data;
+        const hasCustomFields =
+          customFields !== undefined && Object.keys(customFields).length > 0;
+        if (Object.keys(standard).length === 0 && !hasCustomFields) {
+          throw badRequest("NO_FIELDS", "At least one field is required");
+        }
+        const validatedFields = hasCustomFields
+          ? await validateCustomFields(
+              ctx.context,
+              "organization",
+              customFields,
+              editableFields,
+              { mode: "update" }
+            )
+          : {};
+
+        let data: Record<string, any> = { ...standard, ...validatedFields };
         const result = await hooks?.beforeUpdateOrganization?.({
           organization: data,
           user,
@@ -264,20 +304,24 @@ export function createOrganizationEndpoints(
           }
         }
 
-        const updated = await ctx.context.adapter.update<Organization>({
-          model: "organization",
-          where: [{ field: "id", value: organizationId }],
-          update: {
-            ...data,
-            ...(data.metadata && typeof data.metadata === "object"
-              ? { metadata: JSON.stringify(data.metadata) }
-              : {}),
-          },
-        });
+        const updateOrganization = () =>
+          ctx.context.adapter.update<Organization>({
+            model: "organization",
+            where: [{ field: "id", value: organizationId }],
+            update: {
+              ...data,
+              ...(data.metadata && typeof data.metadata === "object"
+                ? { metadata: JSON.stringify(data.metadata) }
+                : {}),
+            },
+          });
+        const updated = hasCustomFields
+          ? await saveCustomFields(ctx.context, updateOrganization)
+          : await updateOrganization();
         if (!updated) {
           throw badRequest("ORGANIZATION_NOT_FOUND", "Organization not found");
         }
-        const response = toOrganization(updated);
+        const response = toOrganization(updated, ctx.context);
         await hooks?.afterUpdateOrganization?.({
           organization: { ...updated, metadata: response.metadata },
           user,
@@ -303,8 +347,7 @@ export function createOrganizationEndpoints(
           });
         }
         const hooks = options.organizationHooks;
-        const { user, activeOrganizationId, sessionToken } =
-          ctx.context.access;
+        const { user, activeOrganizationId, sessionToken } = ctx.context.access;
         const { organizationId } = ctx.body;
         const organization = await requireOrganization(
           ctx.context,
@@ -382,7 +425,53 @@ export function createOrganizationEndpoints(
           user,
           organization,
         });
-        return ctx.json(toMember(updated, user, ctx.context.access));
+        return ctx.json(
+          toMember(updated, user, ctx.context.access, ctx.context)
+        );
+      }
+    ),
+
+    dashboardUpdateMemberFields: createAuthEndpoint(
+      "/admin-dashboard/organization/update-member-fields",
+      {
+        method: "POST",
+        use: write,
+        body: z.object({
+          organizationId: id,
+          memberId: id,
+          fields: z.record(z.string(), z.unknown()),
+        }),
+      },
+      async (ctx) => {
+        getOrganizationOptions(ctx.context);
+        const { organizationId, memberId, fields } = ctx.body;
+        await requireOrganization(ctx.context, organizationId);
+        const member = await requireMember(
+          ctx.context,
+          organizationId,
+          memberId
+        );
+        const validated = await validateCustomFields(
+          ctx.context,
+          "member",
+          fields,
+          editableFields,
+          { mode: "update" }
+        );
+        const updated = await saveCustomFields(ctx.context, () =>
+          ctx.context.adapter.update<Member>({
+            model: "member",
+            where: [{ field: "id", value: memberId }],
+            update: validated,
+          })
+        );
+        if (!updated) throw badRequest("MEMBER_NOT_FOUND", "Member not found");
+        const user = ctx.context.access.canListUsers
+          ? await ctx.context.internalAdapter.findUserById(member.userId)
+          : null;
+        return ctx.json(
+          toMember(updated, user, ctx.context.access, ctx.context)
+        );
       }
     ),
 
@@ -506,7 +595,7 @@ export function createOrganizationEndpoints(
                 { user, organization, member },
                 ctx.context
               )
-            : options.invitationLimit ?? DEFAULT_INVITATION_LIMIT;
+            : (options.invitationLimit ?? DEFAULT_INVITATION_LIMIT);
         const pendingCount = await adapter.count({
           model: "invitation",
           where: pending,

@@ -10,6 +10,7 @@ import {
   type createAccessMiddleware,
 } from "./access.js";
 import { getLastActivity } from "./analytics.js";
+import { getCustomFieldValues } from "./custom-fields.js";
 import { getUserSecurity } from "./user-security.js";
 import { createUserFilter, USER_STATUSES } from "./user-filter.js";
 
@@ -101,8 +102,9 @@ export function createUserEndpoints(
         const where = [{ field: "userId", value: ctx.query.userId }];
         const hasOrganizations =
           getPluginOptions(ctx.context, "organization") !== null;
-        const [accounts, members, activity, restrictions, security] =
+        const [user, accounts, members, activity, restrictions, security] =
           await Promise.all([
+            ctx.context.internalAdapter.findUserById(ctx.query.userId),
             adapter.findMany<{ providerId: string }>({
               model: "account",
               where,
@@ -144,6 +146,7 @@ export function createUserEndpoints(
           ...restrictions,
           /** Each is null when the app does not use the plugin. */
           security,
+          customFields: getCustomFieldValues(ctx.context, "user", user),
           activity: activity && {
             lastSeenAt: activity.get(ctx.query.userId)?.lastSeenAt ?? null,
             country: activity.get(ctx.query.userId)?.country ?? null,

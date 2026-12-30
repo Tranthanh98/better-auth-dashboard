@@ -46,7 +46,12 @@ describe("turning the audit log on", () => {
 
 describe("recording", () => {
   it("knows every endpoint that changes something", () => {
-    const readOnly = ["/admin/list-user-sessions", "/admin/has-permission"];
+    const readOnly = [
+      "/admin/list-user-sessions",
+      "/admin/has-permission",
+      "/admin-dashboard/user/check-fields",
+      "/admin-dashboard/organization/check-fields",
+    ];
     // Its user is not an admin yet, so it writes its own entry.
     const setup = ["/admin-dashboard/setup/code", "/admin-dashboard/setup/complete"];
     const { endpoints } = adminDashboard({ auditLog: true }) as any;

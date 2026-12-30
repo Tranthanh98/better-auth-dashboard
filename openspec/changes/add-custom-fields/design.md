@@ -30,10 +30,13 @@ Checked in better-auth 1.7.32:
 | --- | --- |
 | `POST /admin-dashboard/user/update-fields` `{ userId, fields }` | `user: ["update"]`, and the guard for higher roles |
 | `POST /admin-dashboard/user/check-fields` `{ fields }` | `user: ["create"]` |
+| `POST /admin-dashboard/organization/check-fields` `{ fields }` | organization manager |
 | `POST /admin-dashboard/organization/update`, new optional `data.customFields` | organization manager, as today |
 | `POST /admin-dashboard/organization/update-member-fields` `{ organizationId, memberId, fields }` | organization manager |
 
-Users are still created through `/admin/create-user`, which has the audit log and role guard, with the values in `data`. Because it checks nothing, the form calls `check-fields` first. That is for useful error messages, not for security: an admin who may create users can already send any value to Better Auth's own endpoint. The same is true for `/admin/update-user`, so `editableFields` prevents mistakes but is not a permission. The README says so.
+Users are still created through `/admin/create-user`, which has the audit log and role guard, with the values in `data`. Because it checks nothing, the form calls `user/check-fields` first. That is for useful error messages, not for security: an admin who may create users can already send any value to Better Auth's own endpoint. The same is true for `/admin/update-user`, so `editableFields` prevents mistakes but is not a permission. The README says so.
+
+Organizations are still created through Better Auth's `/organization/create` endpoint. That endpoint refuses dates sent as text and ignores `input: false` fields, so the form calls `organization/check-fields` first (so invalid values never create an organization), sends the checked values, and saves any dates or `input: false` fields right after with `/admin-dashboard/organization/update`. If that second request still fails (for example a unique value), the dashboard opens the new organization's page and shows that it was created but some fields could not be saved.
 
 ### 4. Checks
 - Unknown, hidden and read-only names are refused with the name in the message (`FIELD_NOT_EDITABLE`).

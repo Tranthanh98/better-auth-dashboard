@@ -1,17 +1,25 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
+import {
+  createCustomFieldsDraft,
+  CustomFieldsInputs,
+  parseCustomFieldsDraft,
+  type CustomFieldDraft,
+} from "@/components/custom-fields";
 import { ErrorMessage } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { organizationApi } from "../lib/auth-client";
+import type { CustomFieldDefinition } from "../lib/dashboard-api";
 import { getErrorMessage, useDebounced, useQuery } from "../lib/hooks";
 
 export interface OrganizationValues {
   name: string;
   slug: string;
   logo: string;
+  customFields?: Record<string, unknown>;
 }
 
 function toSlug(text: string) {
@@ -24,16 +32,25 @@ function toSlug(text: string) {
 /** Creates or edits an organization. New ones get a slug from their name. */
 export function OrganizationForm({
   initial,
+  customFields = [],
   submitLabel,
   cancelTo,
   onSubmit,
 }: {
   initial?: OrganizationValues;
+  customFields?: CustomFieldDefinition[];
   submitLabel: string;
   cancelTo: string;
   onSubmit: (values: OrganizationValues) => Promise<void>;
 }) {
+  const editableFields = customFields.filter((field) => field.isEditable);
   const [form, setForm] = useState(initial ?? { name: "", slug: "", logo: "" });
+  const [initialDraft] = useState<CustomFieldDraft>(() =>
+    createCustomFieldsDraft(editableFields, {}, "create")
+  );
+  const [customDraft, setCustomDraft] =
+    useState<CustomFieldDraft>(initialDraft);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,7 +59,8 @@ export function OrganizationForm({
     form.slug === initial?.slug ? form.slug : toSlug(form.slug);
   const slug = useDebounced(currentSlug, 400);
   const check = useQuery(slug, async () => {
-    if (slug.length < 2 || slug === initial?.slug) return { slug, isTaken: false };
+    if (slug.length < 2 || slug === initial?.slug)
+      return { slug, isTaken: false };
     // After any other error, the server decides when the form is submitted.
     const { error } = await organizationApi.checkSlug({ slug });
     return { slug, isTaken: error?.code === "ORGANIZATION_SLUG_ALREADY_TAKEN" };
@@ -51,13 +69,29 @@ export function OrganizationForm({
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    const values = { ...form, slug: currentSlug };
+    const values: OrganizationValues = { ...form, slug: currentSlug };
     if (values.slug !== initial?.slug && values.slug.length < 2) {
       setError("The slug needs at least 2 characters");
       return;
     }
+    if (editableFields.length > 0) {
+      const parsed = parseCustomFieldsDraft(
+        editableFields,
+        customDraft,
+        initialDraft,
+        {},
+        "create"
+      );
+      if (Object.keys(parsed.errors).length > 0) {
+        setFieldErrors(parsed.errors);
+        setError(Object.values(parsed.errors)[0]);
+        return;
+      }
+      values.customFields = parsed.values;
+    }
     setIsSubmitting(true);
     setError(null);
+    setFieldErrors({});
     try {
       await onSubmit(values);
     } catch (err) {
@@ -111,10 +145,30 @@ export function OrganizationForm({
                 {...control}
                 type="url"
                 value={form.logo}
-                onChange={(event) => setForm({ ...form, logo: event.target.value })}
+                onChange={(event) =>
+                  setForm({ ...form, logo: event.target.value })
+                }
               />
             )}
           </Field>
+          {editableFields.length > 0 && (
+            <CustomFieldsInputs
+              fields={editableFields}
+              draft={customDraft}
+              errors={fieldErrors}
+              mode="create"
+              onChange={(name, value) => {
+                setCustomDraft((current) => ({ ...current, [name]: value }));
+                if (fieldErrors[name]) {
+                  setFieldErrors((current) => {
+                    const next = { ...current };
+                    delete next[name];
+                    return next;
+                  });
+                }
+              }}
+            />
+          )}
           <div className="flex justify-end gap-2 pt-1">
             <Button variant="outline" asChild>
               <Link to={cancelTo}>Cancel</Link>
