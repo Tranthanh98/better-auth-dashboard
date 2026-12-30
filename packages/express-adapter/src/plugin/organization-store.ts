@@ -1,12 +1,16 @@
 import type { AuthContext, Where } from "better-auth";
 import { APIError } from "better-auth/api";
-import type {
-  Invitation,
-  Member,
-  Organization,
-  OrganizationOptions,
+import {
+  getOrgAdapter,
+  type Invitation,
+  type Member,
+  type Organization,
+  type OrganizationOptions,
+  type Team,
+  type TeamMember,
 } from "better-auth/plugins/organization";
 import { defaultRoles } from "better-auth/plugins/organization/access";
+import * as z from "zod";
 import {
   getPluginOptions,
   parseRoleList,
@@ -20,9 +24,17 @@ const MAX_INVITATIONS = 1000;
 /** Better Auth's invitations last 48 hours by default. */
 const EXPIRES_WITHIN = 24 * 60 * 60 * 1000;
 
+export const idSchema = z.string().min(1);
+export const pageSchema = {
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  offset: z.coerce.number().int().min(0).default(0),
+};
+
 type StoredOrganization = Omit<Organization, "metadata"> & {
   metadata?: string | Record<string, unknown> | null;
 };
+
+type StoredTeam = Team & { memberCount?: number } & Record<string, any>;
 
 export function badRequest(code: string, message: string) {
   return new APIError("BAD_REQUEST", { code, message });
@@ -37,6 +49,20 @@ export function getOrganizationOptions(context: AuthContext) {
     throw new APIError("NOT_FOUND", {
       code: "ORGANIZATION_PLUGIN_DISABLED",
       message: "The Better Auth organization plugin is not enabled",
+    });
+  }
+  return options;
+}
+
+export function getTeamsOptions(context: AuthContext) {
+  const options = getPluginOptions<OrganizationOptions>(
+    context,
+    "organization"
+  );
+  if (!options?.teams?.enabled) {
+    throw new APIError("NOT_FOUND", {
+      code: "TEAMS_NOT_ENABLED",
+      message: "Teams are not enabled in this app",
     });
   }
   return options;
@@ -73,11 +99,42 @@ export function toOrganization(
   };
 }
 
+export function toUserSummary(
+  user: Pick<AdminUser, "id" | "name" | "email" | "image"> | null | undefined,
+  { canListUsers }: DashboardAccess
+) {
+  return user && canListUsers
+    ? {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        image: user.image ?? null,
+      }
+    : null;
+}
+
+export async function findUsersById(
+  context: AuthContext,
+  userIds: string[],
+  { canListUsers }: DashboardAccess
+) {
+  if (userIds.length === 0 || !canListUsers) {
+    return new Map<string, AdminUser>();
+  }
+  const uniqueIds = [...new Set(userIds)];
+  const users = await context.adapter.findMany<AdminUser>({
+    model: "user",
+    where: [{ field: "id", operator: "in", value: uniqueIds }],
+    limit: uniqueIds.length,
+  });
+  return new Map(users.map((user) => [user.id, user]));
+}
+
 /** User details follow the admin plugin's `user: list` permission. */
 export function toMember(
   member: Member,
   user: Pick<AdminUser, "id" | "name" | "email" | "image"> | null | undefined,
-  { canListUsers }: DashboardAccess,
+  access: DashboardAccess,
   context?: AuthContext
 ) {
   return {
@@ -86,18 +143,39 @@ export function toMember(
     organizationId: member.organizationId,
     role: member.role,
     createdAt: member.createdAt,
-    user:
-      user && canListUsers
-        ? {
-            id: user.id,
-            name: user.name,
-            email: user.email,
-            image: user.image ?? null,
-          }
-        : null,
+    user: toUserSummary(user, access),
     ...(context && {
       customFields: getCustomFieldValues(context, "member", member),
     }),
+  };
+}
+
+/** Never exposes stored `memberCount` or hidden additional fields. */
+export function toTeam(team: StoredTeam, context?: AuthContext) {
+  return {
+    id: team.id,
+    name: team.name,
+    organizationId: team.organizationId,
+    createdAt: team.createdAt,
+    updatedAt: team.updatedAt ?? null,
+    ...(context && {
+      customFields: getCustomFieldValues(context, "team", team),
+    }),
+  };
+}
+
+/** Never exposes stored `membershipKey`. */
+export function toTeamMember(
+  teamMember: TeamMember,
+  user: Pick<AdminUser, "id" | "name" | "email" | "image"> | null | undefined,
+  access: DashboardAccess
+) {
+  return {
+    id: teamMember.id,
+    teamId: teamMember.teamId,
+    userId: teamMember.userId,
+    createdAt: teamMember.createdAt ?? null,
+    user: toUserSummary(user, access),
   };
 }
 
@@ -146,6 +224,25 @@ export async function requireMember(
   });
   if (!member) throw badRequest("MEMBER_NOT_FOUND", "Member not found");
   return member;
+}
+
+export async function requireTeam(
+  context: AuthContext,
+  options: OrganizationOptions,
+  organizationId: string,
+  teamId: string
+) {
+  const team = await getOrgAdapter(context, options).findTeamById({
+    teamId,
+    organizationId,
+  });
+  if (!team || team.organizationId !== organizationId) {
+    throw new APIError("NOT_FOUND", {
+      code: "TEAM_NOT_FOUND",
+      message: "Team not found",
+    });
+  }
+  return team as Team & Record<string, any>;
 }
 
 /**
@@ -284,6 +381,51 @@ export async function deleteMember(
         }
       }
       if (teams.length < BATCH_SIZE) break;
+    }
+  });
+}
+
+export async function deleteTeam(
+  context: AuthContext,
+  organizationId: string,
+  teamId: string
+) {
+  await context.adapter.transaction(async (trx) => {
+    await trx.deleteMany({
+      model: "teamMember",
+      where: [{ field: "teamId", value: teamId }],
+    });
+    await trx.delete({
+      model: "team",
+      where: [{ field: "id", value: teamId }],
+    });
+    for (let offset = 0; ; offset += BATCH_SIZE) {
+      const invitations = await trx.findMany<
+        Invitation & { teamId?: string | null }
+      >({
+        model: "invitation",
+        where: [
+          { field: "organizationId", value: organizationId },
+          { field: "status", value: "pending" },
+        ],
+        limit: BATCH_SIZE,
+        offset,
+        sortBy: { field: "id", direction: "asc" },
+      });
+      for (const invitation of invitations) {
+        if (!invitation.teamId) continue;
+        const teamIds = invitation.teamId.split(",");
+        if (!teamIds.includes(teamId)) continue;
+        const remaining = teamIds.filter((value) => value !== teamId);
+        await trx.update({
+          model: "invitation",
+          where: [{ field: "id", value: invitation.id }],
+          update: {
+            teamId: remaining.length > 0 ? remaining.join(",") : null,
+          },
+        });
+      }
+      if (invitations.length < BATCH_SIZE) break;
     }
   });
 }

@@ -72,6 +72,25 @@ async function getMember({ context, body }: AuditInput) {
   return { member, label: toDetail(user?.email ?? body.memberId) };
 }
 
+async function getTeam({ context, body }: AuditInput) {
+  const team = await find(context, "team", body.teamId);
+  const inOrg = team?.organizationId === body.organizationId ? team : null;
+  return { team: inOrg, name: toDetail(inOrg?.name) };
+}
+
+function flattenUpdateData(data: unknown) {
+  const record = data && typeof data === "object" ? (data as Row) : {};
+  const { customFields, ...rest } = record;
+  return {
+    ...rest,
+    ...(customFields &&
+    typeof customFields === "object" &&
+    !Array.isArray(customFields)
+      ? (customFields as Row)
+      : {}),
+  };
+}
+
 function serializeValue(value: unknown) {
   if (value === undefined || value === null) return "null";
   if (typeof value === "bigint") return value.toString();
@@ -241,20 +260,14 @@ export const auditActions: Record<string, AuditAction> = {
     name: "organization.update",
     describe: async (input) => {
       const { organization, target } = await getOrganization(input);
-      const data = input.body.data as Row | undefined;
-      const { customFields, ...rest } =
-        data && typeof data === "object" ? data : {};
-      const combined = {
-        ...rest,
-        ...(customFields &&
-        typeof customFields === "object" &&
-        !Array.isArray(customFields)
-          ? (customFields as Row)
-          : {}),
-      };
       return {
         target,
-        details: { fields: getChangedFields(organization, combined) },
+        details: {
+          fields: getChangedFields(
+            organization,
+            flattenUpdateData(input.body.data)
+          ),
+        },
       };
     },
   },
@@ -316,6 +329,63 @@ export const auditActions: Record<string, AuditAction> = {
         details: {
           email: toDetail(invitation?.email),
           role: toRole(invitation?.role),
+        },
+      };
+    },
+  },
+  "/admin-dashboard/organization/create-team": {
+    name: "organization.create-team",
+    describe: async (input) => ({
+      ...(await describeOrganization(input)),
+      details: { team: toDetail(input.body.name) },
+    }),
+    describeResult: (result) => ({
+      details: { team: toDetail(result?.name) },
+    }),
+  },
+  "/admin-dashboard/organization/update-team": {
+    name: "organization.update-team",
+    describe: async (input) => {
+      const { team, name } = await getTeam(input);
+      return {
+        ...(await describeOrganization(input)),
+        details: {
+          team: name,
+          fields: getChangedFields(team, flattenUpdateData(input.body.data)),
+        },
+      };
+    },
+  },
+  "/admin-dashboard/organization/delete-team": {
+    name: "organization.delete-team",
+    describe: async (input) => ({
+      ...(await describeOrganization(input)),
+      details: { team: (await getTeam(input)).name },
+    }),
+  },
+  "/admin-dashboard/organization/add-team-member": {
+    name: "organization.add-team-member",
+    describe: async (input) => ({
+      ...(await describeOrganization(input)),
+      details: {
+        team: (await getTeam(input)).name,
+        member: toDetail(
+          typeof input.body.email === "string"
+            ? input.body.email.toLowerCase()
+            : undefined
+        ),
+      },
+    }),
+  },
+  "/admin-dashboard/organization/remove-team-member": {
+    name: "organization.remove-team-member",
+    describe: async (input) => {
+      const user = await find(input.context, "user", input.body.userId);
+      return {
+        ...(await describeOrganization(input)),
+        details: {
+          team: (await getTeam(input)).name,
+          member: toDetail(user?.email ?? input.body.userId),
         },
       };
     },

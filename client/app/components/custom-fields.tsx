@@ -587,6 +587,7 @@ export function CustomFieldsPanel({
             <Button
               variant="outline"
               size="sm"
+              className="text-foreground"
               disabled={isDisabled}
               onClick={() => setIsEditing(true)}
             >

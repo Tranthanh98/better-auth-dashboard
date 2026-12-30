@@ -13,7 +13,8 @@
 - Limited roles, such as support: the dashboard only shows what a role allows.
 - Sign-in methods and organizations on the user page, and ban durations.
 - Two-factor status and passkeys on the user page. Admins can turn off or unlock two-factor authentication and delete passkeys, for example when a user lost their phone.
-- View and edit `additionalFields` of users, organizations and members, with an `editableFields` option for fields that have `input: false`.
+- View and edit `additionalFields` of users, organizations, members and teams, with an `editableFields` option for fields that have `input: false`.
+- Manage teams inside organizations when teams are enabled in Better Auth's organization plugin: list, create, rename and delete teams, add and remove team members, run team hooks, enforce limits and record changes in the audit log.
 - Bulk actions on the users page: select up to 100 users across pages to ban, unban, sign out everywhere or delete them, with progress, stopping and per-user failure reasons.
 - Export matching users as CSV (up to 10,000 rows), including visible `additionalFields`, recorded in the audit log as `user.export`.
 - Confirmation before banning, deleting or signing out a user, removing a member and deleting an organization.

@@ -54,11 +54,11 @@ UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
 
 - **Overview:** user growth, sign-in methods, active sessions and a short list of things that need your attention
 - **Users:** search, filter, create, edit, ban, delete, set a password, impersonate, bulk actions and CSV export
-- **Additional fields:** view and edit `additionalFields` on users, organizations and members
+- **Additional fields:** view and edit `additionalFields` on users, organizations, members and teams
 - **Sign-in security:** see who uses two-factor authentication and passkeys, and help users who lost their phone
 - **Sessions:** view and revoke
 - **Organizations:** view and manage every organization, including those you do not belong to
-- **Members and invitations:** change roles, remove members, invite, cancel
+- **Members, teams and invitations:** change roles, remove members, manage teams and their members, invite, cancel
 - **Audit log (optional):** see which admin did what, and when
 - **Analytics (optional):** sign-ins, weekly active users, retention, last seen and a world map of your users
 - **Quick search:** press `⌘K` or `Ctrl K` to find a user, organization or page
@@ -145,7 +145,7 @@ Good to know:
 
 ## Additional fields
 
-If your app defines `additionalFields` on users, organizations or members, the dashboard shows them on the user and organization pages, on member rows and in the forms for new users and organizations.
+If your app defines `additionalFields` on users, organizations, members or teams, the dashboard shows them on the user, organization and team pages, on member rows and in the forms for new users, organizations and teams.
 
 Fields with `input: false` are read-only by default. To let admins change specific ones in the dashboard, list them in `editableFields`:
 
@@ -155,6 +155,7 @@ adminDashboard({
     user: ["plan", "credits"],
     organization: ["seats"],
     member: ["department"],
+    team: ["costCenter"],
   },
 });
 ```

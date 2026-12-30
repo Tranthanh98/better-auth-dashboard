@@ -61,6 +61,7 @@ const config = {
     organization(
       withCustomFields
         ? {
+            teams: { enabled: true },
             schema: {
               organization: {
                 additionalFields: {
@@ -99,6 +100,16 @@ const config = {
                   department: { type: "string", required: false },
                 },
               },
+              team: {
+                additionalFields: {
+                  description: { type: "string", required: false },
+                  costCenter: {
+                    type: "string",
+                    required: false,
+                    input: false,
+                  },
+                },
+              },
             },
           }
         : undefined
@@ -109,7 +120,11 @@ const config = {
       auditLog: { accountEvents: true },
       analytics: { countryHeader: "x-test-country" },
       ...(withCustomFields && {
-        editableFields: { user: ["plan"], organization: ["seats", "code"] },
+        editableFields: {
+          user: ["plan"],
+          organization: ["seats", "code"],
+          team: ["costCenter"],
+        },
       }),
     }),
   ],

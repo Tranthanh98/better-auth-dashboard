@@ -11,6 +11,7 @@ import AuditLogPage from "./routes/dashboard/audit-log";
 import DashboardHome from "./routes/dashboard/dashboard.index";
 import OrganizationDetailPage from "./routes/dashboard/organizations.$orgId";
 import EditOrganizationPage from "./routes/dashboard/organizations.$orgId.edit";
+import TeamDetailPage from "./routes/dashboard/organizations.$orgId.teams.$teamId";
 import OrganizationsListPage from "./routes/dashboard/organizations.index";
 import CreateOrganizationPage from "./routes/dashboard/organizations.new";
 import UserDetailPage from "./routes/dashboard/users.$userId";
@@ -27,7 +28,9 @@ function ErrorPage() {
   return (
     <main className="p-8">
       <h1 className="text-xl font-semibold">Something went wrong</h1>
-      <p className="text-muted-foreground mt-2">Reload the page to try again.</p>
+      <p className="text-muted-foreground mt-2">
+        Reload the page to try again.
+      </p>
     </main>
   );
 }
@@ -53,10 +56,17 @@ const router = createBrowserRouter(
             { path: "users/:userId", element: <UserDetailPage /> },
             { path: "organizations", element: <OrganizationsListPage /> },
             { path: "organizations/new", element: <CreateOrganizationPage /> },
-            { path: "organizations/:orgId", element: <OrganizationDetailPage /> },
+            {
+              path: "organizations/:orgId",
+              element: <OrganizationDetailPage />,
+            },
             {
               path: "organizations/:orgId/edit",
               element: <EditOrganizationPage />,
+            },
+            {
+              path: "organizations/:orgId/teams/:teamId",
+              element: <TeamDetailPage />,
             },
             { path: "audit-log", element: <AuditLogPage /> },
             { path: "*", element: <NotFoundPage /> },

@@ -144,6 +144,7 @@ describe("configuration and definitions", () => {
           isEditable: true,
         },
       ],
+      team: [],
     });
     expect(JSON.stringify(session.body)).not.toContain("secretToken");
     expect(JSON.stringify(session.body)).not.toContain("top-secret-default");
@@ -182,7 +183,7 @@ describe("configuration and definitions", () => {
       adminDashboard({ editableFields: { user: "plan" } as never })
     ).toThrow(/editableFields/);
     expect(() =>
-      adminDashboard({ editableFields: { team: ["a"] } as never })
+      adminDashboard({ editableFields: { invitation: ["a"] } as never })
     ).toThrow(/unknown model/);
 
     const unknown = betterAuth({

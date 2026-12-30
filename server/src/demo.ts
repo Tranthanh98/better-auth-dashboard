@@ -2,6 +2,7 @@
 // activity, so every chart has something to show. Running it again replaces the
 // demo data. Never run it against a real database.
 import "dotenv/config";
+import { createHash } from "node:crypto";
 import { eq, like } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { auth } from "./auth.js";
@@ -27,6 +28,7 @@ const COMPANIES = "Bright Cedar Delta Ember Falcon Granite Harbor Indigo Juniper
 const COMPANY_TYPES = "Labs Studio Health Robotics Foods Travel".split(" ");
 const PLANS = { free: 65, pro: 28, enterprise: 7 };
 const DEPARTMENTS = ["Engineering", "Product", "Design", "Sales", "Support", "Operations"];
+const TEAM_NAMES = ["Core", "Platform", "Product", "Design", "Support", "Growth"];
 /** How common each value is, compared with the others. */
 const COUNTRIES = { US: 24, IN: 13, DE: 11, VN: 10, BR: 7, GB: 7, JP: 5, FR: 5, SG: 4, CA: 4, AU: 3, NG: 3, ES: 2, ID: 2, PL: 1, MX: 1, KR: 1, ZA: 1 };
 const PROVIDERS = { credential: 5, google: 4, github: 3 };
@@ -207,6 +209,8 @@ for (let index = 1; index <= USERS; index++) {
 
 const organizations: (typeof schema.organization.$inferInsert)[] = [];
 const members: (typeof schema.member.$inferInsert)[] = [];
+const teams: (typeof schema.team.$inferInsert)[] = [];
+const teamMembers: (typeof schema.teamMember.$inferInsert)[] = [];
 const invitations: (typeof schema.invitation.$inferInsert)[] = [];
 for (let index = 0; index < ORGANIZATIONS; index++) {
   const id = `${PREFIX}organization-${index}`;
@@ -222,14 +226,47 @@ for (let index = 0; index < ORGANIZATIONS; index++) {
     createdAt,
   });
   const size = 1 + Math.floor(random() ** 2 * 30);
+  const orgUserIds: string[] = [];
   for (let i = 0; i < size; i++) {
+    const userId = users[index * 40 + i].id;
+    orgUserIds.push(userId);
     members.push({
       id: `${PREFIX}member-${index}-${i}`,
       organizationId: id,
-      userId: users[index * 40 + i].id,
+      userId,
       role: i === 0 ? "owner" : random() < 0.15 ? "admin" : "member",
       department: random() < 0.8 ? pick(DEPARTMENTS) : null,
       createdAt,
+    });
+  }
+  const teamCount = 1 + (index % 4);
+  for (let t = 0; t < teamCount; t++) {
+    const teamId = `${PREFIX}team-${index}-${t}`;
+    const teamName = t === 0 ? name : TEAM_NAMES[(index + t) % TEAM_NAMES.length];
+    let countInTeam = 0;
+    for (let i = 0; i < orgUserIds.length; i++) {
+      if (t === 0 ? i === 0 || random() < 0.5 : random() < 0.35) {
+        const userId = orgUserIds[i];
+        teamMembers.push({
+          id: `${PREFIX}tm-${index}-${t}-${i}`,
+          teamId,
+          userId,
+          membershipKey: createHash("sha256")
+            .update(JSON.stringify([teamId, userId]))
+            .digest("base64url"),
+          createdAt,
+        });
+        countInTeam++;
+      }
+    }
+    teams.push({
+      id: teamId,
+      name: teamName,
+      organizationId: id,
+      memberCount: countInTeam,
+      description: t === 0 ? "Default team" : `${teamName} team at ${name}`,
+      createdAt,
+      updatedAt: createdAt,
     });
   }
   if (index % 5 === 0) {
@@ -341,6 +378,8 @@ await db.transaction(async (tx) => {
   await insert(schema.passkey, passkeys);
   await insert(schema.organization, organizations);
   await insert(schema.member, members);
+  await insert(schema.team, teams);
+  await insert(schema.teamMember, teamMembers);
   await insert(schema.invitation, invitations);
   await insert(schema.adminUserActivity, activities);
   await insert(

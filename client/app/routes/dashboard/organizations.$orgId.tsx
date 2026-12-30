@@ -1,13 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { AuditHistory } from "@/components/audit-history";
 import { Avatar } from "@/components/avatar";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
+  createCustomFieldsDraft,
   CustomFieldsDialog,
+  CustomFieldsInputs,
   CustomFieldsList,
   CustomFieldsPanel,
+  parseCustomFieldsDraft,
   summarizeCustomFields,
+  type CustomFieldDraft,
 } from "@/components/custom-fields";
 import { ErrorMessage, Loading, PageHeader } from "@/components/page";
 import { Pagination } from "@/components/pagination";
@@ -31,7 +35,10 @@ import {
 } from "@/components/ui/table";
 import { useAccess } from "../../contexts/auth-context";
 import type { Member } from "../../lib/auth-client";
-import { organizations } from "../../lib/dashboard-api";
+import {
+  organizations,
+  type CustomFieldDefinition,
+} from "../../lib/dashboard-api";
 import { formatDate, formatNumber } from "../../lib/format";
 import { getErrorMessage, useQuery } from "../../lib/hooks";
 
@@ -66,9 +73,11 @@ function OrganizationDetail({
     access.canManage && memberFields.some((field) => field.isEditable);
   const hasMemberActions = access.canManage || hasMemberFields;
   const [membersPage, setMembersPage] = useState(1);
+  const [teamsPage, setTeamsPage] = useState(1);
   const [invitationsPage, setInvitationsPage] = useState(1);
   const [dialog, setDialog] = useState<
     | { type: "invite" }
+    | { type: "create-team" }
     | { type: "delete" }
     | { type: "remove"; memberId: string; name: string }
     | { type: "member-fields"; member: Member; name: string }
@@ -93,6 +102,16 @@ function OrganizationDetail({
       offset: (membersPage - 1) * PAGE_SIZE,
     })
   );
+  const teams = useQuery(
+    access.hasTeams ? `${orgId}:${teamsPage}` : "disabled",
+    () =>
+      access.hasTeams
+        ? organizations.teams(orgId, {
+            limit: PAGE_SIZE,
+            offset: (teamsPage - 1) * PAGE_SIZE,
+          })
+        : Promise.resolve(null)
+  );
   const invitations = useQuery(`${orgId}:${invitationsPage}`, () =>
     organizations.pendingInvitations(orgId, {
       limit: PAGE_SIZE,
@@ -100,11 +119,30 @@ function OrganizationDetail({
     })
   );
 
+  const lastMembersPage = members.data
+    ? Math.max(Math.ceil(members.data.total / PAGE_SIZE), 1)
+    : null;
+  useEffect(() => {
+    if (lastMembersPage && membersPage > lastMembersPage) {
+      setMembersPage(lastMembersPage);
+    }
+  }, [lastMembersPage, membersPage]);
+
+  const lastTeamsPage = teams.data
+    ? Math.max(Math.ceil(teams.data.total / PAGE_SIZE), 1)
+    : null;
+  useEffect(() => {
+    if (lastTeamsPage && teamsPage > lastTeamsPage) {
+      setTeamsPage(lastTeamsPage);
+    }
+  }, [lastTeamsPage, teamsPage]);
+
   const refresh = () => {
     setHistoryVersion((version) => version + 1);
     return Promise.all([
       organization.reload(),
       members.reload(),
+      access.hasTeams ? teams.reload() : Promise.resolve(),
       invitations.reload(),
     ]);
   };
@@ -363,6 +401,72 @@ function OrganizationDetail({
         />
       </Panel>
 
+      {access.hasTeams && (
+        <Panel
+          title="Teams"
+          aside={
+            access.canManage ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-foreground"
+                disabled={isBusy}
+                onClick={() => setDialog({ type: "create-team" })}
+              >
+                Create team
+              </Button>
+            ) : undefined
+          }
+        >
+          {teams.error && (
+            <p role="alert" className="text-destructive p-4">
+              {teams.error}
+            </p>
+          )}
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Members</TableHead>
+                <TableHead>Created</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {teams.data?.teams.map((team) => (
+                <TableRow key={team.id} className="hover:bg-muted">
+                  <TableCell className="max-w-96">
+                    {/* Covers the row, so all of it can be clicked. */}
+                    <Link
+                      to={`/organizations/${encodeURIComponent(orgId)}/teams/${encodeURIComponent(team.id)}`}
+                      className="block truncate font-medium after:absolute after:inset-0"
+                    >
+                      {team.name}
+                    </Link>
+                  </TableCell>
+                  <TableCell>{formatNumber(team.memberCount)}</TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {formatDate(team.createdAt)}
+                  </TableCell>
+                </TableRow>
+              ))}
+              {teams.data?.teams.length === 0 && (
+                <TableMessage columns={3}>No teams</TableMessage>
+              )}
+              {!teams.data && !teams.error && (
+                <TableMessage columns={3}>Loading…</TableMessage>
+              )}
+            </TableBody>
+          </Table>
+          <Pagination
+            page={teamsPage}
+            pageSize={PAGE_SIZE}
+            total={teams.data?.total ?? 0}
+            itemName="team"
+            onPageChange={setTeamsPage}
+          />
+        </Panel>
+      )}
+
       <Panel title="Pending invitations">
         {invitations.error && (
           <p role="alert" className="text-destructive p-4">
@@ -455,12 +559,36 @@ function OrganizationDetail({
       {dialog?.type === "remove" && (
         <ConfirmDialog
           title={`Remove ${dialog.name}?`}
-          description={`They lose access to ${org.name}. Their user account stays.`}
+          description={
+            access.hasTeams
+              ? `They lose access to ${org.name} and are removed from its teams. Their user account stays.`
+              : `They lose access to ${org.name}. Their user account stays.`
+          }
           confirmLabel="Remove member"
           onClose={() => setDialog(null)}
           onConfirm={confirm(() =>
             organizations.removeMember(orgId, dialog.memberId)
           )}
+        />
+      )}
+      {dialog?.type === "create-team" && (
+        <CreateTeamDialog
+          fields={customFields.team}
+          onClose={() => setDialog(null)}
+          onCreate={async (name, fields) => {
+            try {
+              await organizations.createTeam(orgId, {
+                name,
+                ...(fields && { customFields: fields }),
+              });
+            } catch (error) {
+              setHistoryVersion((version) => version + 1);
+              throw error;
+            }
+            setDialog(null);
+            setActionError(null);
+            await refresh();
+          }}
         />
       )}
       {dialog?.type === "member-fields" &&
@@ -542,5 +670,109 @@ function OrganizationDetail({
         </ConfirmDialog>
       )}
     </div>
+  );
+}
+
+function CreateTeamDialog({
+  fields,
+  onCreate,
+  onClose,
+}: {
+  fields: CustomFieldDefinition[];
+  onCreate: (
+    name: string,
+    customFields?: Record<string, unknown>
+  ) => Promise<void>;
+  onClose: () => void;
+}) {
+  const editableFields = fields.filter((field) => field.isEditable);
+  const [name, setName] = useState("");
+  const [initialDraft] = useState<CustomFieldDraft>(() =>
+    createCustomFieldsDraft(editableFields, {}, "create")
+  );
+  const [customDraft, setCustomDraft] =
+    useState<CustomFieldDraft>(initialDraft);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [isBusy, setIsBusy] = useState(false);
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setError("Name is required");
+      return;
+    }
+    let customFields: Record<string, unknown> | undefined;
+    if (editableFields.length > 0) {
+      const parsed = parseCustomFieldsDraft(
+        editableFields,
+        customDraft,
+        initialDraft,
+        {},
+        "create"
+      );
+      if (Object.keys(parsed.errors).length > 0) {
+        setFieldErrors(parsed.errors);
+        setError(Object.values(parsed.errors)[0]);
+        return;
+      }
+      if (Object.keys(parsed.values).length > 0) {
+        customFields = parsed.values;
+      }
+    }
+    setIsBusy(true);
+    setError(null);
+    setFieldErrors({});
+    try {
+      await onCreate(trimmed, customFields);
+    } catch (err) {
+      setError(getErrorMessage(err));
+      setIsBusy(false);
+    }
+  };
+
+  return (
+    <Dialog title="Create team" onClose={() => !isBusy && onClose()}>
+      <form onSubmit={handleSubmit} className="grid gap-4">
+        <Field label="Name" required>
+          {(control) => (
+            <Input
+              {...control}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              required
+            />
+          )}
+        </Field>
+        {editableFields.length > 0 && (
+          <CustomFieldsInputs
+            fields={editableFields}
+            draft={customDraft}
+            errors={fieldErrors}
+            mode="create"
+            onChange={(fieldName, value) => {
+              setCustomDraft((current) => ({ ...current, [fieldName]: value }));
+              if (fieldErrors[fieldName]) {
+                setFieldErrors((current) => {
+                  const next = { ...current };
+                  delete next[fieldName];
+                  return next;
+                });
+              }
+            }}
+          />
+        )}
+        {error && <ErrorMessage>{error}</ErrorMessage>}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={isBusy}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={isBusy}>
+            Create team
+          </Button>
+        </DialogFooter>
+      </form>
+    </Dialog>
   );
 }

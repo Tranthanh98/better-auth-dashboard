@@ -3,7 +3,7 @@ import {
   createAuthMiddleware,
   getSessionFromCtx,
 } from "better-auth/api";
-import type { AuthContext, User } from "better-auth";
+import type { AuthContext, Session, User } from "better-auth";
 import {
   defaultRoles,
   defaultStatements,
@@ -17,9 +17,14 @@ export interface AdminUser extends User {
 
 export interface DashboardAccess {
   user: AdminUser;
+  session: Session & {
+    activeOrganizationId?: string | null;
+    activeTeamId?: string | null;
+  };
   sessionToken: string;
   isImpersonated: boolean;
   activeOrganizationId: string | null;
+  activeTeamId: string | null;
   canManageOrganizations: boolean;
   canListUsers: boolean;
   canViewAuditLog: boolean;
@@ -216,6 +221,7 @@ export function createAccessMiddleware(config: AccessRoles) {
       );
     const access: DashboardAccess = {
       user,
+      session: session.session,
       sessionToken: session.session.token,
       isImpersonated: Boolean(
         (session.session as { impersonatedBy?: string | null }).impersonatedBy
@@ -223,6 +229,9 @@ export function createAccessMiddleware(config: AccessRoles) {
       activeOrganizationId:
         (session.session as { activeOrganizationId?: string | null })
           .activeOrganizationId ?? null,
+      activeTeamId:
+        (session.session as { activeTeamId?: string | null }).activeTeamId ??
+        null,
       canManageOrganizations: hasRole(managerRoles),
       canListUsers: isAllowed("user", "list"),
       canViewAuditLog: hasRole(viewerRoles),

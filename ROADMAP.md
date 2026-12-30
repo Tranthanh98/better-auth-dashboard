@@ -38,7 +38,7 @@ Every feature must keep these true:
 - [x] Overview with sign-up charts and a list of things that need attention
 - [x] Sign-ins, active users, retention and a world map, opt-in
 - [x] Bulk actions and CSV export for users
-- [ ] Teams inside organizations
+- [x] Teams inside organizations
 
 ## 0.5: Make it yours
 

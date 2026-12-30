@@ -51,6 +51,7 @@ export const auth = betterAuth({
       adminRoles: ["admin", "support"],
     }),
     organization({
+      teams: { enabled: true },
       schema: {
         organization: {
           additionalFields: {
@@ -66,6 +67,11 @@ export const auth = betterAuth({
         member: {
           additionalFields: {
             department: { type: "string", required: false },
+          },
+        },
+        team: {
+          additionalFields: {
+            description: { type: "string", required: false },
           },
         },
       },

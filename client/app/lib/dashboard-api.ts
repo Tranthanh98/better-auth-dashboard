@@ -4,6 +4,8 @@ import {
   type Invitation,
   type Member,
   type Organization,
+  type Team,
+  type TeamMember,
   type User,
 } from "./auth-client";
 
@@ -45,6 +47,7 @@ export interface Access {
   organizations: {
     canManage: boolean;
     canDelete: boolean;
+    hasTeams: boolean;
     creatorRole: string;
     roles: string[];
   } | null;
@@ -52,6 +55,7 @@ export interface Access {
     user: CustomFieldDefinition[];
     organization: CustomFieldDefinition[];
     member: CustomFieldDefinition[];
+    team: CustomFieldDefinition[];
   };
   /**
    * False when the server lacks the adminDashboard() plugin. That only happens
@@ -356,7 +360,7 @@ export async function fetchAccess(): Promise<Access | null> {
     defaultRole: "user",
     userRoles: ["user", "admin"],
     organizations: null,
-    customFields: { user: [], organization: [], member: [] },
+    customFields: { user: [], organization: [], member: [], team: [] },
     hasPlugin: false,
   };
 }
@@ -525,6 +529,42 @@ export const organizations = {
     post("/organization/invite", { organizationId, email, role }),
   cancelInvitation: (organizationId: string, invitationId: string) =>
     post("/organization/cancel-invitation", { organizationId, invitationId }),
+  teams: (organizationId: string, page: Page) =>
+    get<{ teams: Team[]; total: number }>("/organization/teams", {
+      organizationId,
+      ...page,
+    }),
+  getTeam: (organizationId: string, teamId: string) =>
+    get<Team>("/organization/team", { organizationId, teamId }),
+  teamMembers: (organizationId: string, teamId: string, page: Page) =>
+    get<{ members: TeamMember[]; total: number }>(
+      "/organization/team-members",
+      { organizationId, teamId, ...page }
+    ),
+  createTeam: (
+    organizationId: string,
+    data: { name: string; customFields?: Record<string, unknown> }
+  ) => post<Team>("/organization/create-team", { organizationId, ...data }),
+  updateTeam: (
+    organizationId: string,
+    teamId: string,
+    data: { name?: string; customFields?: Record<string, unknown> }
+  ) =>
+    post<Team>("/organization/update-team", { organizationId, teamId, data }),
+  deleteTeam: (organizationId: string, teamId: string) =>
+    post("/organization/delete-team", { organizationId, teamId }),
+  addTeamMember: (organizationId: string, teamId: string, email: string) =>
+    post<TeamMember>("/organization/add-team-member", {
+      organizationId,
+      teamId,
+      email,
+    }),
+  removeTeamMember: (organizationId: string, teamId: string, userId: string) =>
+    post("/organization/remove-team-member", {
+      organizationId,
+      teamId,
+      userId,
+    }),
 };
 
 export const auditLog = {

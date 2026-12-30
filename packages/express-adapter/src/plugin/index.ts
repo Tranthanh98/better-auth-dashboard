@@ -41,6 +41,7 @@ import { getCreatorRole } from "./organization-store.js";
 import { createOverviewEndpoints } from "./overview.js";
 import { createRequestTracker } from "./request-tracker.js";
 import { createRoleGuard, guardedActions } from "./role-guard.js";
+import { createTeamEndpoints } from "./team-endpoints.js";
 import { createUserSecurityEndpoints } from "./user-security.js";
 import { validateTheme, type ThemeOptions } from "./theme.js";
 import { createUiEndpoints } from "./ui-endpoints.js";
@@ -95,7 +96,7 @@ export interface AdminDashboardOptions {
   analytics?: boolean | AnalyticsOptions;
   /**
    * Additional fields with `input: false` that admins may change in the
-   * dashboard, grouped by `user`, `organization` and `member`.
+   * dashboard, grouped by `user`, `organization`, `member` and `team`.
    */
   editableFields?: EditableFieldsOptions;
 }
@@ -273,6 +274,7 @@ export const adminDashboard = (
               canDelete:
                 canManageOrganizations &&
                 !organization.disableOrganizationDeletion,
+              hasTeams: Boolean(organization.teams?.enabled),
               creatorRole: getCreatorRole(organization),
               roles: [
                 ...new Set([
@@ -304,6 +306,7 @@ export const adminDashboard = (
         hasAccountEvents: Boolean(accountEvents),
       }),
       ...createOrganizationEndpoints(access, editableFields),
+      ...createTeamEndpoints(access, editableFields),
       ...(auditLog && createAuditLogEndpoints(access, auditLog)),
       ...(analytics && createAnalyticsEndpoints(access, analytics)),
     },

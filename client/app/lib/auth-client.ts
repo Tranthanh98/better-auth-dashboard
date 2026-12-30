@@ -70,3 +70,22 @@ export interface Invitation {
   status: "pending" | "accepted" | "rejected" | "canceled";
   expiresAt: string;
 }
+
+export interface Team {
+  id: string;
+  name: string;
+  organizationId: string;
+  createdAt: string;
+  updatedAt: string | null;
+  memberCount: number;
+  customFields?: Record<string, unknown>;
+}
+
+export interface TeamMember {
+  id: string;
+  teamId: string;
+  userId: string;
+  createdAt: string | null;
+  /** Null when the admin may not list users. */
+  user: Pick<User, "id" | "name" | "email" | "image"> | null;
+}

@@ -49,6 +49,14 @@ const endpoints: Record<string, { write: boolean; data: Record<string, any> }> =
   dashboardRemoveMember: { write: true, data: {} },
   dashboardInviteMember: { write: true, data: { email: "new@example.com", role: "member" } },
   dashboardCancelInvitation: { write: true, data: { invitationId: "invitation-1" } },
+  dashboardListTeams: { write: false, data: {} },
+  dashboardGetTeam: { write: false, data: {} },
+  dashboardListTeamMembers: { write: false, data: {} },
+  dashboardCreateTeam: { write: true, data: { name: "Hacked" } },
+  dashboardUpdateTeam: { write: true, data: { data: { name: "Hacked" } } },
+  dashboardDeleteTeam: { write: true, data: {} },
+  dashboardAddTeamMember: { write: true, data: { email: "user@example.com" } },
+  dashboardRemoveTeamMember: { write: true, data: {} },
 };
 const { endpoints: pluginEndpoints } = adminDashboard({
   auditLog: true,
@@ -60,19 +68,24 @@ const { endpoints: pluginEndpoints } = adminDashboard({
 async function setupCallers() {
   const app = await setup({
     admin: { roles, adminRoles: ["admin", "superadmin", "support"] },
+    organization: { teams: { enabled: true } },
     dashboard: { auditLog: true, analytics: true },
   });
   const user = await app.signUp("user");
   const support = await app.signUp("support", "support");
   const memberId = await app.addMember(app.org.id, user.id);
+  const [team] = await app.query(
+    'select id from team where "organizationId" = ?',
+    app.org.id
+  );
   await app.addInvitation("invitation-1", app.org.id, app.owner.id);
   const snapshot = () =>
     Promise.all(
-      ["organization", "member", "invitation"].map((table) =>
-        app.query(`select * from ${table} order by id`)
+      ["organization", "member", "invitation", "team", "teamMember"].map(
+        (table) => app.query(`select * from "${table}" order by id`)
       )
     );
-  return { app, user, support, memberId, snapshot };
+  return { app, user, support, memberId, teamId: team.id as string, snapshot };
 }
 
 describe("endpoint protection", () => {
@@ -83,12 +96,18 @@ describe("endpoint protection", () => {
   });
 
   it("rejects visitors, regular users and organization owners everywhere", async () => {
-    const { app, user, memberId, snapshot } = await setupCallers();
+    const { app, user, memberId, teamId, snapshot } = await setupCallers();
     const before = await snapshot();
     for (const [name, { data }] of Object.entries(endpoints)) {
       const { path, options } = pluginEndpoints[name];
       const method = options.method as "GET" | "POST";
-      const input = { organizationId: app.org.id, memberId, ...data };
+      const input = {
+        organizationId: app.org.id,
+        memberId,
+        teamId,
+        userId: user.id,
+        ...data,
+      };
       const visitor = await app.request(method, path, { data: input });
       expect(visitor.status, `${name} without a session`).toBe(401);
       for (const caller of [user, app.owner]) {
@@ -100,13 +119,19 @@ describe("endpoint protection", () => {
   });
 
   it("lets a limited admin role read but not write", async () => {
-    const { app, support, memberId, snapshot } = await setupCallers();
+    const { app, support, memberId, teamId, snapshot } = await setupCallers();
     const before = await snapshot();
     for (const [name, { write, data }] of Object.entries(endpoints)) {
       const { path, options } = pluginEndpoints[name];
       const response = await app.request(options.method as "GET" | "POST", path, {
         user: support,
-        data: { organizationId: app.org.id, memberId, ...data },
+        data: {
+          organizationId: app.org.id,
+          memberId,
+          teamId,
+          userId: app.owner.id,
+          ...data,
+        },
       });
       expect(response.status, name).toBe(write ? 403 : 200);
     }
@@ -135,6 +160,7 @@ describe("endpoint protection", () => {
         roles: { ...roles, auditor: ac.newRole({ user: [], session: [] }) },
         adminRoles: ["admin", "auditor"],
       },
+      organization: { teams: { enabled: true } },
       dashboard: { organizationManagerRoles: ["auditor"] },
     });
     const auditor = await app.signUp("auditor", "auditor");
@@ -142,6 +168,10 @@ describe("endpoint protection", () => {
     const member = await app.signUp("member");
     const memberId = await app.addMember(app.org.id, member.id);
     const organizationId = app.org.id;
+    const [team] = await app.query(
+      'select id from team where "organizationId" = ?',
+      organizationId
+    );
 
     const members = await app.get("/organization/members", auditor, { organizationId });
     expect(members.body.total).toBe(2);
@@ -156,6 +186,22 @@ describe("endpoint protection", () => {
       organizationId, invitationId: "invitation",
     });
     expect(canceled.body).toMatchObject({ status: "canceled", email: null });
+
+    const addedToTeam = await app.post("/organization/add-team-member", auditor, {
+      organizationId,
+      teamId: team.id,
+      email: member.email,
+    });
+    expect(addedToTeam.status).toBe(200);
+    expect(addedToTeam.body).toMatchObject({ userId: member.id, user: null });
+    const teamMembers = await app.get("/organization/team-members", auditor, {
+      organizationId,
+      teamId: team.id,
+    });
+    expect(teamMembers.status).toBe(200);
+    expect(teamMembers.body.members).toEqual(
+      expect.arrayContaining([expect.objectContaining({ userId: member.id, user: null })])
+    );
   });
 
   it("returns the default role of the admin plugin", async () => {

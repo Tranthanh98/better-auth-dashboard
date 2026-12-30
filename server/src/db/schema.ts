@@ -46,8 +46,9 @@ export const session = pgTable("session", {
     .references(() => user.id, { onDelete: "cascade" }),
   // Admin plugin field
   impersonatedBy: text("impersonated_by"),
-  // Organization plugin field
+  // Organization plugin fields
   activeOrganizationId: text("active_organization_id"),
+  activeTeamId: text("active_team_id"),
 });
 
 // Account table - for OAuth providers
@@ -130,12 +131,56 @@ export const invitation = pgTable("invitation", {
     .notNull()
     .references(() => organization.id, { onDelete: "cascade" }),
   role: text("role").notNull().default("member"),
+  teamId: text("team_id"),
   status: text("status").notNull().default("pending"),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .$defaultFn(() => new Date()),
 });
+
+// Team tables - organization teams
+export const team = pgTable(
+  "team",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    memberCount: integer("member_count").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).$defaultFn(
+      () => new Date()
+    ),
+    // Additional fields
+    description: text("description"),
+  },
+  (table) => [index("team_organization_id_idx").on(table.organizationId)]
+);
+
+export const teamMember = pgTable(
+  "team_member",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => team.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    membershipKey: text("membership_key").unique(),
+    createdAt: timestamp("created_at", { withTimezone: true }).$defaultFn(
+      () => new Date()
+    ),
+  },
+  (table) => [
+    index("team_member_team_id_idx").on(table.teamId),
+    index("team_member_user_id_idx").on(table.userId),
+  ]
+);
 
 // Analytics of the dashboard plugin
 export const adminMetric = pgTable("admin_metric", {

@@ -24,9 +24,12 @@ import {
   deleteMember,
   deleteOrganization,
   findOrganizationsWithExpiringInvitations,
+  findUsersById,
   getActingMember,
   getCreatorRole,
   getOrganizationOptions,
+  idSchema,
+  pageSchema,
   requireMember,
   requireOrganization,
   resolveRoles,
@@ -38,11 +41,8 @@ import {
 const DEFAULT_INVITATION_LIFETIME_SECONDS = 60 * 60 * 48;
 const DEFAULT_INVITATION_LIMIT = 100;
 
-const id = z.string().min(1);
-const page = {
-  limit: z.coerce.number().int().min(1).max(100).default(20),
-  offset: z.coerce.number().int().min(0).default(0),
-};
+const id = idSchema;
+const page = pageSchema;
 const role = z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]);
 
 export function createOrganizationEndpoints(
@@ -156,21 +156,11 @@ export function createOrganizationEndpoints(
           ctx.context.adapter.count({ model: "member", where }),
         ]);
         const { access: caller } = ctx.context;
-        const users =
-          members.length && caller.canListUsers
-            ? await ctx.context.adapter.findMany<AdminUser>({
-                model: "user",
-                where: [
-                  {
-                    field: "id",
-                    operator: "in",
-                    value: members.map((member) => member.userId),
-                  },
-                ],
-                limit: members.length,
-              })
-            : [];
-        const usersById = new Map(users.map((user) => [user.id, user]));
+        const usersById = await findUsersById(
+          ctx.context,
+          members.map((member) => member.userId),
+          caller
+        );
         return ctx.json({
           members: members.map((member) =>
             toMember(member, usersById.get(member.userId), caller, ctx.context)
@@ -359,6 +349,7 @@ export function createOrganizationEndpoints(
         if (activeOrganizationId === organizationId) {
           await ctx.context.internalAdapter.updateSession(sessionToken, {
             activeOrganizationId: null,
+            ...(options.teams?.enabled ? { activeTeamId: null } : {}),
           });
         }
         await hooks?.afterDeleteOrganization?.({ organization, user }, ctx);
@@ -512,6 +503,7 @@ export function createOrganizationEndpoints(
         ) {
           await ctx.context.internalAdapter.updateSession(caller.sessionToken, {
             activeOrganizationId: null,
+            ...(options.teams?.enabled ? { activeTeamId: null } : {}),
           });
         }
         await hooks?.afterRemoveMember?.({ member, user, organization });

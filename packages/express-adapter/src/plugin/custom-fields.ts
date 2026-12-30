@@ -13,7 +13,7 @@ import {
 } from "./access.js";
 import { badRequest } from "./organization-store.js";
 
-export type CustomFieldModel = "user" | "organization" | "member";
+export type CustomFieldModel = "user" | "organization" | "member" | "team";
 
 export type CustomFieldType =
   | "string"
@@ -39,13 +39,14 @@ export interface EditableFieldsOptions {
   user?: string[];
   organization?: string[];
   member?: string[];
+  team?: string[];
 }
 
 type FieldAttribute = NonNullable<
   NonNullable<AuthContext["options"]["user"]>["additionalFields"]
 >[string];
 
-const MODELS: CustomFieldModel[] = ["user", "organization", "member"];
+const MODELS: CustomFieldModel[] = ["user", "organization", "member", "team"];
 const KNOWN_TYPES = new Set([
   "string",
   "number",
@@ -68,7 +69,7 @@ export function validateEditableFieldsOption(
     Array.isArray(editableFields)
   ) {
     throw new BetterAuthError(
-      "adminDashboard: editableFields must be an object with user, organization or member arrays"
+      "adminDashboard: editableFields must be an object with user, organization, member or team arrays"
     );
   }
   for (const [key, value] of Object.entries(editableFields)) {
@@ -103,6 +104,7 @@ function getRawFields(
     context,
     "organization"
   );
+  if (model === "team" && !organization?.teams?.enabled) return {};
   return (organization?.schema?.[model]?.additionalFields ?? {}) as Record<
     string,
     FieldAttribute
@@ -195,6 +197,7 @@ export function getAllCustomFieldDefinitions(
       editableFields
     ),
     member: getCustomFieldDefinitions(context, "member", editableFields),
+    team: getCustomFieldDefinitions(context, "team", editableFields),
   };
 }
 
