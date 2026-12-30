@@ -1,10 +1,10 @@
 import { DASHBOARD, expect, PASSWORD, test } from "./fixtures.mjs";
 
-test("a support role only sees what it can do", async ({ page, id, createUser, signIn }) => {
+test("a support role only sees what it can do", async ({ page, id, createUser, signIn, searchUsers }) => {
   const support = await createUser("Support", "support");
   const user = await createUser("Marco");
   await signIn(support.email, PASSWORD, "/users");
-  await page.getByLabel("Search users").fill(id);
+  await searchUsers(id);
   await expect(page.getByText("2 users")).toBeVisible();
   await expect(page.getByRole("link", { name: "Create user" })).toHaveCount(0);
 

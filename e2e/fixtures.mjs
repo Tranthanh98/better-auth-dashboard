@@ -52,6 +52,18 @@ export const test = base.extend({
       await page.getByLabel("Password").fill(password);
       await page.getByRole("button", { name: "Sign in" }).click();
     }),
+  /**
+   * Searches the users and waits for the filtered list. A test that goes on
+   * earlier can act on the old list, and loses its selection when the list changes.
+   */
+  searchUsers: async ({ page }, use) =>
+    use(async (text) => {
+      const filtered = page.waitForResponse((response) =>
+        [...new URL(response.url()).searchParams.values()].includes(text)
+      );
+      await page.getByLabel("Search users").fill(text);
+      await filtered;
+    }),
   signOut: async ({ page }, use) =>
     use(async () => {
       await page.getByRole("button", { name: "Account menu" }).click();

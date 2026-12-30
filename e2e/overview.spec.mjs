@@ -1,6 +1,6 @@
 import { DASHBOARD, expect, test } from "./fixtures.mjs";
 
-test("the overview shows figures and charts", async ({ page, asAdmin, createUser }) => {
+test("the overview shows figures and charts", async ({ page, asAdmin, createUser, searchUsers }) => {
   const user = await createUser("Marco");
   await asAdmin("");
   await expect(page.getByText("Total users").first()).toBeVisible();
@@ -17,7 +17,7 @@ test("the overview shows figures and charts", async ({ page, asAdmin, createUser
     .getByRole("region", { name: "New users" })
     .getByRole("link", { name: "View all" })
     .click();
-  await page.getByLabel("Search users").fill(user.email);
+  await searchUsers(user.email);
   await expect(page.getByRole("link", { name: user.name })).toBeVisible();
 });
 

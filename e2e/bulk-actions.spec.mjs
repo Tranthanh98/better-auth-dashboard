@@ -6,12 +6,13 @@ test("ban, unban and sign out several users in bulk", async ({
   id,
   asAdmin,
   createUser,
+  searchUsers,
 }) => {
   const alice = await createUser("Alice");
   const bob = await createUser("Bob");
   const admin = await asAdmin("/users");
 
-  await page.getByLabel("Search users").fill(id);
+  await searchUsers(id);
   await expect(page.getByText("3 users")).toBeVisible();
   await expect(page.getByLabel(`Select ${admin.email}`)).toBeDisabled();
 
@@ -77,6 +78,7 @@ test("protected users fail with a reason and stay selected", async ({
   id,
   createUser,
   signIn,
+  searchUsers,
 }) => {
   const fullAdmin = await createUser("Boss", "admin");
   const regular = await createUser("Regular", "user");
@@ -84,7 +86,7 @@ test("protected users fail with a reason and stay selected", async ({
 
   await signIn(support.email, PASSWORD, "/users");
   await expect(page).toHaveURL(`${DASHBOARD}/users`);
-  await page.getByLabel("Search users").fill(id);
+  await searchUsers(id);
   await expect(page.getByText("3 users")).toBeVisible();
 
   await page.getByLabel(`Select ${fullAdmin.email}`).check();
@@ -126,12 +128,13 @@ test("delete requires typing the number of selected users", async ({
   id,
   asAdmin,
   createUser,
+  searchUsers,
 }) => {
   const first = await createUser("DelOne");
   const second = await createUser("DelTwo");
   await asAdmin("/users");
 
-  await page.getByLabel("Search users").fill(id);
+  await searchUsers(id);
   await expect(page.getByText("3 users")).toBeVisible();
 
   await page.getByLabel(`Select ${first.email}`).check();
@@ -162,12 +165,13 @@ test("deleting everyone on the last page shows the page before it", async ({
   id,
   asAdmin,
   createUser,
+  searchUsers,
 }) => {
   await Promise.all(
     Array.from({ length: 20 }, (_, index) => createUser(`LastPage${index}`))
   );
   await asAdmin("/users");
-  await page.getByLabel("Search users").fill(id);
+  await searchUsers(id);
   await expect(page.getByText("21 users")).toBeVisible();
   await page.getByRole("button", { name: "User" }).click();
   // Emails in ascending order put the admin on the first page.
@@ -190,12 +194,13 @@ test("waits after a 429 rate limit and continues", async ({
   id,
   asAdmin,
   createUser,
+  searchUsers,
 }) => {
   const first = await createUser("RateOne");
   const second = await createUser("RateTwo");
   await asAdmin("/users");
 
-  await page.getByLabel("Search users").fill(id);
+  await searchUsers(id);
   await expect(page.getByText("3 users")).toBeVisible();
 
   let calls = 0;
@@ -236,13 +241,14 @@ test("stopping leaves unprocessed users selected and unchanged", async ({
   id,
   asAdmin,
   createUser,
+  searchUsers,
 }) => {
   const first = await createUser("StopOne");
   const second = await createUser("StopTwo");
   const third = await createUser("StopThree");
   await asAdmin("/users");
 
-  await page.getByLabel("Search users").fill(id);
+  await searchUsers(id);
   await expect(page.getByText("4 users")).toBeVisible();
 
   let releaseFirst;
@@ -302,6 +308,7 @@ test("selection spans pages, survives sorting, clears on filter/search, and row 
   id,
   asAdmin,
   createUser,
+  searchUsers,
 }) => {
   const users = await Promise.all(
     Array.from({ length: 22 }, (_, index) =>
@@ -310,7 +317,7 @@ test("selection spans pages, survives sorting, clears on filter/search, and row 
   );
   await asAdmin("/users");
 
-  await page.getByLabel("Search users").fill(id);
+  await searchUsers(id);
   await expect(page.getByText("23 users")).toBeVisible();
 
   // Select all on page 1 (20 rows; may include the admin so at least 19 selected).
@@ -348,7 +355,7 @@ test("selection spans pages, survives sorting, clears on filter/search, and row 
   await page.getByRole("button", { name: "All" }).click();
   await page.locator('tbody input[type="checkbox"]:not(:disabled)').first().check();
   await expect(bar).toContainText("1 selected");
-  await page.getByLabel("Search users").fill(users[0].email);
+  await searchUsers(users[0].email);
   await expect(bar).toBeHidden();
 
   // Clicking the row outside the checkbox still opens the user detail page.
@@ -361,6 +368,7 @@ test("enforces the 100-user selection cap and stops on repeated 429 or network f
   id,
   asAdmin,
   createUser,
+  searchUsers,
 }) => {
   const realUser = await createUser("NetFail");
   await asAdmin("/users");
@@ -399,7 +407,7 @@ test("enforces the 100-user selection cap and stops on repeated 429 or network f
     });
   });
 
-  await page.getByLabel("Search users").fill("cap-check");
+  await searchUsers("cap-check");
   await expect(page.getByText("101 users")).toBeVisible();
   const bar = page.getByRole("region", { name: "Selected users" });
   for (let p = 0; p < 5; p++) {
@@ -422,7 +430,7 @@ test("enforces the 100-user selection cap and stops on repeated 429 or network f
   await expect(bar).toBeHidden();
 
   // Three 429 refusals in a row stop the action and keep the user selected.
-  await page.getByLabel("Search users").fill(realUser.email);
+  await searchUsers(realUser.email);
   await expect(page.getByText("1 user")).toBeVisible();
   let refusals = 0;
   await page.route("**/admin/ban-user", async (route) => {
@@ -468,6 +476,7 @@ test.describe("export users as CSV", () => {
     id,
     asAdmin,
     request,
+    searchUsers,
   }) => {
     const formulaEmail = `formula-${id}@example.com`;
     const response = await request.post("/test/user", {
@@ -480,7 +489,7 @@ test.describe("export users as CSV", () => {
     expect(response.ok()).toBe(true);
 
     await asAdmin("/users");
-    await page.getByLabel("Search users").fill(id);
+    await searchUsers(id);
     await expect(page.getByText("2 users")).toBeVisible();
 
     const downloading = page.waitForEvent("download");

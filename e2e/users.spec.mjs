@@ -1,13 +1,13 @@
 import { DASHBOARD, expect, test } from "./fixtures.mjs";
 
-test("find, ban and unban a user", async ({ page, id, asAdmin, createUser }) => {
+test("find, ban and unban a user", async ({ page, id, asAdmin, createUser, searchUsers }) => {
   const user = await createUser("Marco");
   await createUser("Priya");
   await asAdmin("/users");
 
-  await page.getByLabel("Search users").fill(id);
+  await searchUsers(id);
   await expect(page.getByText("3 users")).toBeVisible();
-  await page.getByLabel("Search users").fill(user.name);
+  await searchUsers(user.name);
   await expect(page.getByText("1 user")).toBeVisible();
   await page.getByRole("link", { name: user.name }).click();
 
@@ -20,7 +20,7 @@ test("find, ban and unban a user", async ({ page, id, asAdmin, createUser }) => 
   await expect(page.getByText("Spam", { exact: true })).toBeVisible();
 
   await page.goto(`${DASHBOARD}/users`);
-  await page.getByLabel("Search users").fill(id);
+  await searchUsers(id);
   await page.getByRole("button", { name: "Banned" }).click();
   await expect(page.getByText("1 user")).toBeVisible();
   await page.getByRole("link", { name: user.name }).click();
@@ -57,7 +57,7 @@ test("create a user, set a new password and sign in with it", async ({
   await expect(page).toHaveURL(`${DASHBOARD}/users`);
 });
 
-test("delete a user", async ({ page, asAdmin, createUser }) => {
+test("delete a user", async ({ page, asAdmin, createUser, searchUsers }) => {
   const user = await createUser("Marco");
   await asAdmin(`/users/${user.id}`);
   await page.getByRole("button", { name: "Delete user" }).click();
@@ -66,7 +66,7 @@ test("delete a user", async ({ page, asAdmin, createUser }) => {
     .getByRole("button", { name: "Delete user" })
     .click();
   await expect(page).toHaveURL(`${DASHBOARD}/users`);
-  await page.getByLabel("Search users").fill(user.email);
+  await searchUsers(user.email);
   await expect(page.getByText("0 users")).toBeVisible();
 });
 
