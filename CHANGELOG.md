@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-30)
+
+The first stable release since 0.1. It has everything from 0.4.0-beta.0 below, plus:
 
 - New icon in the dashboard header and the browser tab. If you set `theme.logo`, your logo is used in both places.
 

@@ -13,21 +13,21 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/better-auth-admin"><img alt="npm version" src="https://img.shields.io/npm/v/better-auth-admin/beta"></a>
+  <a href="https://www.npmjs.com/package/better-auth-admin"><img alt="npm version" src="https://img.shields.io/npm/v/better-auth-admin"></a>
   <a href="https://github.com/Tranthanh98/better-auth-dashboard/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Tranthanh98/better-auth-dashboard/actions/workflows/ci.yml/badge.svg?branch=master"></a>
   <a href="https://github.com/Tranthanh98/better-auth-dashboard/blob/master/LICENSE"><img alt="MIT license" src="https://img.shields.io/npm/l/better-auth-admin"></a>
 </p>
 
 ![Dashboard overview with user figures, a sign-up chart and a world map](https://raw.githubusercontent.com/Tranthanh98/better-auth-dashboard/master/packages/express-adapter/images/overview.png)
 
-> **Beta:** version 0.4 is a rewrite as a Better Auth plugin. Coming from 0.1? Read the [upgrade guide](https://github.com/Tranthanh98/better-auth-dashboard/blob/master/docs/upgrade-from-0.1.md).
+> **Coming from 0.1?** Version 0.4 is a rewrite as a Better Auth plugin. Read the [upgrade guide](https://github.com/Tranthanh98/better-auth-dashboard/blob/master/docs/upgrade-from-0.1.md).
 
 ## Quick start
 
 You need Better Auth 1.7 or later.
 
 ```bash
-npm install better-auth-admin@beta
+npm install better-auth-admin
 ```
 
 ```ts

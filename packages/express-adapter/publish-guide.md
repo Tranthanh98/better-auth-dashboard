@@ -1,8 +1,10 @@
 # Publish
 
+1. Set the version in `package.json` and the date in `CHANGELOG.md`, and push to `master`.
+2. When CI passes, push a tag with that version:
+
 ```bash
-npm login
-pnpm package:publish   # from the repository root; uses the npm "beta" tag
+git tag v0.4.1 && git push origin v0.4.1
 ```
 
-`prepublishOnly` builds the client, embeds it in the package and builds the package.
+GitHub runs all tests and publishes the package. Versions such as `v0.5.0-beta.0` get the npm tag `beta`, all others `latest`.
