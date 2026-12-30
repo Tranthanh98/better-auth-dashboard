@@ -1,0 +1,276 @@
+import type { AuthContext, Where } from "better-auth";
+import { APIError } from "better-auth/api";
+import type {
+  Invitation,
+  Member,
+  Organization,
+  OrganizationOptions,
+} from "better-auth/plugins/organization";
+import { defaultRoles } from "better-auth/plugins/organization/access";
+import { getPluginOptions, parseRoleList, type AdminUser } from "./access.js";
+
+const BATCH_SIZE = 100;
+
+type StoredOrganization = Omit<Organization, "metadata"> & {
+  metadata?: string | Record<string, unknown> | null;
+};
+
+export function badRequest(code: string, message: string) {
+  return new APIError("BAD_REQUEST", { code, message });
+}
+
+export function getOrganizationOptions(context: AuthContext) {
+  const options = getPluginOptions<OrganizationOptions>(
+    context,
+    "organization"
+  );
+  if (!options) {
+    throw new APIError("NOT_FOUND", {
+      code: "ORGANIZATION_PLUGIN_DISABLED",
+      message: "The Better Auth organization plugin is not enabled",
+    });
+  }
+  return options;
+}
+
+export function getCreatorRole(options: OrganizationOptions) {
+  return options.creatorRole || "owner";
+}
+
+export function parseMetadata(metadata: StoredOrganization["metadata"]) {
+  if (typeof metadata !== "string") return metadata ?? null;
+  try {
+    return JSON.parse(metadata) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+/** Explicit projections, so app-specific private fields are never exposed. */
+export function toOrganization(organization: StoredOrganization) {
+  return {
+    id: organization.id,
+    name: organization.name,
+    slug: organization.slug,
+    logo: organization.logo ?? null,
+    metadata: parseMetadata(organization.metadata),
+    createdAt: organization.createdAt,
+  };
+}
+
+export function toMember(
+  member: Member,
+  user?: Pick<AdminUser, "id" | "name" | "email" | "image"> | null
+) {
+  return {
+    id: member.id,
+    userId: member.userId,
+    organizationId: member.organizationId,
+    role: member.role,
+    createdAt: member.createdAt,
+    user: user
+      ? {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          image: user.image ?? null,
+        }
+      : null,
+  };
+}
+
+export function toInvitation(invitation: Invitation, includeId = true) {
+  return {
+    // The ID works as the invitation link, so read-only admins do not get it.
+    id: includeId ? invitation.id : null,
+    email: invitation.email,
+    role: invitation.role,
+    status: invitation.status,
+    organizationId: invitation.organizationId,
+    inviterId: invitation.inviterId,
+    expiresAt: invitation.expiresAt,
+  };
+}
+
+export async function requireOrganization(context: AuthContext, id: string) {
+  const organization = await context.adapter.findOne<StoredOrganization>({
+    model: "organization",
+    where: [{ field: "id", value: id }],
+  });
+  if (!organization) {
+    throw new APIError("NOT_FOUND", {
+      code: "ORGANIZATION_NOT_FOUND",
+      message: "Organization not found",
+    });
+  }
+  // Hooks receive the same shape Better Auth gives them.
+  return organization as Organization & Record<string, any>;
+}
+
+export async function requireMember(
+  context: AuthContext,
+  organizationId: string,
+  memberId: string
+) {
+  const member = await context.adapter.findOne<Member>({
+    model: "member",
+    where: [
+      { field: "id", value: memberId },
+      { field: "organizationId", value: organizationId },
+    ],
+  });
+  if (!member) throw badRequest("MEMBER_NOT_FOUND", "Member not found");
+  return member;
+}
+
+/**
+ * Some hooks and callbacks expect the acting user's membership. A system admin
+ * may not have one, so they act with the organization's creator role.
+ */
+export async function getActingMember(
+  context: AuthContext,
+  options: OrganizationOptions,
+  organizationId: string,
+  user: AdminUser
+): Promise<Member> {
+  const member = await context.adapter.findOne<Member>({
+    model: "member",
+    where: [
+      { field: "organizationId", value: organizationId },
+      { field: "userId", value: user.id },
+    ],
+  });
+  return (
+    member ?? {
+      id: `dashboard-admin:${user.id}`,
+      organizationId,
+      userId: user.id,
+      role: getCreatorRole(options),
+      createdAt: new Date(),
+    }
+  );
+}
+
+export async function assertAnotherOwner(
+  context: AuthContext,
+  options: OrganizationOptions,
+  member: Member
+) {
+  const creatorRole = getCreatorRole(options);
+  const where: Where[] = [
+    { field: "organizationId", value: member.organizationId },
+    // Narrows the scan. "co-owner" also matches, so roles are parsed below.
+    { field: "role", operator: "contains", value: creatorRole },
+  ];
+  for (let offset = 0; ; offset += BATCH_SIZE) {
+    const candidates = await context.adapter.findMany<Member>({
+      model: "member",
+      where,
+      limit: BATCH_SIZE,
+      offset,
+      sortBy: { field: "id", direction: "asc" },
+    });
+    const hasAnotherOwner = candidates.some(
+      (item) =>
+        item.id !== member.id && parseRoleList(item.role).includes(creatorRole)
+    );
+    if (hasAnotherOwner) return;
+    if (candidates.length < BATCH_SIZE) break;
+  }
+  throw badRequest(
+    "ORGANIZATION_NEEDS_OWNER",
+    "An organization must keep at least one owner"
+  );
+}
+
+export async function resolveRoles(
+  context: AuthContext,
+  options: OrganizationOptions,
+  organizationId: string,
+  input: string | string[]
+) {
+  const roles = parseRoleList(input);
+  const known = new Set([
+    ...Object.keys(defaultRoles),
+    ...Object.keys(options.roles ?? {}),
+  ]);
+  let unknown = roles.filter((role) => !known.has(role));
+
+  if (unknown.length > 0 && options.dynamicAccessControl?.enabled) {
+    const dynamicRoles = await context.adapter.findMany<{ role: string }>({
+      model: "organizationRole",
+      where: [
+        { field: "organizationId", value: organizationId },
+        { field: "role", operator: "in", value: unknown },
+      ],
+    });
+    const found = new Set(dynamicRoles.map((item) => item.role));
+    unknown = unknown.filter((role) => !found.has(role));
+  }
+  if (roles.length === 0 || unknown.length > 0) {
+    throw badRequest(
+      "ROLE_NOT_FOUND",
+      unknown.length > 0
+        ? `Role not found: ${unknown.join(", ")}`
+        : "Role is required"
+    );
+  }
+  return roles;
+}
+
+export async function deleteMember(
+  context: AuthContext,
+  options: OrganizationOptions,
+  member: Member
+) {
+  await context.adapter.transaction(async (trx) => {
+    await trx.delete({
+      model: "member",
+      where: [{ field: "id", value: member.id }],
+    });
+    if (!options.teams?.enabled) return;
+
+    for (let offset = 0; ; offset += BATCH_SIZE) {
+      const teams = await trx.findMany<{ id: string }>({
+        model: "team",
+        where: [{ field: "organizationId", value: member.organizationId }],
+        limit: BATCH_SIZE,
+        offset,
+        sortBy: { field: "id", direction: "asc" },
+      });
+      for (const team of teams) {
+        const removed = await trx.deleteMany({
+          model: "teamMember",
+          where: [
+            { field: "teamId", value: team.id },
+            { field: "userId", value: member.userId },
+          ],
+        });
+        if (removed > 0) {
+          // Better Auth tracks used team seats in memberCount.
+          await trx.incrementOne({
+            model: "team",
+            where: [
+              { field: "id", value: team.id },
+              { field: "memberCount", operator: "gte", value: removed },
+            ],
+            increment: { memberCount: -removed },
+          });
+        }
+      }
+      if (teams.length < BATCH_SIZE) break;
+    }
+  });
+}
+
+export async function deleteOrganization(context: AuthContext, id: string) {
+  await context.adapter.transaction(async (trx) => {
+    const where = [{ field: "organizationId", value: id }];
+    await trx.deleteMany({ model: "member", where });
+    await trx.deleteMany({ model: "invitation", where });
+    await trx.delete({
+      model: "organization",
+      where: [{ field: "id", value: id }],
+    });
+  });
+}

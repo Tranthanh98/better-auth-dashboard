@@ -1,0 +1,192 @@
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+import { createAccessControl } from "better-auth/plugins/access";
+import { adminAc, defaultStatements, userAc } from "better-auth/plugins/admin/access";
+import { describe, expect, it } from "vitest";
+import { adminDashboard } from "../src/plugin/index.js";
+import { setup } from "./helpers.js";
+
+const ac = createAccessControl(defaultStatements);
+const roles = {
+  admin: adminAc,
+  user: userAc,
+  superadmin: adminAc,
+  support: ac.newRole({ user: ["list"], session: [] }),
+};
+
+/** Valid input for every endpoint. A new endpoint must be added here. */
+const endpoints: Record<string, { write: boolean; data: Record<string, any> }> = {
+  dashboardGetSession: { write: false, data: {} },
+  dashboardListOrganizations: { write: false, data: {} },
+  dashboardGetOrganization: { write: false, data: {} },
+  dashboardListMembers: { write: false, data: {} },
+  dashboardListInvitations: { write: false, data: {} },
+  dashboardUpdateOrganization: { write: true, data: { data: { name: "Hacked" } } },
+  dashboardDeleteOrganization: { write: true, data: {} },
+  dashboardUpdateMemberRole: { write: true, data: { role: "admin" } },
+  dashboardRemoveMember: { write: true, data: {} },
+  dashboardInviteMember: { write: true, data: { email: "new@example.com", role: "member" } },
+  dashboardCancelInvitation: { write: true, data: { invitationId: "invitation-1" } },
+};
+const pluginEndpoints = adminDashboard().endpoints as Record<
+  string,
+  { path: string; options: { method: string } }
+>;
+
+async function setupCallers() {
+  const app = await setup({
+    admin: { roles, adminRoles: ["admin", "superadmin", "support"] },
+  });
+  const user = await app.signUp("user");
+  const support = await app.signUp("support", "support");
+  const memberId = app.addMember(app.org.id, user.id);
+  app.db
+    .prepare(
+      "insert into invitation (id, organizationId, email, role, status, expiresAt, createdAt, inviterId) values ('invitation-1', ?, 'x@example.com', 'member', 'pending', ?, ?, ?)"
+    )
+    .run(
+      app.org.id,
+      new Date(Date.now() + 86_400_000).toISOString(),
+      new Date().toISOString(),
+      app.owner.id
+    );
+  const snapshot = () =>
+    ["organization", "member", "invitation"].map((table) =>
+      app.rows(`select * from ${table} order by id`)
+    );
+  return { app, user, support, memberId, snapshot };
+}
+
+describe("endpoint protection", () => {
+  it("covers every endpoint of the plugin", () => {
+    expect(Object.keys(endpoints).sort()).toEqual(
+      Object.keys(pluginEndpoints).sort()
+    );
+  });
+
+  it("rejects visitors, regular users and organization owners everywhere", async () => {
+    const { app, user, memberId, snapshot } = await setupCallers();
+    const before = snapshot();
+    for (const [name, { data }] of Object.entries(endpoints)) {
+      const { path, options } = pluginEndpoints[name];
+      const method = options.method as "GET" | "POST";
+      const input = { organizationId: app.org.id, memberId, ...data };
+      const visitor = await app.request(method, path, { data: input });
+      expect(visitor.status, `${name} without a session`).toBe(401);
+      for (const caller of [user, app.owner]) {
+        const response = await app.request(method, path, { user: caller, data: input });
+        expect(response.status, `${name} as ${caller.email}`).toBe(403);
+      }
+    }
+    expect(snapshot()).toEqual(before);
+  });
+
+  it("lets a limited admin role read but not write", async () => {
+    const { app, support, memberId, snapshot } = await setupCallers();
+    const before = snapshot();
+    for (const [name, { write, data }] of Object.entries(endpoints)) {
+      const { path, options } = pluginEndpoints[name];
+      const response = await app.request(options.method as "GET" | "POST", path, {
+        user: support,
+        data: { organizationId: app.org.id, memberId, ...data },
+      });
+      expect(response.status, name).toBe(write ? 403 : 200);
+    }
+    expect(snapshot()).toEqual(before);
+  });
+
+  it("rejects cross-origin writes", async () => {
+    const app = await setup();
+    const response = await app.request(
+      "POST",
+      "/admin-dashboard/organization/delete",
+      {
+        user: app.admin,
+        data: { organizationId: app.org.id },
+        origin: "https://evil.example",
+      }
+    );
+    expect(response.status).toBe(403);
+    expect(app.rows("select id from organization")).toHaveLength(1);
+  });
+});
+
+describe("who counts as an admin", () => {
+  it("accepts custom roles and users with several roles", async () => {
+    const app = await setup({ admin: { roles, adminRoles: ["superadmin"] } });
+    const custom = await app.signUp("custom", "user,superadmin");
+    expect((await app.get("/session", custom)).status).toBe(200);
+    expect((await app.get("/session", app.admin)).status).toBe(403);
+  });
+
+  it("accepts adminUserIds without an admin role, including for writes", async () => {
+    const adminUserIds: string[] = [];
+    const app = await setup({ admin: { adminUserIds } });
+    const user = await app.signUp("listed");
+    expect((await app.get("/session", user)).status).toBe(403);
+    adminUserIds.push(user.id);
+    const response = await app.get("/session", user);
+    expect(response.status).toBe(200);
+    expect(response.body.canManageOrganizations).toBe(true);
+  });
+
+  it("uses organizationManagerRoles for writes", async () => {
+    const app = await setup({
+      admin: { roles, adminRoles: ["admin", "support"] },
+      dashboard: { organizationManagerRoles: ["support"] },
+    });
+    const support = await app.signUp("support", "support");
+    const data = { organizationId: app.org.id, data: { name: "Renamed" } };
+    expect((await app.post("/organization/update", app.admin, data)).status).toBe(403);
+    expect((await app.post("/organization/update", support, data)).status).toBe(200);
+  });
+
+  it("drops access as soon as the role is removed, despite a cached session", async () => {
+    const app = await setup({
+      session: { cookieCache: { enabled: true, maxAge: 300 } },
+    });
+    expect(app.admin.cookie).toContain("session_data");
+    expect((await app.get("/session", app.admin)).status).toBe(200);
+    app.db.prepare("update user set role = 'user' where id = ?").run(app.admin.id);
+    expect((await app.get("/session", app.admin)).status).toBe(403);
+  });
+
+  it("rejects a banned admin until the ban expires", async () => {
+    const app = await setup();
+    const ban = app.db.prepare(
+      "update user set banned = 1, banExpires = ? where id = ?"
+    );
+    ban.run(new Date(Date.now() + 60_000).toISOString(), app.admin.id);
+    expect((await app.get("/session", app.admin)).status).toBe(403);
+    ban.run(new Date(Date.now() - 60_000).toISOString(), app.admin.id);
+    expect((await app.get("/session", app.admin)).status).toBe(200);
+  });
+});
+
+describe("configuration", () => {
+  it("fails with a helpful error when the admin plugin is missing", async () => {
+    const auth = betterAuth({
+      secret: "test-secret-3f9a1c7e5b2d8f6a4c0e9b7d",
+      baseURL: "http://localhost:3000",
+      database: memoryAdapter({}),
+      plugins: [adminDashboard()],
+    });
+    await expect(auth.$context).rejects.toThrow(/requires the admin plugin/);
+  });
+
+  it("rejects invalid organizationManagerRoles", () => {
+    expect(() =>
+      adminDashboard({ organizationManagerRoles: "admin" as never })
+    ).toThrow(/array of role names/);
+    expect(() => adminDashboard({ organizationManagerRoles: [""] })).toThrow();
+  });
+
+  it("works without the organization plugin", async () => {
+    const app = await setup({ organization: false });
+    const session = await app.get("/session", app.admin);
+    expect(session.body.organizationsEnabled).toBe(false);
+    const response = await app.get("/organizations", app.admin);
+    expect(response.status).toBe(404);
+    expect(response.body.code).toBe("ORGANIZATION_PLUGIN_DISABLED");
+  });
+});

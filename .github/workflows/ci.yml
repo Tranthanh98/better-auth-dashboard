@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package (better-auth ${{ matrix.better-auth }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        better-auth: ["1.7.0", "^1.7.0"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Use the Better Auth version under test
+        run: pnpm --filter better-auth-admin add -D "better-auth@${{ matrix.better-auth }}"
+      - run: pnpm --filter better-auth-admin typecheck
+      - run: pnpm --filter better-auth-admin test
+      - run: pnpm --filter better-auth-admin build
+
+  client:
+    name: Client
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter client typecheck
+      - run: pnpm --filter client build:spa

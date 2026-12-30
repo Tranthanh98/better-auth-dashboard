@@ -1,0 +1,151 @@
+import Database from "better-sqlite3";
+import { betterAuth, type BetterAuthOptions } from "better-auth";
+import { getMigrations } from "better-auth/db/migration";
+import { admin, organization } from "better-auth/plugins";
+import { adminDashboard, type AdminDashboardOptions } from "../src/plugin/index.js";
+
+const ORIGIN = "http://localhost:3000";
+
+type OrganizationConfig = NonNullable<Parameters<typeof organization>[0]>;
+type AdminConfig = NonNullable<Parameters<typeof admin>[0]>;
+
+interface SetupOptions {
+  admin?: AdminConfig;
+  organization?: OrganizationConfig | false;
+  dashboard?: AdminDashboardOptions;
+  session?: BetterAuthOptions["session"];
+}
+
+export interface TestResponse {
+  status: number;
+  body: any;
+}
+
+export interface TestUser {
+  id: string;
+  email: string;
+  cookie: string;
+}
+
+/** An app with a system admin and an organization the admin does not belong to. */
+export async function setup(options: SetupOptions = {}) {
+  const db: Database.Database = new Database(":memory:");
+  const plugins: any[] = [admin(options.admin)];
+  if (options.organization !== false) {
+    plugins.push(organization(options.organization));
+  }
+  plugins.push(adminDashboard(options.dashboard));
+
+  const config = {
+    baseURL: ORIGIN,
+    secret: "test-secret-3f9a1c7e5b2d8f6a4c0e9b7d",
+    database: db,
+    emailAndPassword: { enabled: true },
+    rateLimit: { enabled: false },
+    session: options.session,
+    // Better Auth turns this check off in test environments. Keep it as in production.
+    advanced: { disableOriginCheck: false },
+    plugins,
+  } satisfies BetterAuthOptions;
+  await (await getMigrations(config)).runMigrations();
+  const auth = betterAuth(config);
+
+  async function request(
+    method: "GET" | "POST",
+    path: string,
+    init: { user?: TestUser; data?: Record<string, any>; origin?: string } = {}
+  ): Promise<TestResponse & { cookie: string }> {
+    const url = new URL(`${ORIGIN}/api/auth${path}`);
+    if (method === "GET") {
+      for (const [key, value] of Object.entries(init.data ?? {})) {
+        url.searchParams.set(key, String(value));
+      }
+    }
+    const response = await auth.handler(
+      new Request(url, {
+        method,
+        headers: {
+          origin: init.origin ?? ORIGIN,
+          ...(method === "POST" ? { "content-type": "application/json" } : {}),
+          ...(init.user ? { cookie: init.user.cookie } : {}),
+        },
+        body: method === "POST" ? JSON.stringify(init.data ?? {}) : undefined,
+      })
+    );
+    const text = await response.text();
+    return {
+      status: response.status,
+      body: text ? JSON.parse(text) : null,
+      cookie: response.headers
+        .getSetCookie()
+        .map((value) => value.split(";")[0])
+        .join("; "),
+    };
+  }
+
+  async function signUp(name: string, role = "user"): Promise<TestUser> {
+    const email = `${name}@example.com`;
+    const response = await request("POST", "/sign-up/email", {
+      data: { email, password: "password-123", name },
+    });
+    if (response.status !== 200) {
+      throw new Error(`Sign up failed: ${JSON.stringify(response.body)}`);
+    }
+    const id = response.body.user.id as string;
+    db.prepare("update user set role = ? where id = ?").run(role, id);
+    return { id, email, cookie: response.cookie };
+  }
+
+  async function createOrganization(owner: TestUser, name: string) {
+    const response = await request("POST", "/organization/create", {
+      user: owner,
+      data: { name, slug: name.toLowerCase() },
+    });
+    if (response.status !== 200) {
+      throw new Error(`Create failed: ${JSON.stringify(response.body)}`);
+    }
+    return response.body as { id: string; name: string; slug: string };
+  }
+
+  function addMember(organizationId: string, userId: string, role = "member") {
+    const id = `member-${organizationId}-${userId}`;
+    db.prepare(
+      "insert into member (id, organizationId, userId, role, createdAt) values (?, ?, ?, ?, ?)"
+    ).run(id, organizationId, userId, role, new Date().toISOString());
+    return id;
+  }
+
+  function memberId(organizationId: string, userId: string) {
+    const row = db
+      .prepare("select id from member where organizationId = ? and userId = ?")
+      .get(organizationId, userId) as { id: string };
+    return row.id;
+  }
+
+  const rows = (sql: string, ...params: unknown[]) =>
+    db.prepare(sql).all(...params) as any[];
+
+  const systemAdmin = await signUp("admin", "admin");
+  const owner = await signUp("owner");
+  const org =
+    options.organization === false
+      ? { id: "none", name: "", slug: "" }
+      : await createOrganization(owner, "Acme");
+
+  return {
+    db,
+    rows,
+    request,
+    signUp,
+    createOrganization,
+    addMember,
+    memberId,
+    admin: systemAdmin,
+    owner,
+    org,
+    get: (path: string, user?: TestUser, data?: Record<string, any>) =>
+      request("GET", `/admin-dashboard${path}`, { user, data }),
+    post: (path: string, user?: TestUser, data?: Record<string, any>) =>
+      request("POST", `/admin-dashboard${path}`, { user, data }),
+  };
+}
