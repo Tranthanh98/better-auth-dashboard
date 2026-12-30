@@ -1,7 +1,7 @@
 # Upgrade from 0.1
 
 1. Update Better Auth to 1.7 or later.
-2. Add `adminDashboard()` to your Better Auth plugins.
+2. Add `adminPanel()` to your Better Auth plugins.
 3. Open `/api/auth/dashboard` instead of `/admin`.
 4. Remove `betterAuthAdmin()` from your Express app.
 

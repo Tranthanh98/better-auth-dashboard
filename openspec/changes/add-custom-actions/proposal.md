@@ -14,9 +14,9 @@ Support teams need more than what Better Auth knows: refund a payment, resend a 
 - Runs are recorded in the audit log, when it is on.
 
 ```ts
-import { adminDashboard, userAction, type ActionResult } from "better-auth-admin/plugin";
+import { adminPanel, userAction, type ActionResult } from "better-auth-panel/plugin";
 
-adminDashboard({
+adminPanel({
   actions: [
     userAction({
       id: "refund",

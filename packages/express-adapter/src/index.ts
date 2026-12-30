@@ -10,7 +10,7 @@ export interface BetterAuthAdminOptions {
 
   /**
    * Optional title for the admin dashboard
-   * @default "Better Auth Admin"
+   * @default "Better Auth Panel"
    */
   title?: string;
 }
@@ -18,9 +18,9 @@ export interface BetterAuthAdminOptions {
 /**
  * Serves the dashboard UI from an Express app. It works with any Better Auth
  * server that has the admin plugin, but organization pages also need the
- * `adminDashboard()` plugin there.
+ * `adminPanel()` plugin there.
  *
- * @deprecated Add `adminDashboard()` from `better-auth-admin/plugin` to your
+ * @deprecated Add `adminPanel()` from `better-auth-panel/plugin` to your
  * Better Auth plugins instead. It works with every framework and serves the UI
  * itself.
  */

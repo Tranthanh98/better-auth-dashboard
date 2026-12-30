@@ -69,10 +69,10 @@ import { validateTheme, type ThemeOptions } from "./theme.js";
 import { createUiEndpoints } from "./ui-endpoints.js";
 import { createUserEndpoints } from "./user-endpoints.js";
 
-export interface AdminDashboardOptions {
+export interface AdminPanelOptions {
   /**
    * Name shown in the dashboard.
-   * @default "Better Auth Admin"
+   * @default "Better Auth Panel"
    */
   title?: string;
   /** Logo, colors and shape of the dashboard. */
@@ -155,13 +155,19 @@ export type {
  * The endpoints only serve the dashboard, so they are left out of the type.
  * Inferring them would also break apps that emit declaration files.
  */
-export interface AdminDashboardPlugin {
+export interface AdminPanelPlugin {
   id: "admin-dashboard";
   init: NonNullable<BetterAuthPlugin["init"]>;
   schema?: BetterAuthPlugin["schema"];
 }
 
-function validateOptions(options: AdminDashboardOptions) {
+/** @deprecated Use AdminPanelOptions instead. */
+export type AdminDashboardOptions = AdminPanelOptions;
+
+/** @deprecated Use AdminPanelPlugin instead. */
+export type AdminDashboardPlugin = AdminPanelPlugin;
+
+function validateOptions(options: AdminPanelOptions) {
   const roles = options.organizationManagerRoles;
   if (
     roles !== undefined &&
@@ -169,7 +175,7 @@ function validateOptions(options: AdminDashboardOptions) {
       roles.some((role) => typeof role !== "string" || !role.trim()))
   ) {
     throw new BetterAuthError(
-      "adminDashboard: organizationManagerRoles must be an array of role names"
+      "adminPanel: organizationManagerRoles must be an array of role names"
     );
   }
   if (
@@ -177,18 +183,18 @@ function validateOptions(options: AdminDashboardOptions) {
     !/^(https?:\/\/|\/(?![/\\]))/.test(options.loginUrl)
   ) {
     throw new BetterAuthError(
-      'adminDashboard: loginUrl must be a path such as "/login" or an http(s) URL'
+      'adminPanel: loginUrl must be a path such as "/login" or an http(s) URL'
     );
   }
 }
 
 /**
- * Self-hosted admin dashboard for Better Auth, served at `/dashboard` under the
- * Better Auth base path. Requires the `admin()` plugin.
+ * Self-hosted admin panel and dashboard for Better Auth, served at `/dashboard`
+ * under the Better Auth base path. Requires the `admin()` plugin.
  */
-export const adminDashboard = (
-  options: AdminDashboardOptions = {}
-): AdminDashboardPlugin => {
+export const adminPanel = (
+  options: AdminPanelOptions = {}
+): AdminPanelPlugin => {
   validateOptions(options);
   validateTheme(options.theme);
   validateEditableFieldsOption(options.editableFields);
@@ -246,7 +252,7 @@ export const adminDashboard = (
     init(context) {
       if (!context.options.plugins?.some((plugin) => plugin.id === "admin")) {
         throw new BetterAuthError(
-          'adminDashboard requires the admin plugin. Add admin() from "better-auth/plugins" to your plugins.'
+          'adminPanel requires the admin plugin. Add admin() from "better-auth/plugins" to your plugins.'
         );
       }
       validateEditableFields(context, editableFields);
@@ -386,3 +392,6 @@ export const adminDashboard = (
   } satisfies BetterAuthPlugin;
   return plugin;
 };
+
+/** @deprecated Use adminPanel() instead. It is the same plugin. */
+export const adminDashboard = adminPanel;

@@ -1,7 +1,7 @@
 # Audit log
 
 ```ts
-adminDashboard({ auditLog: true });
+adminPanel({ auditLog: true });
 ```
 
 This adds one table, `adminAuditLog`. Create it before you deploy:
@@ -14,7 +14,7 @@ npx auth@latest generate   # Drizzle and Prisma: then run your own migration
 Every change that a dashboard admin makes through the admin plugin or this dashboard is recorded: who, what, to whom, when, from which IP address, and whether it worked. Admins see it on the Audit Log page and on each user and organization, and can export it as CSV.
 
 ```ts
-adminDashboard({
+adminPanel({
   auditLog: {
     retentionDays: 365,
     viewerRoles: ["admin", "auditor"],
@@ -41,7 +41,7 @@ Good to know:
 ## Account events
 
 ```ts
-adminDashboard({ auditLog: { accountEvents: true } });
+adminPanel({ auditLog: { accountEvents: true } });
 ```
 
 This also records what happens to every user's account:

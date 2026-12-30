@@ -156,7 +156,7 @@ export function resolveAuditLogOptions(
   ] as const) {
     if (days !== undefined && !(Number.isFinite(days) && days > 0)) {
       throw new BetterAuthError(
-        `adminDashboard: auditLog.${name} must be a positive number`
+        `adminPanel: auditLog.${name} must be a positive number`
       );
     }
   }
@@ -165,7 +165,7 @@ export function resolveAuditLogOptions(
     viewerRoles.some((role) => typeof role !== "string" || !role.trim())
   ) {
     throw new BetterAuthError(
-      "adminDashboard: auditLog.viewerRoles must be an array of role names"
+      "adminPanel: auditLog.viewerRoles must be an array of role names"
     );
   }
   if (!enabled) return null;
@@ -642,10 +642,7 @@ export function countFailedActions(context: AuthContext, since: Date) {
     })
     .catch((error) => {
       // The Audit Log page reports a missing table; the home page still works.
-      context.logger.error(
-        "adminDashboard: could not read the audit log",
-        error
-      );
+      context.logger.error("adminPanel: could not read the audit log", error);
       return 0;
     });
 }
@@ -663,10 +660,7 @@ export async function countAttackedAccounts(context: AuthContext, since: Date) {
       limit: MAX_FAILURE_ROWS,
     })
     .catch((error) => {
-      context.logger.error(
-        "adminDashboard: could not read the audit log",
-        error
-      );
+      context.logger.error("adminPanel: could not read the audit log", error);
       return [];
     });
   const attempts = new Map<string, number>();

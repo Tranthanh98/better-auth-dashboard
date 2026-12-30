@@ -5,55 +5,59 @@
   </picture>
 </p>
 
-<h1 align="center">Better Auth Admin</h1>
+<h1 align="center">Better Auth Panel</h1>
 
 <p align="center">
-  The admin dashboard plugin for <a href="https://better-auth.com">Better Auth</a>.<br>
+  The admin panel and dashboard plugin for <a href="https://better-auth.com">Better Auth</a>.<br>
   Add one line to your config and manage users, organizations and sessions inside your own app.<br>
   No extra server, API key or telemetry.
 </p>
 
 <p align="center">
-  <a href="https://better-auth-admin.bythanh.dev/"><b>Website</b></a> ·
-  <a href="https://better-auth-admin.bythanh.dev/install/">Install</a> ·
-  <a href="https://better-auth-admin.bythanh.dev/docs/">Docs</a> ·
-  <a href="https://better-auth-admin.bythanh.dev/customize/">Customize</a>
+  Previously published as <code>better-auth-admin</code>. <a href="https://github.com/Tranthanh98/better-auth-dashboard/blob/master/docs/upgrade-from-better-auth-admin.md">How to switch</a>
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/better-auth-admin"><img alt="npm version" src="https://img.shields.io/npm/v/better-auth-admin"></a>
+  <a href="https://better-auth-panel.bythanh.dev/"><b>Website</b></a> ·
+  <a href="https://better-auth-panel.bythanh.dev/install/">Install</a> ·
+  <a href="https://better-auth-panel.bythanh.dev/docs/">Docs</a> ·
+  <a href="https://better-auth-panel.bythanh.dev/customize/">Customize</a>
+</p>
+
+<p align="center">
+  <a href="https://www.npmjs.com/package/better-auth-panel"><img alt="npm version" src="https://img.shields.io/npm/v/better-auth-panel"></a>
   <a href="https://github.com/Tranthanh98/better-auth-dashboard/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Tranthanh98/better-auth-dashboard/actions/workflows/ci.yml/badge.svg?branch=master"></a>
-  <a href="https://github.com/Tranthanh98/better-auth-dashboard/blob/master/LICENSE"><img alt="MIT license" src="https://img.shields.io/npm/l/better-auth-admin"></a>
+  <a href="https://github.com/Tranthanh98/better-auth-dashboard/blob/master/LICENSE"><img alt="MIT license" src="https://img.shields.io/npm/l/better-auth-panel"></a>
 </p>
 
 ![Dashboard overview with user figures, a sign-up chart and a world map](https://raw.githubusercontent.com/Tranthanh98/better-auth-dashboard/master/packages/express-adapter/images/overview.png)
 
-> **Coming from 0.1?** Version 0.4 is a rewrite as a Better Auth plugin. Read the [upgrade guide](https://better-auth-admin.bythanh.dev/docs/upgrade/).
+> **Coming from 0.1?** Version 0.4 is a rewrite as a Better Auth plugin. Read the [upgrade guide](https://better-auth-panel.bythanh.dev/docs/upgrade/).
 
 ## Quick start
 
 You need Better Auth 1.7 or later.
 
 ```bash
-npm install better-auth-admin
+npm install better-auth-panel
 ```
 
 ```ts
 import { betterAuth } from "better-auth";
 import { admin, organization } from "better-auth/plugins";
-import { adminDashboard } from "better-auth-admin/plugin";
+import { adminPanel } from "better-auth-panel/plugin";
 
 export const auth = betterAuth({
   // ...your config
   plugins: [
     admin(), // required
     organization(), // optional
-    adminDashboard(),
+    adminPanel(),
   ],
 });
 ```
 
-Open `/api/auth/dashboard` and sign in. The dashboard helps you [become the first admin](https://better-auth-admin.bythanh.dev/docs/access/#create-the-first-admin).
+Open `/api/auth/dashboard` and sign in. The dashboard helps you [become the first admin](https://better-auth-panel.bythanh.dev/docs/access/#create-the-first-admin).
 
 ## Features
 
@@ -74,11 +78,11 @@ Tested with Better Auth 1.7, on SQLite, PostgreSQL and MySQL, and in Next.js, Ho
 
 ## Documentation
 
-- [Configuration](https://better-auth-admin.bythanh.dev/docs/configuration/): options, theme and additional fields
-- [Custom actions](https://better-auth-admin.bythanh.dev/docs/actions/): add your own buttons and forms on users and organizations
-- [Access and security](https://better-auth-admin.bythanh.dev/docs/access/): first admin, limited roles and the security model
-- [Audit log](https://better-auth-admin.bythanh.dev/docs/audit-log/)
-- [Analytics](https://better-auth-admin.bythanh.dev/docs/analytics/)
+- [Configuration](https://better-auth-panel.bythanh.dev/docs/configuration/): options, theme and additional fields
+- [Custom actions](https://better-auth-panel.bythanh.dev/docs/actions/): add your own buttons and forms on users and organizations
+- [Access and security](https://better-auth-panel.bythanh.dev/docs/access/): first admin, limited roles and the security model
+- [Audit log](https://better-auth-panel.bythanh.dev/docs/audit-log/)
+- [Analytics](https://better-auth-panel.bythanh.dev/docs/analytics/)
 - [Changelog](https://github.com/Tranthanh98/better-auth-dashboard/blob/master/CHANGELOG.md) and [roadmap](https://github.com/Tranthanh98/better-auth-dashboard/blob/master/ROADMAP.md)
 
 ## Contributing
@@ -87,7 +91,7 @@ Bug reports, ideas and pull requests are welcome. Start with the [contributing g
 
 ## Support the project
 
-If Better Auth Admin saves you time, you can support its development via [GitHub Sponsors](https://github.com/sponsors/Tranthanh98) or [Ko-fi](https://ko-fi.com/thanhtran2412).
+If Better Auth Panel saves you time, you can support its development via [GitHub Sponsors](https://github.com/sponsors/Tranthanh98) or [Ko-fi](https://ko-fi.com/thanhtran2412).
 
 ## License
 

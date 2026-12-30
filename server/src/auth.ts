@@ -9,11 +9,11 @@ import {
   userAc,
 } from "better-auth/plugins/admin/access";
 import {
-  adminDashboard,
+  adminPanel,
   organizationAction,
   userAction,
   type ActionResult,
-} from "better-auth-admin/plugin";
+} from "better-auth-panel/plugin";
 import { db, schema } from "./db/index.js";
 
 const ac = createAccessControl(defaultStatements);
@@ -83,7 +83,7 @@ export const auth = betterAuth({
     }),
     twoFactor(),
     passkey(),
-    adminDashboard({
+    adminPanel({
       editableFields: {
         user: ["plan", "credits"],
         organization: ["seats"],

@@ -1,9 +1,13 @@
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { createAccessControl } from "better-auth/plugins/access";
-import { adminAc, defaultStatements, userAc } from "better-auth/plugins/admin/access";
+import {
+  adminAc,
+  defaultStatements,
+  userAc,
+} from "better-auth/plugins/admin/access";
 import { describe, expect, it } from "vitest";
-import { adminDashboard } from "../src/plugin/index.js";
+import { adminPanel } from "../src/plugin/index.js";
 import { setup } from "./helpers.js";
 
 const ac = createAccessControl(defaultStatements);
@@ -18,7 +22,11 @@ const roles = {
 const publicEndpoints = ["dashboardPage", "dashboardRoute"];
 
 /** For signed-in users who are not admins yet. See first-admin.test.ts. */
-const setupEndpoints = ["dashboardGetSetup", "dashboardCreateSetupCode", "dashboardCompleteSetup"];
+const setupEndpoints = [
+  "dashboardGetSetup",
+  "dashboardCreateSetupCode",
+  "dashboardCompleteSetup",
+];
 
 /** Valid input for every data endpoint. A new endpoint must be added here. */
 const endpoints: Record<
@@ -34,7 +42,10 @@ const endpoints: Record<
   dashboardGetUserSummary: { write: false, data: { userId: "x" } },
   dashboardDisableUserTwoFactor: { write: true, data: { userId: "x" } },
   dashboardUnlockUserTwoFactor: { write: true, data: { userId: "x" } },
-  dashboardDeleteUserPasskey: { write: true, data: { userId: "x", passkeyId: "x" } },
+  dashboardDeleteUserPasskey: {
+    write: true,
+    data: { userId: "x", passkeyId: "x" },
+  },
   dashboardUpdateUserFields: { write: true, data: { userId: "x", fields: {} } },
   dashboardCheckUserFields: { write: true, data: { fields: {} } },
   dashboardListUserActions: { write: false, data: {} },
@@ -65,13 +76,22 @@ const endpoints: Record<
   dashboardListMembers: { write: false, data: {} },
   dashboardListInvitations: { write: false, data: {} },
   dashboardCheckOrganizationFields: { write: true, data: { fields: {} } },
-  dashboardUpdateOrganization: { write: true, data: { data: { name: "Hacked" } } },
+  dashboardUpdateOrganization: {
+    write: true,
+    data: { data: { name: "Hacked" } },
+  },
   dashboardDeleteOrganization: { write: true, data: {} },
   dashboardUpdateMemberRole: { write: true, data: { role: "admin" } },
   dashboardUpdateMemberFields: { write: true, data: { fields: {} } },
   dashboardRemoveMember: { write: true, data: {} },
-  dashboardInviteMember: { write: true, data: { email: "new@example.com", role: "member" } },
-  dashboardCancelInvitation: { write: true, data: { invitationId: "invitation-1" } },
+  dashboardInviteMember: {
+    write: true,
+    data: { email: "new@example.com", role: "member" },
+  },
+  dashboardCancelInvitation: {
+    write: true,
+    data: { invitationId: "invitation-1" },
+  },
   dashboardListTeams: { write: false, data: {} },
   dashboardGetTeam: { write: false, data: {} },
   dashboardListTeamMembers: { write: false, data: {} },
@@ -81,7 +101,7 @@ const endpoints: Record<
   dashboardAddTeamMember: { write: true, data: { email: "user@example.com" } },
   dashboardRemoveTeamMember: { write: true, data: {} },
 };
-const { endpoints: pluginEndpoints } = adminDashboard({
+const { endpoints: pluginEndpoints } = adminPanel({
   auditLog: true,
   analytics: true,
 }) as unknown as {
@@ -113,9 +133,9 @@ async function setupCallers() {
 
 describe("endpoint protection", () => {
   it("covers every endpoint of the plugin", () => {
-    expect([...Object.keys(endpoints), ...publicEndpoints, ...setupEndpoints].sort()).toEqual(
-      Object.keys(pluginEndpoints).sort()
-    );
+    expect(
+      [...Object.keys(endpoints), ...publicEndpoints, ...setupEndpoints].sort()
+    ).toEqual(Object.keys(pluginEndpoints).sort());
   });
 
   it("rejects visitors, regular users and organization owners everywhere", async () => {
@@ -134,7 +154,10 @@ describe("endpoint protection", () => {
       const visitor = await app.request(method, path, { data: input });
       expect(visitor.status, `${name} without a session`).toBe(401);
       for (const caller of [user, app.owner]) {
-        const response = await app.request(method, path, { user: caller, data: input });
+        const response = await app.request(method, path, {
+          user: caller,
+          data: input,
+        });
         expect(response.status, `${name} as ${caller.email}`).toBe(403);
       }
     }
@@ -144,18 +167,24 @@ describe("endpoint protection", () => {
   it("lets a limited admin role read but not write", async () => {
     const { app, support, memberId, teamId, snapshot } = await setupCallers();
     const before = await snapshot();
-    for (const [name, { write, supportStatus, data }] of Object.entries(endpoints)) {
+    for (const [name, { write, supportStatus, data }] of Object.entries(
+      endpoints
+    )) {
       const { path, options } = pluginEndpoints[name];
-      const response = await app.request(options.method as "GET" | "POST", path, {
-        user: support,
-        data: {
-          organizationId: app.org.id,
-          memberId,
-          teamId,
-          userId: app.owner.id,
-          ...data,
-        },
-      });
+      const response = await app.request(
+        options.method as "GET" | "POST",
+        path,
+        {
+          user: support,
+          data: {
+            organizationId: app.org.id,
+            memberId,
+            teamId,
+            userId: app.owner.id,
+            ...data,
+          },
+        }
+      );
       expect(response.status, name).toBe(supportStatus ?? (write ? 403 : 200));
     }
     expect(await snapshot()).toEqual(before);
@@ -172,7 +201,15 @@ describe("endpoint protection", () => {
     const auditor = await app.signUp("auditor", "auditor");
     expect((await app.get("/session", auditor)).body.canListUsers).toBe(false);
     expect((await app.get("/organizations", auditor)).status).toBe(200);
-    for (const path of ["/users", "/users/export", "/user/summary?userId=x", "/user/actions?userId=x", "/overview", "/attention", "/analytics"]) {
+    for (const path of [
+      "/users",
+      "/users/export",
+      "/user/summary?userId=x",
+      "/user/actions?userId=x",
+      "/overview",
+      "/attention",
+      "/analytics",
+    ]) {
       expect((await app.get(path, auditor)).status).toBe(403);
     }
   });
@@ -196,25 +233,50 @@ describe("endpoint protection", () => {
       organizationId
     );
 
-    const members = await app.get("/organization/members", auditor, { organizationId });
+    const members = await app.get("/organization/members", auditor, {
+      organizationId,
+    });
     expect(members.body.total).toBe(2);
-    expect(members.body.members[0]).toMatchObject({ userId: app.owner.id, user: null });
-    const invitations = await app.get("/organization/invitations", auditor, { organizationId });
-    expect(invitations.body.invitations[0]).toMatchObject({ id: "invitation", email: null });
-    const updated = await app.post("/organization/update-member-role", auditor, {
-      organizationId, memberId, role: "admin",
+    expect(members.body.members[0]).toMatchObject({
+      userId: app.owner.id,
+      user: null,
     });
+    const invitations = await app.get("/organization/invitations", auditor, {
+      organizationId,
+    });
+    expect(invitations.body.invitations[0]).toMatchObject({
+      id: "invitation",
+      email: null,
+    });
+    const updated = await app.post(
+      "/organization/update-member-role",
+      auditor,
+      {
+        organizationId,
+        memberId,
+        role: "admin",
+      }
+    );
     expect(updated.body).toMatchObject({ role: "admin", user: null });
-    const canceled = await app.post("/organization/cancel-invitation", auditor, {
-      organizationId, invitationId: "invitation",
-    });
+    const canceled = await app.post(
+      "/organization/cancel-invitation",
+      auditor,
+      {
+        organizationId,
+        invitationId: "invitation",
+      }
+    );
     expect(canceled.body).toMatchObject({ status: "canceled", email: null });
 
-    const addedToTeam = await app.post("/organization/add-team-member", auditor, {
-      organizationId,
-      teamId: team.id,
-      email: member.email,
-    });
+    const addedToTeam = await app.post(
+      "/organization/add-team-member",
+      auditor,
+      {
+        organizationId,
+        teamId: team.id,
+        email: member.email,
+      }
+    );
     expect(addedToTeam.status).toBe(200);
     expect(addedToTeam.body).toMatchObject({ userId: member.id, user: null });
     const teamMembers = await app.get("/organization/team-members", auditor, {
@@ -223,15 +285,21 @@ describe("endpoint protection", () => {
     });
     expect(teamMembers.status).toBe(200);
     expect(teamMembers.body.members).toEqual(
-      expect.arrayContaining([expect.objectContaining({ userId: member.id, user: null })])
+      expect.arrayContaining([
+        expect.objectContaining({ userId: member.id, user: null }),
+      ])
     );
   });
 
   it("returns the default role of the admin plugin", async () => {
     const app = await setup({ admin: { roles, defaultRole: "support" } });
-    expect((await app.get("/session", app.admin)).body.defaultRole).toBe("support");
+    expect((await app.get("/session", app.admin)).body.defaultRole).toBe(
+      "support"
+    );
     const standard = await setup();
-    expect((await standard.get("/session", standard.admin)).body.defaultRole).toBe("user");
+    expect(
+      (await standard.get("/session", standard.admin)).body.defaultRole
+    ).toBe("user");
   });
 
   it("rejects cross-origin writes", async () => {
@@ -277,8 +345,12 @@ describe("who counts as an admin", () => {
     });
     const support = await app.signUp("support", "support");
     const data = { organizationId: app.org.id, data: { name: "Renamed" } };
-    expect((await app.post("/organization/update", app.admin, data)).status).toBe(403);
-    expect((await app.post("/organization/update", support, data)).status).toBe(200);
+    expect(
+      (await app.post("/organization/update", app.admin, data)).status
+    ).toBe(403);
+    expect((await app.post("/organization/update", support, data)).status).toBe(
+      200
+    );
   });
 
   it("drops access as soon as the role is removed, despite a cached session", async () => {
@@ -287,7 +359,10 @@ describe("who counts as an admin", () => {
     });
     expect(app.admin.cookie).toContain("session_data");
     expect((await app.get("/session", app.admin)).status).toBe(200);
-    await app.query(`update "user" set role = 'user' where id = ?`, app.admin.id);
+    await app.query(
+      `update "user" set role = 'user' where id = ?`,
+      app.admin.id
+    );
     expect((await app.get("/session", app.admin)).status).toBe(403);
   });
 
@@ -313,24 +388,35 @@ describe("configuration", () => {
       secret: "test-secret-3f9a1c7e5b2d8f6a4c0e9b7d",
       baseURL: "http://localhost:3000",
       database: memoryAdapter({}),
-      plugins: [adminDashboard()],
+      plugins: [adminPanel()],
     });
-    await expect(auth.$context).rejects.toThrow(/requires the admin plugin/);
+    await expect(auth.$context).rejects.toThrow(
+      /^adminPanel requires the admin plugin/
+    );
   });
 
   it("rejects invalid organizationManagerRoles", () => {
     expect(() =>
-      adminDashboard({ organizationManagerRoles: "admin" as never })
-    ).toThrow(/array of role names/);
-    expect(() => adminDashboard({ organizationManagerRoles: [""] })).toThrow();
+      adminPanel({ organizationManagerRoles: "admin" as never })
+    ).toThrow(/^adminPanel:.*array of role names/);
+    expect(() => adminPanel({ organizationManagerRoles: [""] })).toThrow(
+      /^adminPanel:/
+    );
   });
 
   it("only accepts web addresses as loginUrl", () => {
     for (const loginUrl of ["/", "/login?x=1", "https://app.example/login"]) {
-      expect(() => adminDashboard({ loginUrl })).not.toThrow();
+      expect(() => adminPanel({ loginUrl })).not.toThrow();
     }
-    for (const loginUrl of ["javascript:alert(1)", "//evil.example", "/\\evil.example", "login"]) {
-      expect(() => adminDashboard({ loginUrl }), loginUrl).toThrow(/loginUrl/);
+    for (const loginUrl of [
+      "javascript:alert(1)",
+      "//evil.example",
+      "/\\evil.example",
+      "login",
+    ]) {
+      expect(() => adminPanel({ loginUrl }), loginUrl).toThrow(
+        /^adminPanel:.*loginUrl/
+      );
     }
   });
 
@@ -345,12 +431,16 @@ describe("configuration", () => {
 
   it("tells an impersonated session from a normal one", async () => {
     const app = await setup();
-    expect((await app.get("/session", app.admin)).body.isImpersonated).toBe(false);
+    expect((await app.get("/session", app.admin)).body.isImpersonated).toBe(
+      false
+    );
     await app.query(
       'update session set "impersonatedBy" = ? where "userId" = ?',
       app.owner.id,
       app.admin.id
     );
-    expect((await app.get("/session", app.admin)).body.isImpersonated).toBe(true);
+    expect((await app.get("/session", app.admin)).body.isImpersonated).toBe(
+      true
+    );
   });
 });

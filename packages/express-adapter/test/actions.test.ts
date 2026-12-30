@@ -12,7 +12,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import {
-  adminDashboard,
+  adminPanel,
   organizationAction,
   userAction,
   type ActionResult,
@@ -87,14 +87,14 @@ describe("action definitions and startup validation", () => {
   it("rejects invalid action definitions at startup", () => {
     const noop = () => {};
 
-    expect(() => adminDashboard({ actions: "bad" as never })).toThrow(
-      /actions/
+    expect(() => adminPanel({ actions: "bad" as never })).toThrow(
+      /^adminPanel: actions/
     );
-    expect(() => adminDashboard({ actions: [null as never] })).toThrow(
+    expect(() => adminPanel({ actions: [null as never] })).toThrow(
       /userAction|organizationAction/
     );
     expect(() =>
-      adminDashboard({
+      adminPanel({
         actions: [{ target: "team", id: "a", label: "A", run: noop } as never],
       })
     ).toThrow(/userAction|organizationAction/);
@@ -111,7 +111,7 @@ describe("action definitions and startup validation", () => {
     ]) {
       expect(
         () =>
-          adminDashboard({
+          adminPanel({
             actions: [userAction({ id: badId, label: "Bad", run: noop })],
           }),
         badId
@@ -119,7 +119,7 @@ describe("action definitions and startup validation", () => {
     }
 
     expect(() =>
-      adminDashboard({
+      adminPanel({
         actions: [
           userAction({ id: "refund", label: "Refund 1", run: noop }),
           userAction({ id: "refund", label: "Refund 2", run: noop }),
@@ -128,7 +128,7 @@ describe("action definitions and startup validation", () => {
     ).toThrow(/refund/);
 
     expect(() =>
-      adminDashboard({
+      adminPanel({
         actions: [
           organizationAction({ id: "sync", label: "Sync 1", run: noop }),
           organizationAction({ id: "sync", label: "Sync 2", run: noop }),
@@ -138,7 +138,7 @@ describe("action definitions and startup validation", () => {
 
     // Same id across user and organization actions is allowed.
     expect(() =>
-      adminDashboard({
+      adminPanel({
         actions: [
           userAction({ id: "sync", label: "Sync user", run: noop }),
           organizationAction({ id: "sync", label: "Sync org", run: noop }),
@@ -147,13 +147,13 @@ describe("action definitions and startup validation", () => {
     ).not.toThrow();
 
     expect(() =>
-      adminDashboard({
+      adminPanel({
         actions: [userAction({ id: "refund", label: "   ", run: noop })],
       })
     ).toThrow(/refund/);
 
     expect(() =>
-      adminDashboard({
+      adminPanel({
         actions: [
           userAction({
             id: "refund",
@@ -166,7 +166,7 @@ describe("action definitions and startup validation", () => {
     ).toThrow(/refund/);
 
     expect(() =>
-      adminDashboard({
+      adminPanel({
         actions: [
           userAction({
             id: "refund",
@@ -187,7 +187,7 @@ describe("action definitions and startup validation", () => {
     ]) {
       expect(
         () =>
-          adminDashboard({
+          adminPanel({
             actions: [
               userAction({
                 id: "refund",
@@ -202,7 +202,7 @@ describe("action definitions and startup validation", () => {
     }
 
     expect(() =>
-      adminDashboard({
+      adminPanel({
         actions: [
           userAction({
             id: "refund",
@@ -225,7 +225,7 @@ describe("action definitions and startup validation", () => {
     ]) {
       expect(
         () =>
-          adminDashboard({
+          adminPanel({
             actions: [
               userAction({
                 id: "refund",
@@ -241,7 +241,7 @@ describe("action definitions and startup validation", () => {
       // Without audit: true these field names stay allowed.
       expect(
         () =>
-          adminDashboard({
+          adminPanel({
             actions: [
               userAction({
                 id: "refund",
@@ -261,19 +261,19 @@ describe("action definitions and startup validation", () => {
 
     const missingOrgPlugin = createAuthForStartup([
       admin(),
-      adminDashboard({
+      adminPanel({
         actions: [
           organizationAction({ id: "sync-billing", label: "Sync", run: noop }),
         ],
       }),
     ]);
     await expect(missingOrgPlugin.$context).rejects.toThrow(
-      /organization plugin/
+      /^adminPanel:.*organization plugin/
     );
 
     const invalidRole = createAuthForStartup([
       admin({ roles, adminRoles: ["admin", "support"] }),
-      adminDashboard({
+      adminPanel({
         actions: [
           userAction({
             id: "refund",
@@ -295,7 +295,7 @@ describe("action definitions and startup validation", () => {
         adminRoles: ["superadmin"],
       }),
       organization(),
-      adminDashboard({
+      adminPanel({
         actions: [
           userAction({ id: "refund", label: "Refund", run: noop }),
           organizationAction({ id: "sync", label: "Sync", run: noop }),

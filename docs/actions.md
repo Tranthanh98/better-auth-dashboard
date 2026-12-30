@@ -4,13 +4,13 @@ Add your own buttons to the user and organization pages, such as refunding a pay
 
 ```ts
 import {
-  adminDashboard,
+  adminPanel,
   organizationAction,
   userAction,
   type ActionResult,
-} from "better-auth-admin/plugin";
+} from "better-auth-panel/plugin";
 
-adminDashboard({
+adminPanel({
   actions: [
     userAction({
       id: "refund",
@@ -140,7 +140,7 @@ export const auth = betterAuth({
   // ...
   plugins: [
     admin(),
-    adminDashboard({
+    adminPanel({
       actions: [
         userAction({
           id: "send-password-reset",

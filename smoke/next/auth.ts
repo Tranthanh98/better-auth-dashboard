@@ -1,10 +1,10 @@
 import { betterAuth } from "better-auth";
 import { admin, organization } from "better-auth/plugins";
 import {
-  adminDashboard,
+  adminPanel,
   userAction,
   type ActionResult,
-} from "better-auth-admin/plugin";
+} from "better-auth-panel/plugin";
 import pg from "pg";
 
 // run.mjs sets DATABASE_URL, BETTER_AUTH_URL and BETTER_AUTH_SECRET.
@@ -14,7 +14,7 @@ export const auth = betterAuth({
   plugins: [
     admin(),
     organization(),
-    adminDashboard({
+    adminPanel({
       auditLog: true,
       analytics: true,
       actions: [

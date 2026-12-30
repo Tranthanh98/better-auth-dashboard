@@ -25,7 +25,7 @@ const MODES = ["light", "dark", "system"];
 export function validateTheme(theme: ThemeOptions | undefined) {
   if (theme === undefined) return;
   const fail = (message: string) => {
-    throw new BetterAuthError(`adminDashboard: ${message}`);
+    throw new BetterAuthError(`adminPanel: ${message}`);
   };
   if (typeof theme !== "object" || theme === null) {
     fail("theme must be an object");
@@ -37,10 +37,7 @@ export function validateTheme(theme: ThemeOptions | undefined) {
   ) {
     fail('theme.accent must be a hex color such as "#7c3aed"');
   }
-  if (
-    logo !== undefined &&
-    !/^(https:\/\/|\/(?![/\\]))/.test(String(logo))
-  ) {
+  if (logo !== undefined && !/^(https:\/\/|\/(?![/\\]))/.test(String(logo))) {
     fail('theme.logo must be a path such as "/logo.svg" or an https URL');
   }
   if (

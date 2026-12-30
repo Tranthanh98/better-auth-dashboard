@@ -1,7 +1,7 @@
 {
-  "name": "better-auth-admin",
+  "name": "better-auth-panel",
   "version": "0.4.1",
-  "description": "Admin dashboard plugin for Better Auth. Add one line to manage users, organizations and sessions inside your own app",
+  "description": "Admin panel and dashboard plugin for Better Auth. Add one line to manage users, organizations and sessions inside your own app",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -35,7 +35,7 @@
     "url": "git+https://github.com/Tranthanh98/better-auth-dashboard.git",
     "directory": "packages/express-adapter"
   },
-  "homepage": "https://better-auth-admin.bythanh.dev/",
+  "homepage": "https://better-auth-panel.bythanh.dev/",
   "funding": [
     {
       "type": "github",
@@ -53,6 +53,8 @@
     "better-auth",
     "better-auth-plugin",
     "admin",
+    "admin-panel",
+    "admin-dashboard",
     "dashboard",
     "self-hosted",
     "user-management",

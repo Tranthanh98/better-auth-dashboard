@@ -1,0 +1,84 @@
+{
+  "name": "better-auth-admin",
+  "version": "0.4.1",
+  "description": "Renamed to better-auth-panel",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./plugin": {
+      "types": "./dist/plugin.d.ts",
+      "import": "./dist/plugin.js",
+      "require": "./dist/plugin.cjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "prepublishOnly": "pnpm build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.test.json"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Tranthanh98/better-auth-dashboard.git",
+    "directory": "packages/better-auth-admin"
+  },
+  "homepage": "https://better-auth-panel.bythanh.dev/",
+  "funding": [
+    {
+      "type": "github",
+      "url": "https://github.com/sponsors/Tranthanh98"
+    },
+    {
+      "type": "ko-fi",
+      "url": "https://ko-fi.com/thanhtran2412"
+    }
+  ],
+  "bugs": {
+    "url": "https://github.com/Tranthanh98/better-auth-dashboard/issues"
+  },
+  "keywords": [
+    "better-auth",
+    "better-auth-plugin",
+    "admin",
+    "admin-panel",
+    "admin-dashboard",
+    "dashboard"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "better-auth-panel": "workspace:*"
+  },
+  "peerDependencies": {
+    "better-auth": "^1.7.0",
+    "express": "^4.18.0 || ^5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "express": {
+      "optional": true
+    },
+    "better-auth": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "better-auth": "^1.7.32",
+    "express": "^4.21.0",
+    "tsup": "^8.3.0",
+    "typescript": "^5.9.2",
+    "vitest": "^4.0.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

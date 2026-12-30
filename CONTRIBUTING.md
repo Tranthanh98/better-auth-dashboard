@@ -2,7 +2,7 @@
 
 Thank you for helping. Bug reports, ideas and pull requests are welcome, and everyone is expected to follow the [code of conduct](./CODE_OF_CONDUCT.md).
 
-- **Found a bug?** [Open an issue](https://github.com/Tranthanh98/better-auth-dashboard/issues) with the versions of `better-auth` and `better-auth-admin`, your framework and database, and the steps to reproduce it.
+- **Found a bug?** [Open an issue](https://github.com/Tranthanh98/better-auth-dashboard/issues) with the versions of `better-auth` and `better-auth-panel`, your framework and database, and the steps to reproduce it.
 - **Found a security problem?** Do not open an issue. [Report it privately](./SECURITY.md).
 - **Planning a larger feature?** Open an issue first, so we can agree on the approach. The [roadmap](./ROADMAP.md) shows what is planned and the principles that every feature must follow.
 
@@ -25,7 +25,8 @@ Open http://localhost:3000/api/auth/dashboard and sign in with the account that 
 
 | Folder | Content |
 | --- | --- |
-| `packages/express-adapter` | The npm package: plugin, embedded UI and deprecated Express adapter |
+| `packages/express-adapter` | The `better-auth-panel` npm package: plugin, embedded UI and deprecated Express adapter |
+| `packages/better-auth-admin` | Compatibility package that re-exports `better-auth-panel` under the old name |
 | `client` | The dashboard UI |
 | `server` | Example app with Express, Drizzle and PostgreSQL |
 | `docs` | Documentation for users |

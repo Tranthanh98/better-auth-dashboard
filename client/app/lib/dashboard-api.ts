@@ -80,7 +80,7 @@ export interface Access {
     hasOrganization: boolean;
   };
   /**
-   * False when the server lacks the adminDashboard() plugin. That only happens
+   * False when the server lacks the adminPanel() plugin. That only happens
    * with the deprecated Express adapter or a standalone build.
    */
   hasPlugin: boolean;

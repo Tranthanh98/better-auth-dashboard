@@ -34,7 +34,7 @@ export default function AuditLogPage() {
       <SetupNotice
         title="Audit log is not available"
         message="It is turned off, or your role cannot view it. To turn it on, change your Better Auth configuration and run the database migration."
-        code={`adminDashboard({ auditLog: true })
+        code={`adminPanel({ auditLog: true })
 
 npx auth@latest migrate`}
       />

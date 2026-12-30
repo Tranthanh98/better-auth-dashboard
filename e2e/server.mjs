@@ -14,10 +14,10 @@ import {
   userAc,
 } from "better-auth/plugins/admin/access";
 import {
-  adminDashboard,
+  adminPanel,
   organizationAction,
   userAction,
-} from "better-auth-admin/plugin";
+} from "better-auth-panel/plugin";
 import Database from "better-sqlite3";
 
 const port = Number(process.env.PORT);
@@ -156,7 +156,7 @@ const config = {
     ),
     twoFactor(),
     passkey(),
-    adminDashboard({
+    adminPanel({
       auditLog: { accountEvents: true },
       analytics: { countryHeader: "x-test-country" },
       ...(withCustomFields && {

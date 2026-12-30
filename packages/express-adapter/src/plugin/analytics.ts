@@ -89,7 +89,7 @@ export function resolveAnalyticsOptions(
     getCountry,
   } = options === true ? {} : options;
   const fail = (message: string) => {
-    throw new BetterAuthError(`adminDashboard: ${message}`);
+    throw new BetterAuthError(`adminPanel: ${message}`);
   };
   if (countryHeader !== undefined && getCountry !== undefined) {
     fail("set analytics.countryHeader or analytics.getCountry, not both");

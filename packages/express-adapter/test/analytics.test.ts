@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { adminDashboard, type AnalyticsOptions } from "../src/plugin/index.js";
+import { adminPanel, type AnalyticsOptions } from "../src/plugin/index.js";
 import { setup, type TestUser } from "./helpers.js";
 
 type App = Awaited<ReturnType<typeof setup>>;
@@ -22,31 +22,41 @@ function signIn(app: App, user: TestUser, headers?: Record<string, string>) {
 async function getCounters(app: App): Promise<Record<string, number>> {
   const rows = await app.query('select "key", value from "adminMetric"');
   return Object.fromEntries(
-    rows.filter((row) => row.key !== "started").map((row) => [row.key, Number(row.value)])
+    rows
+      .filter((row) => row.key !== "started")
+      .map((row) => [row.key, Number(row.value)])
   );
 }
 
-const withCountry = (analytics: AnalyticsOptions = { countryHeader: "cf-ipcountry" }) =>
-  setup({ dashboard: { analytics } });
+const withCountry = (
+  analytics: AnalyticsOptions = { countryHeader: "cf-ipcountry" }
+) => setup({ dashboard: { analytics } });
 
 describe("recording", () => {
   it("is off by default", async () => {
-    const plugin = adminDashboard() as any;
+    const plugin = adminPanel() as any;
     expect(plugin.schema).toBeUndefined();
     expect(plugin.endpoints.dashboardGetAnalytics).toBeUndefined();
     const app = await setup();
     expect((await app.get("/session", app.admin)).body.analytics).toBeNull();
     expect((await app.get("/analytics", app.admin)).status).toBe(404);
-    expect((await app.get("/users", app.admin)).body.users[0]).not.toHaveProperty("lastSeenAt");
-    expect((adminDashboard({ analytics: { enabled: false } }) as any).schema).toBeUndefined();
+    expect(
+      (await app.get("/users", app.admin)).body.users[0]
+    ).not.toHaveProperty("lastSeenAt");
+    expect(
+      (adminPanel({ analytics: { enabled: false } }) as any).schema
+    ).toBeUndefined();
   });
 
   it.each([
-    [{ countryHeader: "cf-ipcountry", getCountry: () => "VN" }, /countryHeader.*getCountry/],
-    [{ countryHeader: "not a header" }, /countryHeader/],
-    [{ getCountry: "VN" as any }, /getCountry/],
+    [
+      { countryHeader: "cf-ipcountry", getCountry: () => "VN" },
+      /^adminPanel:.*countryHeader.*getCountry/,
+    ],
+    [{ countryHeader: "not a header" }, /^adminPanel:.*countryHeader/],
+    [{ getCountry: "VN" as any }, /^adminPanel:.*getCountry/],
   ])("rejects invalid options", (analytics, message) => {
-    expect(() => adminDashboard({ analytics })).toThrow(message);
+    expect(() => adminPanel({ analytics })).toThrow(message);
   });
 
   it("counts sign-ins per day, and users once per week", async () => {
@@ -89,9 +99,13 @@ describe("recording", () => {
     const app = await withCountry();
     travelTo(START + 7 * DAY);
     const responses = await Promise.all(
-      Array.from({ length: 4 }, () => signIn(app, app.owner, { "cf-ipcountry": "VN" }))
+      Array.from({ length: 4 }, () =>
+        signIn(app, app.owner, { "cf-ipcountry": "VN" })
+      )
     );
-    expect(responses.map((response) => response.status)).toEqual([200, 200, 200, 200]);
+    expect(responses.map((response) => response.status)).toEqual([
+      200, 200, 200, 200,
+    ]);
     expect(await getCounters(app)).toMatchObject({
       "sign-in:2026-10-14": 4,
       "active:2026-10-12": 1,
@@ -159,12 +173,15 @@ describe("countries", () => {
     for (const value of ["XX", "T1", "Germany"]) {
       await signIn(app, app.owner, { "cf-ipcountry": value });
     }
-    const getCountries = async () => (await app.get("/analytics", app.admin)).body.countries;
+    const getCountries = async () =>
+      (await app.get("/analytics", app.admin)).body.countries;
     expect(await getCountries()).toEqual([
       { code: "DE", count: 1 },
       { code: "VN", count: 1 },
     ]);
-    const summary = await app.get("/user/summary", app.admin, { userId: app.owner.id });
+    const summary = await app.get("/user/summary", app.admin, {
+      userId: app.owner.id,
+    });
     expect(summary.body.activity.country).toBe("DE");
 
     await app.request("POST", "/admin/remove-user", {
@@ -172,14 +189,18 @@ describe("countries", () => {
       data: { userId: app.owner.id },
     });
     expect(await getCountries()).toEqual([{ code: "VN", count: 1 }]);
-    expect(await app.query('select * from "adminUserActivity"')).toHaveLength(1);
+    expect(await app.query('select * from "adminUserActivity"')).toHaveLength(
+      1
+    );
   });
 
   it("ignores country headers that are not configured", async () => {
     const app = await setup({ dashboard: { analytics: true } });
     await signIn(app, app.owner, { "cf-ipcountry": "VN" });
     expect((await app.get("/analytics", app.admin)).body.countries).toBeNull();
-    expect((await app.get("/session", app.admin)).body.analytics).toEqual({ hasCountries: false });
+    expect((await app.get("/session", app.admin)).body.analytics).toEqual({
+      hasCountries: false,
+    });
     expect(Object.keys(await getCounters(app)).join()).not.toContain("country");
   });
 
@@ -220,11 +241,20 @@ describe("reading", () => {
     const { body } = await app.get("/analytics", app.admin, { days: 7 });
     expect(body.startedAt).toBe("2026-10-07T00:00:00.000Z");
     expect(body.signIns.points.map((point: any) => point.count)).toEqual([
-      null, null, null, null, null, null, 2,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      2,
     ]);
     expect(body.signIns.previous).toBeNull();
     expect(body.activeUsers).toHaveLength(12);
-    expect(body.activeUsers.slice(-2).map((week: any) => week.count)).toEqual([null, 2]);
+    expect(body.activeUsers.slice(-2).map((week: any) => week.count)).toEqual([
+      null,
+      2,
+    ]);
     expect(body.retention).toEqual([]);
   });
 
@@ -233,7 +263,11 @@ describe("reading", () => {
     await app.query('delete from "adminMetric"');
     const { status, body } = await app.get("/analytics", app.admin);
     expect(status).toBe(200);
-    expect(body).toMatchObject({ startedAt: null, signIns: { current: 0 }, retention: [] });
+    expect(body).toMatchObject({
+      startedAt: null,
+      signIns: { current: 0 },
+      retention: [],
+    });
   });
 
   it("shows retention for full weeks of sign-ups after the start", async () => {
@@ -245,12 +279,15 @@ describe("reading", () => {
     travelTo(START + 14 * DAY);
     await signIn(app, first);
     travelTo(START + 21 * DAY);
-    const admin = { ...app.admin, cookie: (await signIn(app, app.admin)).cookie };
+    const admin = {
+      ...app.admin,
+      cookie: (await signIn(app, app.admin)).cookie,
+    };
     const { body } = await app.get("/analytics", admin);
     // The week of October 5 had already begun, so its sign-ups are incomplete.
     expect(body.retention).toEqual([
       { from: "2026-10-12T00:00:00.000Z", users: 2, active: [1] },
-      ]);
+    ]);
     travelTo(START + 28 * DAY);
     admin.cookie = (await signIn(app, app.admin)).cookie;
     expect((await app.get("/analytics", admin)).body.retention).toEqual([

@@ -5,7 +5,7 @@ import { APIError } from "better-auth/api";
 import { admin, organization } from "better-auth/plugins";
 import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
-import { adminDashboard } from "../src/plugin/index.js";
+import { adminPanel } from "../src/plugin/index.js";
 import { setup } from "./helpers.js";
 
 describe("when teams are not enabled", () => {
@@ -17,13 +17,41 @@ describe("when teams are not enabled", () => {
 
     const calls: ["GET" | "POST", string, Record<string, any>][] = [
       ["GET", "/organization/teams", { organizationId: app.org.id }],
-      ["GET", "/organization/team", { organizationId: app.org.id, teamId: "t1" }],
-      ["GET", "/organization/team-members", { organizationId: app.org.id, teamId: "t1" }],
-      ["POST", "/organization/create-team", { organizationId: app.org.id, name: "Core" }],
-      ["POST", "/organization/update-team", { organizationId: app.org.id, teamId: "t1", data: { name: "Core" } }],
-      ["POST", "/organization/delete-team", { organizationId: app.org.id, teamId: "t1" }],
-      ["POST", "/organization/add-team-member", { organizationId: app.org.id, teamId: "t1", email: app.owner.email }],
-      ["POST", "/organization/remove-team-member", { organizationId: app.org.id, teamId: "t1", userId: app.owner.id }],
+      [
+        "GET",
+        "/organization/team",
+        { organizationId: app.org.id, teamId: "t1" },
+      ],
+      [
+        "GET",
+        "/organization/team-members",
+        { organizationId: app.org.id, teamId: "t1" },
+      ],
+      [
+        "POST",
+        "/organization/create-team",
+        { organizationId: app.org.id, name: "Core" },
+      ],
+      [
+        "POST",
+        "/organization/update-team",
+        { organizationId: app.org.id, teamId: "t1", data: { name: "Core" } },
+      ],
+      [
+        "POST",
+        "/organization/delete-team",
+        { organizationId: app.org.id, teamId: "t1" },
+      ],
+      [
+        "POST",
+        "/organization/add-team-member",
+        { organizationId: app.org.id, teamId: "t1", email: app.owner.email },
+      ],
+      [
+        "POST",
+        "/organization/remove-team-member",
+        { organizationId: app.org.id, teamId: "t1", userId: app.owner.id },
+      ],
     ];
     for (const [method, path, data] of calls) {
       const response =
@@ -48,7 +76,9 @@ describe("when teams are not enabled", () => {
 describe("reading teams and members", () => {
   it("lists teams sorted by name with real member counts and hides internal columns", async () => {
     const app = await setup({
-      organization: { teams: { enabled: true, defaultTeam: { enabled: false } } },
+      organization: {
+        teams: { enabled: true, defaultTeam: { enabled: false } },
+      },
     });
     const session = await app.get("/session", app.admin);
     expect(session.body.organizations.hasTeams).toBe(true);
@@ -108,7 +138,12 @@ describe("reading teams and members", () => {
       ["Gamma", 0],
     ]);
     expect(
-      (await app.get("/organization/teams", app.admin, { organizationId: app.org.id, limit: 101 })).status
+      (
+        await app.get("/organization/teams", app.admin, {
+          organizationId: app.org.id,
+          limit: 101,
+        })
+      ).status
     ).toBe(400);
 
     const details = await app.get("/organization/team", app.admin, {
@@ -228,7 +263,9 @@ describe("creating, renaming and deleting teams", () => {
       name: "Third",
     });
     expect(third.status).toBe(400);
-    expect(third.body.code).toBe("YOU_HAVE_REACHED_THE_MAXIMUM_NUMBER_OF_TEAMS");
+    expect(third.body.code).toBe(
+      "YOU_HAVE_REACHED_THE_MAXIMUM_NUMBER_OF_TEAMS"
+    );
 
     const maxFn = vi.fn(async () => 1);
     const dynamic = await setup({
@@ -296,7 +333,10 @@ describe("creating, renaming and deleting teams", () => {
     expect(denied.status).toBe(400);
     expect(denied.body.code).toBe("UNABLE_TO_REMOVE_LAST_TEAM");
     expect(
-      await restricted.query('select id from team where "organizationId" = ?', restricted.org.id)
+      await restricted.query(
+        'select id from team where "organizationId" = ?',
+        restricted.org.id
+      )
     ).toHaveLength(1);
 
     const allowed = await setup({
@@ -315,7 +355,10 @@ describe("creating, renaming and deleting teams", () => {
     );
     expect(deleted.status).toBe(200);
     expect(
-      await allowed.query('select id from team where "organizationId" = ?', allowed.org.id)
+      await allowed.query(
+        'select id from team where "organizationId" = ?',
+        allowed.org.id
+      )
     ).toHaveLength(0);
   });
 
@@ -373,7 +416,10 @@ describe("creating, renaming and deleting teams", () => {
     });
     expect(response.status).toBe(200);
     expect(
-      await app.query('select id from "teamMember" where "teamId" = ?', teamA.body.id)
+      await app.query(
+        'select id from "teamMember" where "teamId" = ?',
+        teamA.body.id
+      )
     ).toHaveLength(0);
 
     const [singleInv] = await app.query(
@@ -641,7 +687,9 @@ describe("team hooks", () => {
     );
     const afterCreateTeam = vi.fn(async () => {});
     const beforeUpdateTeam = vi.fn(async ({ updates }) =>
-      updates.name === "RenameMe" ? { data: { name: "RenamedByHook" } } : undefined
+      updates.name === "RenameMe"
+        ? { data: { name: "RenamedByHook" } }
+        : undefined
     );
     const afterUpdateTeam = vi.fn(async () => {});
     const beforeDeleteTeam = vi.fn(async () => {});
@@ -677,14 +725,20 @@ describe("team hooks", () => {
     expect(created.body.name).toBe("Published");
     expect(beforeCreateTeam).toHaveBeenCalledWith(
       expect.objectContaining({
-        team: expect.objectContaining({ name: "Draft", organizationId: app.org.id }),
+        team: expect.objectContaining({
+          name: "Draft",
+          organizationId: app.org.id,
+        }),
         user: expect.objectContaining({ id: app.admin.id }),
         organization: expect.objectContaining({ id: app.org.id }),
       })
     );
     expect(afterCreateTeam).toHaveBeenCalledWith(
       expect.objectContaining({
-        team: expect.objectContaining({ id: created.body.id, name: "Published" }),
+        team: expect.objectContaining({
+          id: created.body.id,
+          name: "Published",
+        }),
         user: expect.objectContaining({ id: app.admin.id }),
         organization: expect.objectContaining({ id: app.org.id }),
       })
@@ -699,7 +753,10 @@ describe("team hooks", () => {
     expect(updated.body.name).toBe("RenamedByHook");
     expect(beforeUpdateTeam).toHaveBeenCalledWith(
       expect.objectContaining({
-        team: expect.objectContaining({ id: created.body.id, name: "Published" }),
+        team: expect.objectContaining({
+          id: created.body.id,
+          name: "Published",
+        }),
         updates: { name: "RenameMe" },
         user: expect.objectContaining({ id: app.admin.id }),
         organization: expect.objectContaining({ id: app.org.id }),
@@ -707,7 +764,10 @@ describe("team hooks", () => {
     );
     expect(afterUpdateTeam).toHaveBeenCalledWith(
       expect.objectContaining({
-        team: expect.objectContaining({ id: created.body.id, name: "RenamedByHook" }),
+        team: expect.objectContaining({
+          id: created.body.id,
+          name: "RenamedByHook",
+        }),
         user: expect.objectContaining({ id: app.admin.id }),
         organization: expect.objectContaining({ id: app.org.id }),
       })
@@ -730,22 +790,32 @@ describe("team hooks", () => {
     );
     expect(afterAddTeamMember).toHaveBeenCalledWith(
       expect.objectContaining({
-        teamMember: expect.objectContaining({ teamId: created.body.id, userId: app.owner.id }),
+        teamMember: expect.objectContaining({
+          teamId: created.body.id,
+          userId: app.owner.id,
+        }),
         team: expect.objectContaining({ id: created.body.id }),
         user: expect.objectContaining({ id: app.owner.id }),
         organization: expect.objectContaining({ id: app.org.id }),
       })
     );
 
-    const removed = await app.post("/organization/remove-team-member", app.admin, {
-      organizationId: app.org.id,
-      teamId: created.body.id,
-      userId: app.owner.id,
-    });
+    const removed = await app.post(
+      "/organization/remove-team-member",
+      app.admin,
+      {
+        organizationId: app.org.id,
+        teamId: created.body.id,
+        userId: app.owner.id,
+      }
+    );
     expect(removed.status).toBe(200);
     expect(beforeRemoveTeamMember).toHaveBeenCalledWith(
       expect.objectContaining({
-        teamMember: expect.objectContaining({ teamId: created.body.id, userId: app.owner.id }),
+        teamMember: expect.objectContaining({
+          teamId: created.body.id,
+          userId: app.owner.id,
+        }),
         team: expect.objectContaining({ id: created.body.id }),
         user: expect.objectContaining({ id: app.owner.id }),
         organization: expect.objectContaining({ id: app.org.id }),
@@ -753,7 +823,10 @@ describe("team hooks", () => {
     );
     expect(afterRemoveTeamMember).toHaveBeenCalledWith(
       expect.objectContaining({
-        teamMember: expect.objectContaining({ teamId: created.body.id, userId: app.owner.id }),
+        teamMember: expect.objectContaining({
+          teamId: created.body.id,
+          userId: app.owner.id,
+        }),
         team: expect.objectContaining({ id: created.body.id }),
         user: expect.objectContaining({ id: app.owner.id }),
         organization: expect.objectContaining({ id: app.org.id }),
@@ -817,7 +890,10 @@ describe("team hooks", () => {
       message: "Member cannot join this team",
     });
     expect(
-      await app.query('select id from "teamMember" where "teamId" = ?', team.body.id)
+      await app.query(
+        'select id from "teamMember" where "teamId" = ?',
+        team.body.id
+      )
     ).toHaveLength(0);
 
     const del = await app.post("/organization/delete-team", app.admin, {
@@ -927,15 +1003,19 @@ describe("team additional fields", () => {
     expect(invalid.body.code).toBe("FIELD_INVALID");
 
     // Non-editable field is rejected.
-    const forbiddenField = await app.post("/organization/create-team", app.admin, {
-      organizationId: app.org.id,
-      name: "BlockedField",
-      customFields: {
-        costCenter: "ENG-1",
-        launchedAt: "2026-05-01T10:00:00.000Z",
-        readonlyCode: "nope",
-      },
-    });
+    const forbiddenField = await app.post(
+      "/organization/create-team",
+      app.admin,
+      {
+        organizationId: app.org.id,
+        name: "BlockedField",
+        customFields: {
+          costCenter: "ENG-1",
+          launchedAt: "2026-05-01T10:00:00.000Z",
+          readonlyCode: "nope",
+        },
+      }
+    );
     expect(forbiddenField.status).toBe(400);
     expect(forbiddenField.body.code).toBe("FIELD_NOT_EDITABLE");
 
@@ -1001,10 +1081,12 @@ describe("team additional fields", () => {
       plugins: [
         admin(),
         organization({ teams: { enabled: true } }),
-        adminDashboard({ editableFields: { team: ["missing"] } }),
+        adminPanel({ editableFields: { team: ["missing"] } }),
       ],
     });
-    await expect(authUnknown.$context).rejects.toThrow(/unknown field "missing"/);
+    await expect(authUnknown.$context).rejects.toThrow(
+      /^adminPanel:.*unknown field "missing"/
+    );
 
     const authDisabled = betterAuth({
       secret: "test-secret-3f9a1c7e5b2d8f6a4c0e9b7d",
@@ -1014,13 +1096,17 @@ describe("team additional fields", () => {
         admin(),
         organization({
           schema: {
-            team: { additionalFields: { code: { type: "string", input: false } } },
+            team: {
+              additionalFields: { code: { type: "string", input: false } },
+            },
           },
         }),
-        adminDashboard({ editableFields: { team: ["code"] } }),
+        adminPanel({ editableFields: { team: ["code"] } }),
       ],
     });
-    await expect(authDisabled.$context).rejects.toThrow(/unknown field "code"/);
+    await expect(authDisabled.$context).rejects.toThrow(
+      /^adminPanel:.*unknown field "code"/
+    );
   });
 });
 
@@ -1052,7 +1138,10 @@ describe("team audit log", () => {
     await app.post("/organization/update-team", app.admin, {
       organizationId: app.org.id,
       teamId: team.body.id,
-      data: { name: "Infrastructure", customFields: { costCenter: "SECRET-99" } },
+      data: {
+        name: "Infrastructure",
+        customFields: { costCenter: "SECRET-99" },
+      },
     });
     await app.post("/organization/add-team-member", app.admin, {
       organizationId: app.org.id,

@@ -1,10 +1,20 @@
-// Packs better-auth-admin like npm does, installs it in small Next.js, Hono,
-// Express and Cloudflare Workers apps, and checks the dashboard over HTTP. Run it with "pnpm test:smoke".
+// Packs better-auth-panel and better-auth-admin like npm does, installs them in
+// small Next.js, Hono, Express and Cloudflare Workers apps, and checks the
+// dashboard over HTTP. Express uses the old better-auth-admin package with
+// adminDashboard(); the others use better-auth-panel with adminPanel().
+// Run it with "pnpm test:smoke".
 // Pass app names to test only those: "node smoke/run.mjs hono".
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cp, mkdtemp, readdir, rm } from "node:fs/promises";
+import {
+  cp,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,10 +28,12 @@ const SERVER_URL =
 const PORTS = { next: 4201, hono: 4202, express: 4203, workers: 4204 };
 
 const root = fileURLToPath(new URL(".", import.meta.url));
-const packageDir = join(root, "../packages/express-adapter");
+const panelPackageDir = join(root, "../packages/express-adapter");
+const legacyPackageDir = join(root, "../packages/better-auth-admin");
 const exec = promisify(execFile);
 
-const names = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(PORTS);
+const names =
+  process.argv.length > 2 ? process.argv.slice(2) : Object.keys(PORTS);
 for (const name of names) assert(PORTS[name], `Unknown app "${name}"`);
 
 async function runSql(sql) {
@@ -32,21 +44,30 @@ async function runSql(sql) {
 
 async function run(command, args, options) {
   try {
-    await exec(command, args, { maxBuffer: 50_000_000, ...options });
+    return await exec(command, args, { maxBuffer: 50_000_000, ...options });
   } catch (error) {
-    throw new Error(`${command} ${args.join(" ")}\n${error.stdout}\n${error.stderr}`);
+    throw new Error(
+      `${command} ${args.join(" ")}\n${error.stdout}\n${error.stderr}`
+    );
   }
 }
 
-async function createTables(dir, databaseUrl) {
+async function createTables(dir, databaseUrl, name) {
   const require = createRequire(join(dir, "package.json"));
   const load = (id) => import(pathToFileURL(require.resolve(id)).href);
   const { getMigrations } = await load("better-auth/db/migration");
   const { admin, organization } = await load("better-auth/plugins");
-  const { adminDashboard } = await load("better-auth-admin/plugin");
+  const pluginFactory =
+    name === "express"
+      ? (await load("better-auth-admin/plugin")).adminDashboard
+      : (await load("better-auth-panel/plugin")).adminPanel;
   const database = new pg.Pool({ connectionString: databaseUrl });
   try {
-    const plugins = [admin(), organization(), adminDashboard({ auditLog: true, analytics: true })];
+    const plugins = [
+      admin(),
+      organization(),
+      pluginFactory({ auditLog: true, analytics: true }),
+    ];
     await (await getMigrations({ database, plugins })).runMigrations();
   } finally {
     await database.end();
@@ -122,7 +143,10 @@ async function check(origin, server) {
   // The page and its assets are served, also for links to a page inside the UI.
   const page = await get("/dashboard/users/1");
   assert.equal(page.status, 200);
-  assert.match(page.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+  assert.match(
+    page.headers.get("content-security-policy"),
+    /frame-ancestors 'none'/
+  );
   const html = await page.text();
   for (const pattern of [/src="([^"]+\.js)"/, /href="([^"]+\.css)"/]) {
     const asset = await fetch(origin + html.match(pattern)[1]);
@@ -132,7 +156,10 @@ async function check(origin, server) {
 
   const { cookie: admin } = await signUp("admin");
   const { id: ownerId, cookie: owner } = await signUp("owner");
-  assert.equal((await post("/admin-dashboard/setup/code", {}, admin)).status, 200);
+  assert.equal(
+    (await post("/admin-dashboard/setup/code", {}, admin)).status,
+    200
+  );
   const code = await waitForCode(server);
   const setup = await post("/admin-dashboard/setup/complete", { code }, admin);
   assert.equal(setup.status, 200, "become the first admin");
@@ -140,41 +167,72 @@ async function check(origin, server) {
   const session = await (await get("/admin-dashboard/session", admin)).json();
   assert.deepEqual(session.actions, { hasUser: true, hasOrganization: false });
   const actionsRes = await (
-    await get(`/admin-dashboard/user/actions?userId=${encodeURIComponent(ownerId)}`, admin)
+    await get(
+      `/admin-dashboard/user/actions?userId=${encodeURIComponent(ownerId)}`,
+      admin
+    )
   ).json();
-  assert.deepEqual(actionsRes.actions.map((a) => a.id), ["ping"]);
+  assert.deepEqual(
+    actionsRes.actions.map((a) => a.id),
+    ["ping"]
+  );
   const actionBody = {
     userId: ownerId,
     action: "ping",
     input: { note: "hello" },
     runId: randomUUID(),
   };
-  assert.equal((await post("/admin-dashboard/user/run-action", actionBody, owner)).status, 403);
-  const actionRun = await post("/admin-dashboard/user/run-action", actionBody, admin);
+  assert.equal(
+    (await post("/admin-dashboard/user/run-action", actionBody, owner)).status,
+    403
+  );
+  const actionRun = await post(
+    "/admin-dashboard/user/run-action",
+    actionBody,
+    admin
+  );
   assert.equal(actionRun.status, 200);
-  assert.deepEqual(await actionRun.json(), { message: "owner@example.com: hello" });
+  assert.deepEqual(await actionRun.json(), {
+    message: "owner@example.com: hello",
+  });
 
-  const created = await post("/organization/create", { name: "Acme", slug: "acme" }, owner);
+  const created = await post(
+    "/organization/create",
+    { name: "Acme", slug: "acme" },
+    owner
+  );
   const { id } = await created.json();
   const list = async () =>
-    (await (await get("/admin-dashboard/organizations", admin)).json()).organizations;
+    (await (await get("/admin-dashboard/organizations", admin)).json())
+      .organizations;
 
   for (const cookie of ["", owner]) {
     const denied = await get("/admin-dashboard/users", cookie);
     assert.equal(denied.status, cookie ? 403 : 401);
   }
-  assert.deepEqual((await list()).map((o) => o.id), [id]);
+  assert.deepEqual(
+    (await list()).map((o) => o.id),
+    [id]
+  );
 
   const path = "/admin-dashboard/organization";
   const update = { organizationId: id, data: { name: "New" } };
   assert.equal((await post(`${path}/update`, update, owner)).status, 403);
   assert.equal((await post(`${path}/update`, update, admin)).status, 200);
-  assert.deepEqual((await list()).map((o) => o.name), ["New"]);
-  assert.equal((await post(`${path}/delete`, { organizationId: id }, admin)).status, 200);
+  assert.deepEqual(
+    (await list()).map((o) => o.name),
+    ["New"]
+  );
+  assert.equal(
+    (await post(`${path}/delete`, { organizationId: id }, admin)).status,
+    200
+  );
   assert.deepEqual(await list(), []);
 
   // Both sign-ups created a session.
-  const analytics = await (await get("/admin-dashboard/analytics", admin)).json();
+  const analytics = await (
+    await get("/admin-dashboard/analytics", admin)
+  ).json();
   assert.equal(analytics.signIns.current, 2);
 
   const log = await (await get("/admin-dashboard/audit-log", admin)).json();
@@ -189,14 +247,77 @@ async function check(origin, server) {
   );
 }
 
-async function testApp(name, workDir, tarball) {
+async function packPackages(workDir) {
+  await run("npm", ["pack", "--pack-destination", workDir], {
+    cwd: panelPackageDir,
+  });
+  const panelFile = (await readdir(workDir)).find(
+    (entry) => entry.startsWith("better-auth-panel-") && entry.endsWith(".tgz")
+  );
+  assert(panelFile, "Expected better-auth-panel tarball");
+  const panelTarball = join(workDir, panelFile);
+
+  const legacyStage = join(workDir, "pkg-better-auth-admin");
+  await cp(legacyPackageDir, legacyStage, {
+    recursive: true,
+    filter: (path) => !/[\\/]node_modules$/.test(path),
+  });
+  const legacyPkgPath = join(legacyStage, "package.json");
+  const legacyPkg = JSON.parse(await readFile(legacyPkgPath, "utf8"));
+  const version = legacyPkg.version;
+  legacyPkg.dependencies["better-auth-panel"] = version.includes("-")
+    ? version
+    : `^${version}`;
+  await writeFile(legacyPkgPath, `${JSON.stringify(legacyPkg, null, 2)}\n`);
+
+  await run("npm", ["pack", "--pack-destination", workDir], {
+    cwd: legacyStage,
+  });
+  const legacyFile = (await readdir(workDir)).find(
+    (entry) => entry.startsWith("better-auth-admin-") && entry.endsWith(".tgz")
+  );
+  assert(legacyFile, "Expected better-auth-admin tarball");
+  const legacyTarball = join(workDir, legacyFile);
+
+  const { stdout: packedPkgJson } = await run("tar", [
+    "-xOf",
+    legacyTarball,
+    "package/package.json",
+  ]);
+  assert(
+    !packedPkgJson.includes("workspace:"),
+    `Packed better-auth-admin/package.json still contains workspace:\n${packedPkgJson}`
+  );
+
+  return { panelTarball, legacyTarball };
+}
+
+async function testApp(name, workDir, { panelTarball, legacyTarball }) {
   const dir = join(workDir, name);
   const source = join(root, name);
   await cp(source, dir, {
     recursive: true,
     filter: (path) => !/[\\/](node_modules|\.next|\.wrangler)$/.test(path),
   });
-  await run("npm", ["install", "--no-audit", "--no-fund", tarball], { cwd: dir });
+  if (name === "express") {
+    // Resolve better-auth-admin's dependency on better-auth-panel from our packed tarball, not npm.
+    const pkgPath = join(dir, "package.json");
+    const pkg = JSON.parse(await readFile(pkgPath, "utf8"));
+    pkg.overrides = {
+      ...pkg.overrides,
+      "better-auth-panel": `file:${panelTarball}`,
+    };
+    await writeFile(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
+    await run("npm", ["install", "--no-audit", "--no-fund", legacyTarball], {
+      cwd: dir,
+    });
+    const installedPkg = JSON.parse(await readFile(pkgPath, "utf8"));
+    assert.equal(installedPkg.dependencies["better-auth-panel"], undefined);
+  } else {
+    await run("npm", ["install", "--no-audit", "--no-fund", panelTarball], {
+      cwd: dir,
+    });
+  }
 
   const database = `smoke_${name}_${randomUUID().slice(0, 8)}`;
   const url = new URL(SERVER_URL);
@@ -214,7 +335,7 @@ async function testApp(name, workDir, tarball) {
   await runSql(`create database ${database}`);
   let server;
   try {
-    await createTables(dir, url.href);
+    await createTables(dir, url.href, name);
     await run("npm", ["run", "build", "--if-present"], { cwd: dir, env });
     // Otherwise the checks could reach an app that is already running.
     await assert.rejects(fetch(origin), `Port ${PORTS[name]} is in use`);
@@ -233,19 +354,21 @@ async function testApp(name, workDir, tarball) {
 }
 
 await runSql("select 1").catch((error) => {
-  console.error(`Cannot reach PostgreSQL. Start it with "pnpm db:up".\n${error}`);
+  console.error(
+    `Cannot reach PostgreSQL. Start it with "pnpm db:up".\n${error}`
+  );
   process.exit(1);
 });
 
-const workDir = await mkdtemp(join(tmpdir(), "better-auth-admin-smoke-"));
+const workDir = await mkdtemp(join(tmpdir(), "better-auth-panel-smoke-"));
 try {
-  await run("npm", ["pack", "--pack-destination", workDir], { cwd: packageDir });
-  const file = (await readdir(workDir)).find((entry) => entry.endsWith(".tgz"));
+  const tarballs = await packPackages(workDir);
   const results = await Promise.allSettled(
-    names.map((name) => testApp(name, workDir, join(workDir, file)))
+    names.map((name) => testApp(name, workDir, tarballs))
   );
   results.forEach((result, index) => {
-    if (result.status === "fulfilled") return console.log(`ok    ${names[index]}`);
+    if (result.status === "fulfilled")
+      return console.log(`ok    ${names[index]}`);
     console.error(`FAIL  ${names[index]}\n${result.reason.stack}`);
     process.exitCode = 1;
   });

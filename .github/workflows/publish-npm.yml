@@ -1,10 +1,12 @@
-# Publishes `better-auth-admin` to npm when a version tag is pushed. The tag is the version:
+# Publishes `better-auth-panel` and `better-auth-admin` to npm when a version tag is pushed.
+# The tag is the version:
 #
-#   git tag v0.4.0 && git push origin v0.4.0                 # npm tag "latest"
-#   git tag v0.4.0-beta.0 && git push origin v0.4.0-beta.0   # prerelease, npm tag "beta"
+#   git tag v0.5.0 && git push origin v0.5.0                 # npm tag "latest"
+#   git tag v0.5.0-beta.0 && git push origin v0.5.0-beta.0   # prerelease, npm tag "beta"
 #
 # Authenticates with npm Trusted Publishing (OIDC), so no npm token is stored in GitHub.
-# One-time setup on npmjs.com: package better-auth-admin → Settings → Trusted Publisher → GitHub Actions,
+# One-time setup on npmjs.com: add a Trusted Publisher on BOTH packages (`better-auth-panel`
+# and `better-auth-admin`) → Settings → Trusted Publisher → GitHub Actions,
 # repository Tranthanh98/better-auth-dashboard, workflow file publish-npm.yml, environment npm.
 name: Publish to npm
 
@@ -37,17 +39,52 @@ jobs:
       - run: npm install -g npm@latest
       - run: pnpm install --frozen-lockfile
       - name: Version from the tag
-        working-directory: packages/express-adapter
         run: |
           version="${GITHUB_REF_NAME#v}"
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::Tag $GITHUB_REF_NAME isn't a version like v1.2.3 or v1.2.3-beta.1"
             exit 1
           fi
-          npm pkg set version="$version"
-          # Prereleases keep the stable version as the default install.
-          if [[ "$version" == *-* ]]; then echo "DIST_TAG=beta" >> "$GITHUB_ENV"; else echo "DIST_TAG=latest" >> "$GITHUB_ENV"; fi
-      # Builds the package first, through prepublishOnly.
+          # Prereleases keep the stable version as the default install and pin the wrapper to the exact prerelease.
+          if [[ "$version" == *-* ]]; then
+            dist_tag="beta"
+            panel_dep="$version"
+          else
+            dist_tag="latest"
+            panel_dep="^$version"
+          fi
+          npm --prefix packages/express-adapter pkg set version="$version"
+          npm --prefix packages/better-auth-admin pkg set version="$version"
+          npm --prefix packages/better-auth-admin pkg set "dependencies.better-auth-panel=$panel_dep"
+          if grep -q '"workspace:' packages/better-auth-admin/package.json; then
+            echo "::error::packages/better-auth-admin/package.json still contains a workspace: dependency"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "DIST_TAG=$dist_tag" >> "$GITHUB_ENV"
+      # Build both up front so better-auth-admin can build even if better-auth-panel is already on npm.
+      - name: Build packages
+        run: pnpm build
+      # Publishes better-auth-panel first, then better-auth-admin. Skips any exact version already on npm.
       - name: Publish
-        working-directory: packages/express-adapter
-        run: npm publish --tag "$DIST_TAG" --provenance --access public
+        run: |
+          publish_if_missing() {
+            local pkg="$1"
+            local dir="$2"
+            local status
+            status=$(curl -sS --connect-timeout 15 --max-time 30 -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/$pkg/$VERSION")
+            case "$status" in
+              200)
+                echo "$pkg@$VERSION is already on npm, skipping."
+                ;;
+              404)
+                (cd "$dir" && npm publish --tag "$DIST_TAG" --provenance --access public)
+                ;;
+              *)
+                echo "::error::Unexpected HTTP status $status when checking $pkg@$VERSION on npm"
+                exit 1
+                ;;
+            esac
+          }
+          publish_if_missing "better-auth-panel" "packages/express-adapter"
+          publish_if_missing "better-auth-admin" "packages/better-auth-admin"

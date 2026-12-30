@@ -20,9 +20,9 @@ export function RequireOrganizations({
       <SetupNotice
         title="Add the dashboard plugin"
         message="Managing organizations needs the dashboard plugin on your Better Auth server. It also serves this dashboard, so you no longer need the Express adapter."
-        code={`import { adminDashboard } from "better-auth-admin/plugin";
+        code={`import { adminPanel } from "better-auth-panel/plugin";
 
-plugins: [admin(), organization(), adminDashboard()]`}
+plugins: [admin(), organization(), adminPanel()]`}
       />
     );
   }
@@ -33,13 +33,15 @@ plugins: [admin(), organization(), adminDashboard()]`}
         message="Add the organization plugin to your Better Auth configuration to use this page."
         code={`import { organization } from "better-auth/plugins";
 
-plugins: [admin(), organization(), adminDashboard()]`}
+plugins: [admin(), organization(), adminPanel()]`}
       />
     );
   }
   if (manage && !access.organizations.canManage) {
     return (
-      <p className="text-muted-foreground">Your role cannot change organizations.</p>
+      <p className="text-muted-foreground">
+        Your role cannot change organizations.
+      </p>
     );
   }
   return children(access.organizations);

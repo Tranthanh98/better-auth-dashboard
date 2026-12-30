@@ -20,7 +20,7 @@ function readConfig(): RuntimeConfig {
   return {
     basePath: "",
     authUrl: import.meta.env.VITE_AUTH_API_URL || "http://localhost:3000",
-    title: "Better Auth Admin",
+    title: "Better Auth Panel",
     loginUrl: import.meta.env.VITE_LOGIN_URL || undefined,
   };
 }

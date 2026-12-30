@@ -6,7 +6,7 @@ import { admin, organization } from "better-auth/plugins";
 import mysql from "mysql2/promise";
 import pg from "pg";
 import { onTestFinished } from "vitest";
-import { adminDashboard, type AdminDashboardOptions } from "../src/plugin/index.js";
+import { adminPanel, type AdminPanelOptions } from "../src/plugin/index.js";
 
 export const ORIGIN = "http://localhost:3000";
 
@@ -16,7 +16,7 @@ type AdminConfig = NonNullable<Parameters<typeof admin>[0]>;
 interface SetupOptions {
   admin?: AdminConfig;
   organization?: OrganizationConfig | false;
-  dashboard?: AdminDashboardOptions;
+  dashboard?: AdminPanelOptions;
   session?: BetterAuthOptions["session"];
   plugins?: BetterAuthOptions["plugins"];
   /** Plugins after the dashboard. */
@@ -82,11 +82,17 @@ async function openDatabase() {
       await connection.query(sql).finally(() => connection.end());
     };
     await runAsServer(`create database ${name}`);
-    const options = { uri: databaseUrl.href, timezone: "Z", connectionLimit: 4 };
+    const options = {
+      uri: databaseUrl.href,
+      timezone: "Z",
+      connectionLimit: 4,
+    };
     const pool = mysql.createPool(options);
     // Double-quoted identifiers need a separate connection with ANSI_QUOTES.
     const connection = await mysql.createConnection(options);
-    await connection.query("set session sql_mode = concat(@@sql_mode, ',ANSI_QUOTES')");
+    await connection.query(
+      "set session sql_mode = concat(@@sql_mode, ',ANSI_QUOTES')"
+    );
     onTestFinished(async () => {
       await Promise.all([pool.end(), connection.end()]);
       await runAsServer(`drop database ${name}`);
@@ -140,7 +146,11 @@ export async function setup(options: SetupOptions = {}) {
   if (options.organization !== false) {
     plugins.push(organization(options.organization));
   }
-  plugins.push(...(options.plugins ?? []), adminDashboard(options.dashboard), ...(options.lastPlugins ?? []));
+  plugins.push(
+    ...(options.plugins ?? []),
+    adminPanel(options.dashboard),
+    ...(options.lastPlugins ?? [])
+  );
 
   const config = {
     baseURL: ORIGIN,
@@ -161,7 +171,12 @@ export async function setup(options: SetupOptions = {}) {
   async function request(
     method: "GET" | "POST",
     path: string,
-    init: { user?: TestUser; data?: Record<string, any>; origin?: string; headers?: Record<string, string> } = {}
+    init: {
+      user?: TestUser;
+      data?: Record<string, any>;
+      origin?: string;
+      headers?: Record<string, string>;
+    } = {}
   ): Promise<TestResponse & { cookie: string }> {
     const url = new URL(`${ORIGIN}/api/auth${path}`);
     if (method === "GET") {
@@ -249,7 +264,11 @@ export async function setup(options: SetupOptions = {}) {
     return id;
   }
 
-  async function addInvitation(id: string, organizationId: string, inviterId: string) {
+  async function addInvitation(
+    id: string,
+    organizationId: string,
+    inviterId: string
+  ) {
     await query(
       `insert into invitation (id, "organizationId", email, role, status, "expiresAt", "createdAt", "inviterId")
        values (?, ?, 'x@example.com', 'member', 'pending', ?, ?, ?)`,

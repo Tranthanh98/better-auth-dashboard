@@ -7,7 +7,7 @@ Goal: the easiest self-hosted admin dashboard for Better Auth, and one you can m
 Every feature must keep these true:
 
 1. **Self-hosted.** No account, API key, telemetry or call to an outside service.
-2. **One line to set up.** `adminDashboard()` works without other options, on any framework.
+2. **One line to set up.** `adminPanel()` works without other options, on any framework.
 3. **No migration by default.** Features that need a table or column are opt-in.
 4. **Safe by default.** The server checks every permission. The UI only hides what you cannot do.
 5. **Easy to change.** Options first, then extension points, then a fork that is simple to maintain.

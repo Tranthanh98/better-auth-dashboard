@@ -42,9 +42,9 @@ export default function DashboardHome() {
       <SetupNotice
         title="Add the dashboard plugin"
         message="The overview needs the dashboard plugin on your Better Auth server. You can still manage users without it."
-        code={`import { adminDashboard } from "better-auth-admin/plugin";
+        code={`import { adminPanel } from "better-auth-panel/plugin";
 
-plugins: [admin(), adminDashboard()]`}
+plugins: [admin(), adminPanel()]`}
       />
     );
   }

@@ -4,9 +4,14 @@ import { admin, organization } from "better-auth/plugins";
 import * as z from "zod";
 import {
   adminDashboard,
+  adminPanel,
   organizationAction,
   userAction,
   type ActionResult,
+  type AdminDashboardOptions,
+  type AdminDashboardPlugin,
+  type AdminPanelOptions,
+  type AdminPanelPlugin,
 } from "../src/plugin/index.js";
 
 type Equal<A, B> =
@@ -112,7 +117,7 @@ const auth = betterAuth({
   plugins: [
     admin(),
     organization(),
-    adminDashboard({
+    adminPanel({
       actions: [
         typedUserAction,
         noFieldsAction,
@@ -158,7 +163,7 @@ const authInferredRun = betterAuth({
   database: memoryAdapter({}),
   plugins: [
     admin(),
-    adminDashboard({
+    adminPanel({
       actions: [
         userAction({
           id: "inferred",
@@ -198,4 +203,36 @@ userAction({
   run: async (): Promise<ActionResult> => ({ message: "ok", error: "bad" }),
 });
 
+// Deprecated adminDashboard() and its type aliases preserve full type inference.
+type _DeprecatedOptionAlias = Expect<
+  Equal<AdminDashboardOptions, AdminPanelOptions>
+>;
+type _DeprecatedPluginAlias = Expect<
+  Equal<AdminDashboardPlugin, AdminPanelPlugin>
+>;
+const deprecatedOptions: AdminDashboardOptions = {
+  actions: [
+    userAction({
+      id: "legacy-check",
+      label: "Legacy check",
+      fields: { amount: { type: "number" } },
+      run: async ({ input }): Promise<ActionResult> => {
+        type _Amount = Expect<Equal<typeof input.amount, number>>;
+        return { message: String(input.amount) };
+      },
+    }),
+  ],
+};
+const deprecatedPlugin: AdminDashboardPlugin =
+  adminDashboard(deprecatedOptions);
+const deprecatedAuth = betterAuth({
+  secret: "test-secret-3f9a1c7e5b2d8f6a4c0e9b7d",
+  database: memoryAdapter({}),
+  plugins: [admin(), deprecatedPlugin],
+});
+type _DeprecatedAuthIsNotAny = Expect<
+  Equal<IsAny<typeof deprecatedAuth>, false>
+>;
+
 void auth;
+void deprecatedAuth;

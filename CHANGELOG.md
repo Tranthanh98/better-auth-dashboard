@@ -6,6 +6,10 @@
 
 - Custom actions on users and organizations with the `actions` option and the `userAction()` and `organizationAction()` helpers: typed input fields, per-action `roles`, `isAvailable` checks, `runId` for idempotency, higher-role protection and audit log entries with opt-in `audit: true` field values.
 
+### Changed
+
+- Renamed the product to **Better Auth Panel** and the npm package to `better-auth-panel`. The main plugin function is now `adminPanel()` (with `AdminPanelOptions` and `AdminPanelPlugin`), and the default title is `"Better Auth Panel"`. `adminDashboard()` remains exported as a deprecated alias, and `better-auth-admin` continues to work by re-exporting `better-auth-panel`. Nothing changes in the database, URLs, options or permissions. See [Upgrade from `better-auth-admin`](./docs/upgrade-from-better-auth-admin.md).
+
 ## 0.4.1 (2026-12-30)
 
 No code changes. The npm page now links to the new website, https://better-auth-admin.bythanh.dev, and has sponsor links.

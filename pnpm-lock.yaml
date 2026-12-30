@@ -17,7 +17,7 @@ importers:
       better-auth:
         specifier: ^1.7.32
         version: 1.7.32(@types/react@19.2.8)(drizzle-kit@0.31.8)(drizzle-orm@0.45.4(@types/better-sqlite3@7.6.13)(@types/pg@8.23.1)(better-sqlite3@12.6.0)(kysely@0.29.10)(mysql2@3.27.0(@types/node@25.0.9))(pg@8.23.1))(mysql2@3.27.0(@types/node@25.0.9))(pg@8.23.1)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(vitest@4.1.12(@types/node@25.0.9)(vite@7.3.8(@types/node@25.0.9)(jiti@2.6.1)(lightningcss@1.30.2)(tsx@4.21.0)))
-      better-auth-admin:
+      better-auth-panel:
         specifier: workspace:*
         version: link:packages/express-adapter
       better-sqlite3:
@@ -94,6 +94,28 @@ importers:
         specifier: ^2.0.2
         version: 2.0.2
 
+  packages/better-auth-admin:
+    dependencies:
+      better-auth-panel:
+        specifier: workspace:*
+        version: link:../express-adapter
+    devDependencies:
+      better-auth:
+        specifier: ^1.7.32
+        version: 1.7.32(@types/react@19.2.8)(drizzle-kit@0.31.8)(drizzle-orm@0.45.4(@types/better-sqlite3@7.6.13)(@types/pg@8.23.1)(better-sqlite3@12.6.0)(kysely@0.29.10)(mysql2@3.27.0(@types/node@25.0.9))(pg@8.23.1))(mysql2@3.27.0(@types/node@25.0.9))(pg@8.23.1)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(vitest@4.1.12(@types/node@25.0.9)(vite@7.3.8(@types/node@25.0.9)(jiti@2.6.1)(lightningcss@1.30.2)(tsx@4.21.0)))
+      express:
+        specifier: ^4.21.0
+        version: 4.22.1
+      tsup:
+        specifier: ^8.3.0
+        version: 8.5.1(jiti@2.6.1)(postcss@8.5.6)(tsx@4.21.0)(typescript@5.9.3)
+      typescript:
+        specifier: ^5.9.2
+        version: 5.9.3
+      vitest:
+        specifier: ^4.0.0
+        version: 4.1.12(@types/node@25.0.9)(vite@7.3.8(@types/node@25.0.9)(jiti@2.6.1)(lightningcss@1.30.2)(tsx@4.21.0))
+
   packages/express-adapter:
     dependencies:
       zod:
@@ -148,7 +170,7 @@ importers:
       better-auth:
         specifier: ^1.7.32
         version: 1.7.32(@types/react@19.2.8)(drizzle-kit@0.31.8)(drizzle-orm@0.45.4(@types/better-sqlite3@7.6.13)(@types/pg@8.23.1)(better-sqlite3@12.6.0)(kysely@0.29.10)(mysql2@3.27.0(@types/node@25.0.9))(pg@8.23.1))(mysql2@3.27.0(@types/node@25.0.9))(pg@8.23.1)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(vitest@4.1.12(@types/node@25.0.9)(vite@7.3.8(@types/node@25.0.9)(jiti@2.6.1)(lightningcss@1.30.2)(tsx@4.21.0)))
-      better-auth-admin:
+      better-auth-panel:
         specifier: workspace:*
         version: link:../packages/express-adapter
       cors:
@@ -4163,7 +4185,6 @@ snapshots:
       magic-string: 0.30.21
     optionalDependencies:
       vite: 7.3.8(@types/node@25.0.9)(jiti@2.6.1)(lightningcss@1.30.2)(tsx@4.21.0)
-    optional: true
 
   '@vitest/pretty-format@4.1.12':
     dependencies:
@@ -5556,7 +5577,6 @@ snapshots:
       jiti: 2.6.1
       lightningcss: 1.30.2
       tsx: 4.21.0
-    optional: true
 
   vitest@4.1.12(@types/node@22.19.7)(vite@7.3.8(@types/node@22.19.7)(jiti@2.6.1)(lightningcss@1.30.2)(tsx@4.21.0)):
     dependencies:
@@ -5611,7 +5631,6 @@ snapshots:
       '@types/node': 25.0.9
     transitivePeerDependencies:
       - msw
-    optional: true
 
   why-is-node-running@2.3.0:
     dependencies:

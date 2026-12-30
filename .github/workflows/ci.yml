@@ -47,18 +47,18 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Use the Better Auth version under test
-        run: pnpm --filter better-auth-admin add -D "better-auth@${{ matrix.better-auth }}"
+        run: pnpm --filter better-auth-panel --filter better-auth-admin add -D "better-auth@${{ matrix.better-auth }}"
       # Also embeds the UI, which the other steps need, and checks its size.
-      - run: pnpm --filter better-auth-admin build
-      - run: pnpm --filter better-auth-admin typecheck
+      - run: pnpm build
+      - run: pnpm typecheck
       - name: Test on SQLite
-        run: pnpm --filter better-auth-admin test
+        run: pnpm test
       - name: Test on PostgreSQL
-        run: pnpm --filter better-auth-admin test
+        run: pnpm --filter better-auth-panel test
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/test
       - name: Test on MySQL
-        run: pnpm --filter better-auth-admin test
+        run: pnpm --filter better-auth-panel test
         env:
           TEST_DATABASE_URL: mysql://root:mysql@localhost:3306/mysql
 

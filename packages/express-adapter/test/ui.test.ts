@@ -6,17 +6,22 @@ import express from "express";
 import { describe, expect, it } from "vitest";
 import { ui } from "../src/generated/ui.js";
 import { betterAuthAdmin } from "../src/index.js";
-import { adminDashboard, type AdminDashboardOptions } from "../src/plugin/index.js";
+import {
+  adminDashboard,
+  adminPanel,
+  type AdminPanelOptions,
+} from "../src/plugin/index.js";
 
-function createApp(options?: AdminDashboardOptions, basePath?: string) {
+function createApp(options?: AdminPanelOptions, basePath?: string) {
   const auth = betterAuth({
     baseURL: "http://localhost:3000",
     basePath,
     secret: "test-secret-3f9a1c7e5b2d8f6a4c0e9b7d",
     database: memoryAdapter({}),
-    plugins: [admin(), adminDashboard(options)],
+    plugins: [admin(), adminPanel(options)],
   });
-  return (path: string) => auth.handler(new Request(`http://localhost:3000${path}`));
+  return (path: string) =>
+    auth.handler(new Request(`http://localhost:3000${path}`));
 }
 
 function readConfig(html: string) {
@@ -27,7 +32,10 @@ function readConfig(html: string) {
 describe("plugin UI", () => {
   it("serves the page and deep links with security headers", async () => {
     const get = createApp({ loginUrl: "/login" });
-    for (const path of ["/api/auth/dashboard", "/api/auth/dashboard/users/123"]) {
+    for (const path of [
+      "/api/auth/dashboard",
+      "/api/auth/dashboard/users/123",
+    ]) {
       const response = await get(path);
       expect(response.status).toBe(200);
       expect(response.headers.get("content-type")).toContain("text/html");
@@ -41,7 +49,7 @@ describe("plugin UI", () => {
         basePath: "/api/auth/dashboard",
         authUrl: "/api/auth",
         loginUrl: "/login",
-        title: "Better Auth Admin",
+        title: "Better Auth Panel",
       });
     }
   });
@@ -56,10 +64,14 @@ describe("plugin UI", () => {
     const script = html.match(/<script type="module" src="([^"]+)"/)![1];
     const style = html.match(/<link rel="stylesheet" href="([^"]+)"/)![1];
     const scriptResponse = await get(script);
-    expect(scriptResponse.headers.get("content-type")).toContain("text/javascript");
+    expect(scriptResponse.headers.get("content-type")).toContain(
+      "text/javascript"
+    );
     expect(scriptResponse.headers.get("cache-control")).toContain("immutable");
     expect(await scriptResponse.text()).toBe(ui.script.content);
-    expect((await get(style)).headers.get("content-type")).toContain("text/css");
+    expect((await get(style)).headers.get("content-type")).toContain(
+      "text/css"
+    );
   });
 
   it("returns 404 for unknown assets", async () => {
@@ -69,21 +81,32 @@ describe("plugin UI", () => {
 
   it("never lets the title break out of the page", async () => {
     const title = `</script></title><img src=x onerror=alert(1)>`;
-    const html = await (await createApp({ title })("/api/auth/dashboard")).text();
+    const html = await (
+      await createApp({ title })("/api/auth/dashboard")
+    ).text();
     expect(html).not.toContain("<img");
     expect(html.match(/<\/script>/g)).toHaveLength(2);
     expect(readConfig(html).title).toBe(title);
   });
 
   it("passes the theme to the page", async () => {
-    const theme = { accent: "#7c3aed", logo: "/logo.svg", radius: 8, defaultMode: "dark" } as const;
-    const html = await (await createApp({ theme })("/api/auth/dashboard")).text();
+    const theme = {
+      accent: "#7c3aed",
+      logo: "/logo.svg",
+      radius: 8,
+      defaultMode: "dark",
+    } as const;
+    const html = await (
+      await createApp({ theme })("/api/auth/dashboard")
+    ).text();
     expect(readConfig(html).theme).toEqual(theme);
   });
 
   it("uses the logo as the browser tab icon, or its own icon without one", async () => {
     const readIcon = async (options = {}) => {
-      const html = await (await createApp(options)("/api/auth/dashboard")).text();
+      const html = await (
+        await createApp(options)("/api/auth/dashboard")
+      ).text();
       return html.match(/<link rel="icon" href="([^"]+)"/)![1];
     };
     expect(await readIcon()).toMatch(/^data:image\/svg\+xml,%3Csvg/);
@@ -101,12 +124,41 @@ describe("plugin UI", () => {
     ["radius", "4"],
     ["defaultMode", "sepia"],
   ])("rejects an invalid theme.%s: %s", (name, value) => {
-    expect(() => adminDashboard({ theme: { [name]: value } })).toThrow(`theme.${name}`);
+    expect(() => adminPanel({ theme: { [name]: value } })).toThrow(
+      `adminPanel: theme.${name}`
+    );
   });
 
   it("does not load anything from other sites", () => {
     expect(ui.style.content).not.toMatch(/@import|url\(["']?(https?:)?\/\//);
-    expect(ui.script.content).not.toMatch(/fonts\.googleapis|cdn\.jsdelivr|unpkg\.com/);
+    expect(ui.script.content).not.toMatch(
+      /fonts\.googleapis|cdn\.jsdelivr|unpkg\.com/
+    );
+  });
+});
+
+describe("deprecated adminDashboard alias", () => {
+  it("exports the exact same function as adminPanel and serves a working app", async () => {
+    expect(adminDashboard).toBe(adminPanel);
+    const auth = betterAuth({
+      baseURL: "http://localhost:3000",
+      secret: "test-secret-3f9a1c7e5b2d8f6a4c0e9b7d",
+      database: memoryAdapter({}),
+      plugins: [admin(), adminDashboard()],
+    });
+    const page = await auth.handler(
+      new Request("http://localhost:3000/api/auth/dashboard")
+    );
+    expect(page.status).toBe(200);
+    expect(readConfig(await page.text())).toMatchObject({
+      basePath: "/api/auth/dashboard",
+      authUrl: "/api/auth",
+      title: "Better Auth Panel",
+    });
+    const session = await auth.handler(
+      new Request("http://localhost:3000/api/auth/admin-dashboard/session")
+    );
+    expect(session.status).toBe(401);
   });
 });
 

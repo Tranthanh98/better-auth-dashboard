@@ -306,18 +306,18 @@ function validateFields(
   if (fields === undefined) return resolved;
   if (!fields || typeof fields !== "object" || Array.isArray(fields)) {
     throw new BetterAuthError(
-      `adminDashboard: action "${actionId}" fields must be an object`
+      `adminPanel: action "${actionId}" fields must be an object`
     );
   }
   for (const [name, field] of Object.entries(fields)) {
     if (!name.trim() || name === "__proto__") {
       throw new BetterAuthError(
-        `adminDashboard: action "${actionId}" has an invalid field name "${name}"`
+        `adminPanel: action "${actionId}" has an invalid field name "${name}"`
       );
     }
     if (!field || typeof field !== "object" || Array.isArray(field)) {
       throw new BetterAuthError(
-        `adminDashboard: action "${actionId}" field "${name}" must be an object`
+        `adminPanel: action "${actionId}" field "${name}" must be an object`
       );
     }
     const { type, options } = getFieldType(field.type);
@@ -326,7 +326,7 @@ function validateFields(
       (type === "select" && options?.some((option) => option.length === 0))
     ) {
       throw new BetterAuthError(
-        `adminDashboard: action "${actionId}" field "${name}" has an unsupported type`
+        `adminPanel: action "${actionId}" field "${name}" has an unsupported type`
       );
     }
     if (
@@ -334,7 +334,7 @@ function validateFields(
       (typeof field.label !== "string" || !field.label.trim())
     ) {
       throw new BetterAuthError(
-        `adminDashboard: action "${actionId}" field "${name}" label must be a non-empty string`
+        `adminPanel: action "${actionId}" field "${name}" label must be a non-empty string`
       );
     }
     if (
@@ -342,32 +342,32 @@ function validateFields(
       typeof field.description !== "string"
     ) {
       throw new BetterAuthError(
-        `adminDashboard: action "${actionId}" field "${name}" description must be a string`
+        `adminPanel: action "${actionId}" field "${name}" description must be a string`
       );
     }
     if (field.required !== undefined && typeof field.required !== "boolean") {
       throw new BetterAuthError(
-        `adminDashboard: action "${actionId}" field "${name}" required must be a boolean`
+        `adminPanel: action "${actionId}" field "${name}" required must be a boolean`
       );
     }
     if (field.multiline !== undefined && typeof field.multiline !== "boolean") {
       throw new BetterAuthError(
-        `adminDashboard: action "${actionId}" field "${name}" multiline must be a boolean`
+        `adminPanel: action "${actionId}" field "${name}" multiline must be a boolean`
       );
     }
     if (field.multiline && type !== "string") {
       throw new BetterAuthError(
-        `adminDashboard: action "${actionId}" field "${name}" can only use multiline with type "string"`
+        `adminPanel: action "${actionId}" field "${name}" can only use multiline with type "string"`
       );
     }
     if (field.audit !== undefined && typeof field.audit !== "boolean") {
       throw new BetterAuthError(
-        `adminDashboard: action "${actionId}" field "${name}" audit must be a boolean`
+        `adminPanel: action "${actionId}" field "${name}" audit must be a boolean`
       );
     }
     if (field.audit && RESERVED_AUDIT_FIELD_NAMES.has(name)) {
       throw new BetterAuthError(
-        `adminDashboard: action "${actionId}" field "${name}" cannot use audit: true because "${name}" is reserved in the audit log`
+        `adminPanel: action "${actionId}" field "${name}" cannot use audit: true because "${name}" is reserved in the audit log`
       );
     }
     if (field.validator !== undefined) {
@@ -377,7 +377,7 @@ function validateFields(
         Array.isArray(field.validator)
       ) {
         throw new BetterAuthError(
-          `adminDashboard: action "${actionId}" field "${name}" validator must be an object`
+          `adminPanel: action "${actionId}" field "${name}" validator must be an object`
         );
       }
       if (
@@ -385,7 +385,7 @@ function validateFields(
         typeof field.validator.input?.["~standard"]?.validate !== "function"
       ) {
         throw new BetterAuthError(
-          `adminDashboard: action "${actionId}" field "${name}" validator.input must be a Standard Schema validator`
+          `adminPanel: action "${actionId}" field "${name}" validator.input must be a Standard Schema validator`
         );
       }
     }
@@ -414,34 +414,34 @@ export function createActionRegistry(
   if (actions !== undefined) {
     if (!Array.isArray(actions)) {
       throw new BetterAuthError(
-        "adminDashboard: actions must be an array created with userAction() or organizationAction()"
+        "adminPanel: actions must be an array created with userAction() or organizationAction()"
       );
     }
     for (const action of actions) {
       if (!action || typeof action !== "object" || Array.isArray(action)) {
         throw new BetterAuthError(
-          "adminDashboard: each action must be created with userAction() or organizationAction()"
+          "adminPanel: each action must be created with userAction() or organizationAction()"
         );
       }
       if (action.target !== "user" && action.target !== "organization") {
         throw new BetterAuthError(
-          "adminDashboard: each action must be created with userAction() or organizationAction()"
+          "adminPanel: each action must be created with userAction() or organizationAction()"
         );
       }
       if (typeof action.id !== "string" || !ACTION_ID_PATTERN.test(action.id)) {
         throw new BetterAuthError(
-          `adminDashboard: action id "${String(action.id)}" must use lowercase letters, digits and dashes`
+          `adminPanel: action id "${String(action.id)}" must use lowercase letters, digits and dashes`
         );
       }
       const bucket = action.target === "user" ? user : organization;
       if (bucket.has(action.id)) {
         throw new BetterAuthError(
-          `adminDashboard: duplicate ${action.target} action id "${action.id}"`
+          `adminPanel: duplicate ${action.target} action id "${action.id}"`
         );
       }
       if (typeof action.label !== "string" || !action.label.trim()) {
         throw new BetterAuthError(
-          `adminDashboard: action "${action.id}" label must be a non-empty string`
+          `adminPanel: action "${action.id}" label must be a non-empty string`
         );
       }
       if (
@@ -449,7 +449,7 @@ export function createActionRegistry(
         typeof action.description !== "string"
       ) {
         throw new BetterAuthError(
-          `adminDashboard: action "${action.id}" description must be a string`
+          `adminPanel: action "${action.id}" description must be a string`
         );
       }
       if (
@@ -457,7 +457,7 @@ export function createActionRegistry(
         typeof action.destructive !== "boolean"
       ) {
         throw new BetterAuthError(
-          `adminDashboard: action "${action.id}" destructive must be a boolean`
+          `adminPanel: action "${action.id}" destructive must be a boolean`
         );
       }
       if (
@@ -466,7 +466,7 @@ export function createActionRegistry(
           action.roles.some((role) => typeof role !== "string" || !role.trim()))
       ) {
         throw new BetterAuthError(
-          `adminDashboard: action "${action.id}" roles must be an array of role names`
+          `adminPanel: action "${action.id}" roles must be an array of role names`
         );
       }
       if (
@@ -474,12 +474,12 @@ export function createActionRegistry(
         typeof action.isAvailable !== "function"
       ) {
         throw new BetterAuthError(
-          `adminDashboard: action "${action.id}" isAvailable must be a function`
+          `adminPanel: action "${action.id}" isAvailable must be a function`
         );
       }
       if (typeof action.run !== "function") {
         throw new BetterAuthError(
-          `adminDashboard: action "${action.id}" run must be a function`
+          `adminPanel: action "${action.id}" run must be a function`
         );
       }
 
@@ -534,7 +534,7 @@ export function validateActionsContext(
   ) {
     const first = registry.organization.keys().next().value as string;
     throw new BetterAuthError(
-      `adminDashboard: organizationAction "${first}" requires the organization plugin`
+      `adminPanel: organizationAction "${first}" requires the organization plugin`
     );
   }
   const { adminRoles } = getAdminOptions(context);
@@ -546,7 +546,7 @@ export function validateActionsContext(
     for (const role of action.roles) {
       if (!adminRoles.includes(role)) {
         throw new BetterAuthError(
-          `adminDashboard: action "${action.id}" includes role "${role}", which cannot open the dashboard`
+          `adminPanel: action "${action.id}" includes role "${role}", which cannot open the dashboard`
         );
       }
     }

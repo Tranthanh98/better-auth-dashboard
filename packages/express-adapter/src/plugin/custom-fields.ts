@@ -54,13 +54,13 @@ export function validateEditableFieldsOption(
     Array.isArray(editableFields)
   ) {
     throw new BetterAuthError(
-      "adminDashboard: editableFields must be an object with user, organization, member or team arrays"
+      "adminPanel: editableFields must be an object with user, organization, member or team arrays"
     );
   }
   for (const [key, value] of Object.entries(editableFields)) {
     if (!MODELS.includes(key as CustomFieldModel)) {
       throw new BetterAuthError(
-        `adminDashboard: editableFields contains unknown model "${key}"`
+        `adminPanel: editableFields contains unknown model "${key}"`
       );
     }
     if (
@@ -69,7 +69,7 @@ export function validateEditableFieldsOption(
         value.some((name) => typeof name !== "string" || !name.trim()))
     ) {
       throw new BetterAuthError(
-        `adminDashboard: editableFields.${key} must be an array of field names`
+        `adminPanel: editableFields.${key} must be an array of field names`
       );
     }
   }
@@ -108,12 +108,12 @@ export function validateEditableFields(
     for (const name of names) {
       if (!Object.hasOwn(raw, name)) {
         throw new BetterAuthError(
-          `adminDashboard: editableFields.${model} contains unknown field "${name}"`
+          `adminPanel: editableFields.${model} contains unknown field "${name}"`
         );
       }
       if (raw[name]?.returned === false) {
         throw new BetterAuthError(
-          `adminDashboard: editableFields.${model} cannot include hidden field "${name}"`
+          `adminPanel: editableFields.${model} cannot include hidden field "${name}"`
         );
       }
     }
@@ -295,7 +295,7 @@ export async function saveCustomFields<T>(
     return await action();
   } catch (error) {
     if (error instanceof APIError) throw error;
-    context.logger.error("adminDashboard: could not save custom fields", error);
+    context.logger.error("adminPanel: could not save custom fields", error);
     throw badRequest(
       "FIELDS_NOT_SAVED",
       "Could not save fields. A value may already be in use."

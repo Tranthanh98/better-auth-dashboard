@@ -1,7 +1,7 @@
 # Analytics
 
 ```ts
-adminDashboard({ analytics: true });
+adminPanel({ analytics: true });
 ```
 
 This adds two small tables, `adminMetric` and `adminUserActivity`. Create them with the same commands as for the [audit log](./audit-log.md). Figures are collected from then on: earlier days stay blank, and retention needs about three weeks.
@@ -10,13 +10,13 @@ The world map needs to know where a country comes from. Choose one:
 
 ```ts
 // Cloudflare
-adminDashboard({ analytics: { countryHeader: "cf-ipcountry" } });
+adminPanel({ analytics: { countryHeader: "cf-ipcountry" } });
 
 // Vercel
-adminDashboard({ analytics: { countryHeader: "x-vercel-ip-country" } });
+adminPanel({ analytics: { countryHeader: "x-vercel-ip-country" } });
 
 // Your own server, with a GeoIP database of your choice
-adminDashboard({ analytics: { getCountry: (ip) => lookup(ip) } });
+adminPanel({ analytics: { getCountry: (ip) => lookup(ip) } });
 ```
 
 Only set `countryHeader` if all traffic goes through that CDN. Otherwise visitors can send the header themselves.

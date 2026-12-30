@@ -9,7 +9,7 @@ import {
 } from "better-auth/plugins/admin/access";
 import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
-import { adminDashboard } from "../src/plugin/index.js";
+import { adminPanel } from "../src/plugin/index.js";
 import { setup } from "./helpers.js";
 
 const ac = createAccessControl(defaultStatements);
@@ -180,19 +180,19 @@ describe("configuration and definitions", () => {
 
   it("stops at startup when editableFields has an unknown or hidden field", async () => {
     expect(() =>
-      adminDashboard({ editableFields: { user: "plan" } as never })
-    ).toThrow(/editableFields/);
+      adminPanel({ editableFields: { user: "plan" } as never })
+    ).toThrow(/^adminPanel: editableFields/);
     expect(() =>
-      adminDashboard({ editableFields: { invitation: ["a"] } as never })
-    ).toThrow(/unknown model/);
+      adminPanel({ editableFields: { invitation: ["a"] } as never })
+    ).toThrow(/^adminPanel:.*unknown model/);
 
     const unknown = betterAuth({
       secret: "test-secret-3f9a1c7e5b2d8f6a4c0e9b7d",
       baseURL: "http://localhost:3000",
       database: memoryAdapter({}),
-      plugins: [admin(), adminDashboard({ editableFields: { user: ["ghost"] } })],
+      plugins: [admin(), adminPanel({ editableFields: { user: ["ghost"] } })],
     });
-    await expect(unknown.$context).rejects.toThrow(/ghost/);
+    await expect(unknown.$context).rejects.toThrow(/^adminPanel:.*ghost/);
 
     const hidden = betterAuth({
       secret: "test-secret-3f9a1c7e5b2d8f6a4c0e9b7d",
@@ -205,18 +205,16 @@ describe("configuration and definitions", () => {
       },
       plugins: [
         admin(),
-        adminDashboard({ editableFields: { user: ["secretKey"] } }),
+        adminPanel({ editableFields: { user: ["secretKey"] } }),
       ],
     });
-    await expect(hidden.$context).rejects.toThrow(/secretKey/);
+    await expect(hidden.$context).rejects.toThrow(/^adminPanel:.*secretKey/);
   });
 
   it("marks unknown field types as read-only", async () => {
     const app = await setup();
-    const {
-      getCustomFieldDefinitions,
-      validateCustomFields,
-    } = await import("../src/plugin/custom-fields.js");
+    const { getCustomFieldDefinitions, validateCustomFields } =
+      await import("../src/plugin/custom-fields.js");
     const context = {
       options: {
         user: {
@@ -846,7 +844,9 @@ describe("organizations, members, hooks, permissions, secondary storage and audi
       organization: {
         organizationHooks: {
           beforeUpdateOrganization: async () =>
-            forceDbError ? { data: { slug: null as unknown as string } } : undefined,
+            forceDbError
+              ? { data: { slug: null as unknown as string } }
+              : undefined,
         },
         schema: {
           organization: {

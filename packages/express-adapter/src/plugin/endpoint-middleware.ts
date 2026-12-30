@@ -37,7 +37,7 @@ export function attachMiddleware(
       if (!added.length || attached.has(endpoint)) continue;
       if (!endpoint.options) {
         throw new BetterAuthError(
-          `adminDashboard: this version of Better Auth is not supported, because "${endpoint.path}" cannot be protected`
+          `adminPanel: this version of Better Auth is not supported, because "${endpoint.path}" cannot be protected`
         );
       }
       const get = (position: Attachment["position"]) =>
