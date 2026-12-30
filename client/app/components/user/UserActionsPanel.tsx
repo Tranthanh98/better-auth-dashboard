@@ -5,6 +5,7 @@ import { adminApi, type User } from "../../lib/auth-client";
 interface UserActionsPanelProps {
   user: User;
   onError: (error: string) => void;
+  onChanged: () => void;
   onSessionsToggle: () => void;
   showSessionsPanel: boolean;
 }
@@ -12,6 +13,7 @@ interface UserActionsPanelProps {
 export function UserActionsPanel({
   user,
   onError,
+  onChanged,
   onSessionsToggle,
   showSessionsPanel,
 }: UserActionsPanelProps) {
@@ -51,6 +53,7 @@ export function UserActionsPanel({
       setShowBanModal(false);
       setBanReason("");
       onError(""); // Clear any previous errors
+      onChanged();
     } catch (err) {
       onError(err instanceof Error ? err.message : "Failed to ban user");
     } finally {
@@ -71,6 +74,7 @@ export function UserActionsPanel({
       }
 
       onError(""); // Clear any previous errors
+      onChanged();
     } catch (err) {
       onError(err instanceof Error ? err.message : "Failed to unban user");
     } finally {
@@ -95,7 +99,7 @@ export function UserActionsPanel({
         throw new Error(deleteError.message || "Failed to delete user");
       }
 
-      navigate("/dashboard/users");
+      navigate("/users");
     } catch (err) {
       onError(err instanceof Error ? err.message : "Failed to delete user");
       setActionLoading(null);
@@ -339,9 +343,8 @@ export function UserActionsPanel({
                     Administrative Privileges
                   </p>
                   <p className="text-xs text-blue-700 mt-1">
-                    You are currently viewing a high-level administrative
-                    profile. All actions are logged and traceable to your
-                    account.
+                    Remove the admin role before banning, deleting or
+                    impersonating this user.
                   </p>
                 </div>
               </div>

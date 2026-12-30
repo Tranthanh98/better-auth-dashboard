@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { organizationApi, type Organization } from "../../lib/auth-client";
-
-export function meta() {
-  return [
-    { title: "Edit Organization - Better Auth Admin" },
-    { name: "description", content: "Edit organization details" },
-  ];
-}
+import { RequireOrganizations } from "../../components/require-organizations";
+import { organizationApi } from "../../lib/auth-client";
+import { organizations } from "../../lib/dashboard-api";
 
 export default function EditOrganizationPage() {
+  return (
+    <RequireOrganizations manage>{() => <EditOrganization />}</RequireOrganizations>
+  );
+}
+
+function EditOrganization() {
   const { orgId } = useParams();
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(true);
@@ -31,16 +32,7 @@ export default function EditOrganizationPage() {
       setIsLoading(true);
       setError(null);
 
-      const { data, error: apiError } =
-        await organizationApi.getFullOrganization({
-          query: { organizationId: orgId },
-        });
-
-      if (apiError || !data) {
-        throw new Error(apiError?.message || "Failed to fetch organization");
-      }
-
-      const org = data as Organization;
+      const org = await organizations.get(orgId);
       setForm({
         name: org.name,
         slug: org.slug,
@@ -125,20 +117,13 @@ export default function EditOrganizationPage() {
 
     try {
       setIsSubmitting(true);
-      const { error: updateError } = await organizationApi.update({
-        organizationId: orgId,
-        data: {
-          name: form.name,
-          slug: form.slug,
-          logo: form.logo || undefined,
-        },
+      await organizations.update(orgId, {
+        name: form.name,
+        slug: form.slug,
+        logo: form.logo || null,
       });
 
-      if (updateError) {
-        throw new Error(updateError.message || "Failed to update organization");
-      }
-
-      navigate(`/dashboard/organizations/${orgId}`);
+      navigate(`/organizations/${orgId}`);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to update organization"
@@ -153,7 +138,7 @@ export default function EditOrganizationPage() {
       <div className="space-y-6">
         <div className="flex items-center gap-4">
           <Link
-            to={`/dashboard/organizations/${orgId}`}
+            to={`/organizations/${orgId}`}
             className="text-gray-500 hover:text-gray-700"
           >
             <svg
@@ -190,7 +175,7 @@ export default function EditOrganizationPage() {
       <div className="space-y-6">
         <div className="flex items-center gap-4">
           <Link
-            to="/dashboard/organizations"
+            to="/organizations"
             className="text-gray-500 hover:text-gray-700"
           >
             <svg
@@ -229,7 +214,7 @@ export default function EditOrganizationPage() {
       {/* Header */}
       <div className="flex items-center gap-4">
         <Link
-          to={`/dashboard/organizations/${orgId}`}
+          to={`/organizations/${orgId}`}
           className="text-gray-500 hover:text-gray-700"
         >
           <svg
@@ -419,7 +404,7 @@ export default function EditOrganizationPage() {
               Save Changes
             </button>
             <Link
-              to={`/dashboard/organizations/${orgId}`}
+              to={`/organizations/${orgId}`}
               className="px-6 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
             >
               Cancel

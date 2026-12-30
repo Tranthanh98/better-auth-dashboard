@@ -1,22 +1,26 @@
 import { useState } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router";
+import { Link, NavLink, Outlet } from "react-router";
 import { RequireAdmin } from "../components/require-admin";
-import { useAuth } from "../contexts/auth-context";
+import { useAccess, useAuth } from "../contexts/auth-context";
+import { config } from "../lib/config";
 
 export default function DashboardLayout() {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  return (
+    <RequireAdmin>
+      <DashboardShell />
+    </RequireAdmin>
+  );
+}
 
-  const handleLogout = async () => {
-    await logout();
-    navigate("/login");
-  };
+function DashboardShell() {
+  const { logout } = useAuth();
+  const { user } = useAccess();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const navItems = [
     {
       name: "Dashboard",
-      href: "/dashboard",
+      href: "/",
       icon: (
         <svg
           className="w-5 h-5"
@@ -35,7 +39,7 @@ export default function DashboardLayout() {
     },
     {
       name: "Users",
-      href: "/dashboard/users",
+      href: "/users",
       icon: (
         <svg
           className="w-5 h-5"
@@ -54,7 +58,7 @@ export default function DashboardLayout() {
     },
     {
       name: "Organizations",
-      href: "/dashboard/organizations",
+      href: "/organizations",
       icon: (
         <svg
           className="w-5 h-5"
@@ -74,7 +78,6 @@ export default function DashboardLayout() {
   ];
 
   return (
-    <RequireAdmin>
       <div className="min-h-screen bg-gray-100">
         {/* Mobile Sidebar Overlay */}
         {sidebarOpen && (
@@ -92,7 +95,7 @@ export default function DashboardLayout() {
         >
           {/* Sidebar Header */}
           <div className="h-16 flex items-center justify-between px-4 border-b border-gray-800">
-            <Link to="/dashboard" className="flex items-center gap-3">
+            <Link to="/" className="flex items-center gap-3">
               <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
                 <svg
                   className="w-5 h-5 text-white"
@@ -108,10 +111,13 @@ export default function DashboardLayout() {
                   />
                 </svg>
               </div>
-              <span className="text-white font-semibold">Admin Panel</span>
+              <span className="text-white font-semibold truncate">
+                {config.title}
+              </span>
             </Link>
             <button
               onClick={() => setSidebarOpen(false)}
+              aria-label="Close menu"
               className="lg:hidden text-gray-400 hover:text-white"
             >
               <svg
@@ -136,7 +142,7 @@ export default function DashboardLayout() {
               <NavLink
                 key={item.href}
                 to={item.href}
-                end={item.href === "/dashboard"}
+                end={item.href === "/"}
                 onClick={() => setSidebarOpen(false)}
                 className={({ isActive }) =>
                   `flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
@@ -176,7 +182,7 @@ export default function DashboardLayout() {
               </div>
             </div>
             <button
-              onClick={handleLogout}
+              onClick={logout}
               className="w-full flex items-center justify-center gap-2 px-4 py-2 text-gray-300 hover:text-white hover:bg-gray-800 rounded-lg transition-colors"
             >
               <svg
@@ -203,6 +209,7 @@ export default function DashboardLayout() {
           <header className="h-16 bg-white border-b border-gray-200 flex items-center px-4 lg:px-6">
             <button
               onClick={() => setSidebarOpen(true)}
+              aria-label="Open menu"
               className="lg:hidden p-2 rounded-lg hover:bg-gray-100"
             >
               <svg
@@ -228,6 +235,5 @@ export default function DashboardLayout() {
           </main>
         </div>
       </div>
-    </RequireAdmin>
   );
 }

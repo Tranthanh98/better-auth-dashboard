@@ -1,0 +1,106 @@
+import type { AddressInfo } from "node:net";
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+import { admin } from "better-auth/plugins";
+import express from "express";
+import { describe, expect, it } from "vitest";
+import { ui } from "../src/generated/ui.js";
+import { betterAuthAdmin } from "../src/index.js";
+import { adminDashboard, type AdminDashboardOptions } from "../src/plugin/index.js";
+
+function createApp(options?: AdminDashboardOptions, basePath?: string) {
+  const auth = betterAuth({
+    baseURL: "http://localhost:3000",
+    basePath,
+    secret: "test-secret-3f9a1c7e5b2d8f6a4c0e9b7d",
+    database: memoryAdapter({}),
+    plugins: [admin(), adminDashboard(options)],
+  });
+  return (path: string) => auth.handler(new Request(`http://localhost:3000${path}`));
+}
+
+function readConfig(html: string) {
+  const json = html.match(/type="application\/json">(.*?)<\/script>/s)![1];
+  return JSON.parse(json);
+}
+
+describe("plugin UI", () => {
+  it("serves the page and deep links with security headers", async () => {
+    const get = createApp({ loginUrl: "/login" });
+    for (const path of ["/api/auth/dashboard", "/api/auth/dashboard/users/123"]) {
+      const response = await get(path);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toContain("text/html");
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("x-frame-options")).toBe("DENY");
+      const csp = response.headers.get("content-security-policy")!;
+      expect(csp).toContain("frame-ancestors 'none'");
+      expect(csp).toContain("script-src 'self'");
+      expect(csp).not.toContain("unsafe-inline");
+      expect(readConfig(await response.text())).toEqual({
+        basePath: "/api/auth/dashboard",
+        authUrl: "/api/auth",
+        loginUrl: "/login",
+        title: "Better Auth Admin",
+      });
+    }
+  });
+
+  it("follows a custom base path", async () => {
+    const get = createApp({}, "/custom");
+    const html = await (await get("/custom/dashboard")).text();
+    expect(readConfig(html)).toMatchObject({
+      basePath: "/custom/dashboard",
+      authUrl: "/custom",
+    });
+    const script = html.match(/<script type="module" src="([^"]+)"/)![1];
+    const style = html.match(/<link rel="stylesheet" href="([^"]+)"/)![1];
+    const scriptResponse = await get(script);
+    expect(scriptResponse.headers.get("content-type")).toContain("text/javascript");
+    expect(scriptResponse.headers.get("cache-control")).toContain("immutable");
+    expect(await scriptResponse.text()).toBe(ui.script.content);
+    expect((await get(style)).headers.get("content-type")).toContain("text/css");
+  });
+
+  it("returns 404 for unknown assets", async () => {
+    const response = await createApp()("/api/auth/dashboard/assets/nope.js");
+    expect(response.status).toBe(404);
+  });
+
+  it("never lets the title break out of the page", async () => {
+    const title = `</script></title><img src=x onerror=alert(1)>`;
+    const html = await (await createApp({ title })("/api/auth/dashboard")).text();
+    expect(html).not.toContain("<img");
+    expect(html.match(/<\/script>/g)).toHaveLength(2);
+    expect(readConfig(html).title).toBe(title);
+  });
+
+  it("does not load anything from other sites", () => {
+    expect(ui.style.content).not.toMatch(/@import|url\(["']?(https?:)?\/\//);
+    expect(ui.script.content).not.toMatch(/fonts\.googleapis|cdn\.jsdelivr|unpkg\.com/);
+  });
+});
+
+describe("deprecated Express adapter", () => {
+  it("serves the same UI at the mount path", async () => {
+    const app = express();
+    app.use("/admin", betterAuthAdmin({ authUrl: "https://auth.example.com" }));
+    const server = app.listen(0);
+    try {
+      const { port } = server.address() as AddressInfo;
+      const get = (path: string) => fetch(`http://localhost:${port}${path}`);
+      const page = await get("/admin/users/1");
+      const csp = page.headers.get("content-security-policy")!;
+      expect(csp).toContain("connect-src 'self' https://auth.example.com");
+      expect(readConfig(await page.text())).toMatchObject({
+        basePath: "/admin",
+        authUrl: "https://auth.example.com",
+      });
+      const script = await get(`/admin/assets/${ui.script.name}`);
+      expect(await script.text()).toBe(ui.script.content);
+      expect((await get("/admin/assets/nope.js")).status).toBe(404);
+    } finally {
+      server.close();
+    }
+  });
+});

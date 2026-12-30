@@ -1,30 +1,23 @@
 import { useState, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router";
+import { Navigate, useLocation } from "react-router";
 import { useAuth } from "../contexts/auth-context";
-import type { Route } from "./+types/login";
-
-export function meta({}: Route.MetaArgs) {
-  return [
-    { title: "Admin Login - Better Auth Dashboard" },
-    { name: "description", content: "Admin login for user management" },
-  ];
-}
+import { config } from "../lib/config";
 
 export default function LoginPage() {
-  const { isAuthenticated, isAdmin, isLoading, error, login, clearError } =
-    useAuth();
-  const navigate = useNavigate();
+  const { state, login } = useAuth();
+  const [error, setError] = useState<string | null>(null);
   const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const from =
-    (location.state as { from?: { pathname: string } })?.from?.pathname ||
-    "/dashboard";
+    (location.state as { from?: { pathname: string } } | null)?.from
+      ?.pathname || "/";
+  const isLoading = state.status === "loading";
 
-  // Redirect if already authenticated as admin
-  if (isAuthenticated && isAdmin && !isLoading) {
+  // Every other state, including "denied", is handled by the dashboard.
+  if (!isLoading && state.status !== "signed-out") {
     return <Navigate to={from} replace />;
   }
 
@@ -32,11 +25,7 @@ export default function LoginPage() {
     e.preventDefault();
     setIsSubmitting(true);
 
-    const success = await login(email, password);
-    if (success) {
-      navigate(from, { replace: true });
-    }
-
+    setError(await login(email, password));
     setIsSubmitting(false);
   };
 
@@ -62,7 +51,7 @@ export default function LoginPage() {
               </svg>
             </div>
             <h1 className="text-2xl font-bold text-gray-900">
-              Admin Dashboard
+              {config.title}
             </h1>
             <p className="text-gray-500 mt-2">
               Sign in with your admin account
@@ -89,7 +78,8 @@ export default function LoginPage() {
                 <p className="text-sm text-red-700">{error}</p>
               </div>
               <button
-                onClick={clearError}
+                onClick={() => setError(null)}
+                aria-label="Dismiss"
                 className="text-red-400 hover:text-red-600"
               >
                 <svg
@@ -165,10 +155,6 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {/* Footer */}
-          <p className="mt-8 text-center text-sm text-gray-500">
-            Better Auth Admin Dashboard
-          </p>
         </div>
       </div>
     </div>

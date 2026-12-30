@@ -1,5 +1,7 @@
 # Better Auth Admin Dashboard
 
+This is the UI of [`better-auth-admin`](../packages/express-adapter/README.md). The npm package already includes it, so most apps do not need to run it separately. A standalone build is a static site that needs a Better Auth server on `VITE_AUTH_API_URL` with this site in its `trustedOrigins`.
+
 A comprehensive admin dashboard for managing users with [Better Auth](https://www.better-auth.com/).
 
 ## Features
@@ -13,7 +15,7 @@ A comprehensive admin dashboard for managing users with [Better Auth](https://ww
 
 ## Prerequisites
 
-- Node.js 18+
+- Node.js 20.19+
 - A backend server with Better Auth configured with the [admin plugin](https://www.better-auth.com/docs/plugins/admin)
 
 ## Getting Started

@@ -5,5 +5,4 @@ export { UserSessionsPanel } from "./UserSessionsPanel";
 export { UsersFilters } from "./UsersFilters";
 export { UsersHeader } from "./UsersHeader";
 export { UsersLoadingSkeleton } from "./UsersLoadingSkeleton";
-export { UsersPagination } from "./UsersPagination";
 export { UsersTable } from "./UsersTable";

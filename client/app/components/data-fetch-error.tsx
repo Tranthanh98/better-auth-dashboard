@@ -1,5 +1,5 @@
 interface DataFetchErrorProps {
-  title: string;
+  title?: string;
   description?: string;
   onRetry?: () => void;
   error?: string;
@@ -13,10 +13,12 @@ export function DataFetchError({
 }: DataFetchErrorProps) {
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">{title}</h1>
-        {description && <p className="text-gray-500 mt-1">{description}</p>}
-      </div>
+      {title && (
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">{title}</h1>
+          {description && <p className="text-gray-500 mt-1">{description}</p>}
+        </div>
+      )}
 
       <div className="flex items-center justify-center py-8">
         <div className="relative bg-red-50 border border-red-200 rounded-2xl p-10 max-w-xl w-full text-center overflow-hidden">

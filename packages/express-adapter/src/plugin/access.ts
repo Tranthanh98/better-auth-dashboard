@@ -1,5 +1,6 @@
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import type { AuthContext, User } from "better-auth";
+import { defaultRoles } from "better-auth/plugins/admin/access";
 
 export interface AdminUser extends User {
   role?: string | null;
@@ -12,12 +13,23 @@ export interface DashboardAccess {
   sessionToken: string;
   activeOrganizationId: string | null;
   canManageOrganizations: boolean;
+  canListUsers: boolean;
 }
 
 interface AdminPluginOptions {
+  roles?: Record<
+    string,
+    { authorize: (request: any) => { success: boolean } } | undefined
+  >;
   adminRoles?: string | string[];
   adminUserIds?: string[];
   defaultRole?: string;
+}
+
+/** Roles that can be assigned to users. */
+export function getUserRoles(context: AuthContext) {
+  const admin = getPluginOptions<AdminPluginOptions>(context, "admin");
+  return Object.keys(admin?.roles ?? defaultRoles);
 }
 
 export function parseRoleList(roles: string | string[] | null | undefined) {
@@ -75,6 +87,14 @@ export function createAccessMiddleware(managerRoles: string[]) {
           .activeOrganizationId ?? null,
       canManageOrganizations:
         isAdminById || roles.some((role) => managerRoles.includes(role)),
+      canListUsers:
+        isAdminById ||
+        roles.some(
+          (role) =>
+            (admin.roles ?? (defaultRoles as AdminPluginOptions["roles"]))?.[
+              role
+            ]?.authorize({ user: ["list"] }).success
+        ),
     };
     return { access };
   });

@@ -1,0 +1,74 @@
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { createBrowserRouter, Navigate, useParams } from "react-router";
+import { RouterProvider } from "react-router/dom";
+import "./app.css";
+import { AuthProvider } from "./contexts/auth-context";
+import { config } from "./lib/config";
+import DashboardLayout from "./routes/dashboard";
+import DashboardHome from "./routes/dashboard/dashboard.index";
+import OrganizationDetailPage from "./routes/dashboard/organizations.$orgId";
+import EditOrganizationPage from "./routes/dashboard/organizations.$orgId.edit";
+import OrganizationsListPage from "./routes/dashboard/organizations.index";
+import CreateOrganizationPage from "./routes/dashboard/organizations.new";
+import UserDetailPage from "./routes/dashboard/users.$userId";
+import UsersListPage from "./routes/dashboard/users.index";
+import CreateUserPage from "./routes/dashboard/users.new";
+import LoginPage from "./routes/login";
+
+/** Keeps links from version 0.1 working, such as /admin/dashboard/users. */
+function LegacyRedirect() {
+  return <Navigate to={`/${useParams()["*"] ?? ""}`} replace />;
+}
+
+function ErrorPage() {
+  return (
+    <main className="p-8">
+      <h1 className="text-xl font-semibold">Something went wrong</h1>
+      <p className="mt-2 text-gray-600">Reload the page to try again.</p>
+    </main>
+  );
+}
+
+function NotFoundPage() {
+  return <p className="text-gray-600">This page does not exist.</p>;
+}
+
+const router = createBrowserRouter(
+  [
+    {
+      errorElement: <ErrorPage />,
+      children: [
+        { path: "/login", element: <LoginPage /> },
+        { path: "/dashboard/*", element: <LegacyRedirect /> },
+        {
+          path: "/",
+          element: <DashboardLayout />,
+          children: [
+            { index: true, element: <DashboardHome /> },
+            { path: "users", element: <UsersListPage /> },
+            { path: "users/new", element: <CreateUserPage /> },
+            { path: "users/:userId", element: <UserDetailPage /> },
+            { path: "organizations", element: <OrganizationsListPage /> },
+            { path: "organizations/new", element: <CreateOrganizationPage /> },
+            { path: "organizations/:orgId", element: <OrganizationDetailPage /> },
+            {
+              path: "organizations/:orgId/edit",
+              element: <EditOrganizationPage />,
+            },
+            { path: "*", element: <NotFoundPage /> },
+          ],
+        },
+      ],
+    },
+  ],
+  { basename: config.basePath || "/" }
+);
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <AuthProvider>
+      <RouterProvider router={router} />
+    </AuthProvider>
+  </StrictMode>
+);

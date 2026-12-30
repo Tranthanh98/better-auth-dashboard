@@ -1,17 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
+import { useAccess } from "../../contexts/auth-context";
 import { adminApi } from "../../lib/auth-client";
-import type { Route } from "./+types/users.new";
-
-export function meta({}: Route.MetaArgs) {
-  return [
-    { title: "Create User - Better Auth Admin" },
-    { name: "description", content: "Create a new user" },
-  ];
-}
 
 export default function CreateUserPage() {
   const navigate = useNavigate();
+  const { userRoles } = useAccess();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<{
@@ -19,7 +13,7 @@ export default function CreateUserPage() {
     email: string;
     password: string;
     confirmPassword: string;
-    role: "user" | "admin";
+    role: string;
   }>({
     name: "",
     email: "",
@@ -54,14 +48,14 @@ export default function CreateUserPage() {
         email: form.email,
         password: form.password,
         name: form.name,
-        role: form.role,
+        role: form.role as "user" | "admin",
       });
 
       if (createError) {
         throw new Error(createError.message || "Failed to create user");
       }
 
-      navigate("/dashboard/users");
+      navigate("/users");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create user");
     } finally {
@@ -74,7 +68,7 @@ export default function CreateUserPage() {
       {/* Header */}
       <div className="flex items-center gap-4">
         <Link
-          to="/dashboard/users"
+          to="/users"
           className="text-gray-500 hover:text-gray-700"
         >
           <svg
@@ -190,19 +184,20 @@ export default function CreateUserPage() {
                 id="role"
                 value={form.role}
                 onChange={(e) =>
-                  setForm({ ...form, role: e.target.value as "user" | "admin" })
+                  setForm({ ...form, role: e.target.value })
                 }
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               >
-                <option value="user">User</option>
-                <option value="admin">Admin</option>
+                {userRoles.map((role) => (
+                  <option key={role}>{role}</option>
+                ))}
               </select>
             </div>
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-200">
             <Link
-              to="/dashboard/users"
+              to="/users"
               className="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors text-gray-700"
             >
               Cancel

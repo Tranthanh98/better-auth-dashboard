@@ -1,9 +1,29 @@
 import { BetterAuthError, type BetterAuthPlugin } from "better-auth";
 import { createAuthEndpoint } from "better-auth/api";
-import { createAccessMiddleware } from "./access.js";
+import type { OrganizationOptions } from "better-auth/plugins/organization";
+import { defaultRoles } from "better-auth/plugins/organization/access";
+import {
+  createAccessMiddleware,
+  getPluginOptions,
+  getUserRoles,
+} from "./access.js";
 import { createOrganizationEndpoints } from "./organization-endpoints.js";
+import { getCreatorRole } from "./organization-store.js";
+import { createUiEndpoints } from "./ui-endpoints.js";
+import { createUserEndpoints } from "./user-endpoints.js";
 
 export interface AdminDashboardOptions {
+  /**
+   * Name shown in the dashboard.
+   * @default "Better Auth Admin"
+   */
+  title?: string;
+  /**
+   * Your app's login page: a path such as `/login`, or an absolute URL. Visitors
+   * without a session are sent there with a `callbackURL` query parameter. By
+   * default, the dashboard shows its own email and password form.
+   */
+  loginUrl?: string;
   /**
    * Roles that may change organizations they do not belong to. Every dashboard
    * admin can view organizations. Users in the admin plugin's `adminUserIds`
@@ -13,19 +33,34 @@ export interface AdminDashboardOptions {
   organizationManagerRoles?: string[];
 }
 
-/**
- * Self-hosted admin dashboard for Better Auth. Requires the `admin()` plugin.
- */
-export const adminDashboard = (options: AdminDashboardOptions = {}) => {
-  const managerRoles = options.organizationManagerRoles ?? ["admin"];
+function validateOptions(options: AdminDashboardOptions) {
+  const roles = options.organizationManagerRoles;
   if (
-    !Array.isArray(managerRoles) ||
-    managerRoles.some((role) => typeof role !== "string" || !role.trim())
+    roles !== undefined &&
+    (!Array.isArray(roles) ||
+      roles.some((role) => typeof role !== "string" || !role.trim()))
   ) {
     throw new BetterAuthError(
       "adminDashboard: organizationManagerRoles must be an array of role names"
     );
   }
+  if (
+    options.loginUrl !== undefined &&
+    !/^(https?:\/\/|\/(?![/\\]))/.test(options.loginUrl)
+  ) {
+    throw new BetterAuthError(
+      'adminDashboard: loginUrl must be a path such as "/login" or an http(s) URL'
+    );
+  }
+}
+
+/**
+ * Self-hosted admin dashboard for Better Auth, served at `/dashboard` under the
+ * Better Auth base path. Requires the `admin()` plugin.
+ */
+export const adminDashboard = (options: AdminDashboardOptions = {}) => {
+  validateOptions(options);
+  const managerRoles = options.organizationManagerRoles ?? ["admin"];
   const access = createAccessMiddleware(managerRoles.map((r) => r.trim()));
 
   return {
@@ -38,11 +73,17 @@ export const adminDashboard = (options: AdminDashboardOptions = {}) => {
       }
     },
     endpoints: {
+      ...createUiEndpoints({ title: options.title, loginUrl: options.loginUrl }),
       dashboardGetSession: createAuthEndpoint(
         "/admin-dashboard/session",
         { method: "GET", use: [access] },
         async (ctx) => {
-          const { user, canManageOrganizations } = ctx.context.access;
+          const { user, canManageOrganizations, canListUsers } =
+            ctx.context.access;
+          const organization = getPluginOptions<OrganizationOptions>(
+            ctx.context,
+            "organization"
+          );
           return ctx.json({
             user: {
               id: user.id,
@@ -51,14 +92,25 @@ export const adminDashboard = (options: AdminDashboardOptions = {}) => {
               image: user.image ?? null,
               role: user.role ?? null,
             },
-            canManageOrganizations,
-            organizationsEnabled:
-              ctx.context.options.plugins?.some(
-                (plugin) => plugin.id === "organization"
-              ) ?? false,
+            canListUsers,
+            userRoles: getUserRoles(ctx.context),
+            organizations: organization && {
+              canManage: canManageOrganizations,
+              canDelete:
+                canManageOrganizations &&
+                !organization.disableOrganizationDeletion,
+              creatorRole: getCreatorRole(organization),
+              roles: [
+                ...new Set([
+                  ...Object.keys(defaultRoles),
+                  ...Object.keys(organization.roles ?? {}),
+                ]),
+              ],
+            },
           });
         }
       ),
+      ...createUserEndpoints(access),
       ...createOrganizationEndpoints(access),
     },
   } satisfies BetterAuthPlugin;

@@ -5,8 +5,10 @@
   "private": true,
   "scripts": {
     "client:dev": "pnpm --filter client dev",
-    "server:dev": "pnpm --filter client build:spa && pnpm --filter better-auth-admin build && node packages/express-adapter/scripts/copy-client.js && pnpm --filter server dev",
-    "package:publish": "pnpm --filter client build:spa && node packages/express-adapter/scripts/copy-client.js && pnpm --filter better-auth-admin publish --access public"
+    "server:dev": "pnpm --filter better-auth-admin build && pnpm --filter server dev",
+    "build": "pnpm --filter better-auth-admin build",
+    "test": "pnpm --filter better-auth-admin test",
+    "package:publish": "pnpm --filter better-auth-admin publish --access public"
   },
   "keywords": [
     "better-auth",

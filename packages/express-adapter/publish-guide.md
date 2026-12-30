@@ -1,6 +1,8 @@
-```cd packages/express-adapter
-npm login
-pnpm publish --access public
+# Publish
 
-`Lưu ý: Trước khi publish, chạy pnpm build:client để copy React dashboard vào thư mục client.`
+```bash
+npm login
+pnpm package:publish   # from the repository root
 ```
+
+`prepublishOnly` builds the client, embeds it in the package and builds the package.

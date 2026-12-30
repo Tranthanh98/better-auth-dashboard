@@ -1,0 +1,223 @@
+import {
+  adminApi,
+  authClient,
+  type Invitation,
+  type Member,
+  type Organization,
+  type User,
+} from "./auth-client";
+
+export interface Access {
+  user: Pick<User, "id" | "name" | "email" | "image" | "role">;
+  canListUsers: boolean;
+  userRoles: string[];
+  organizations: {
+    canManage: boolean;
+    canDelete: boolean;
+    creatorRole: string;
+    roles: string[];
+  } | null;
+  /**
+   * False when the server lacks the adminDashboard() plugin. That only happens
+   * with the deprecated Express adapter or a standalone build.
+   */
+  hasPlugin: boolean;
+}
+
+export type UserStatus = "active" | "banned" | "unverified";
+export type SortDirection = "asc" | "desc";
+
+export interface Page {
+  limit: number;
+  offset: number;
+}
+
+interface UserQuery extends Page {
+  search?: string;
+  status?: UserStatus;
+  sortBy: "name" | "email" | "createdAt";
+  sortDirection: SortDirection;
+}
+
+export interface Stats {
+  total: number;
+  banned: number;
+  unverified: number;
+  /** Unknown without the plugin. */
+  active?: number;
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number
+  ) {
+    super(message);
+  }
+}
+
+type Result<T> = {
+  data: T | null;
+  error: { status: number; message?: string } | null;
+};
+
+/** Better Auth client calls return errors; the dashboard throws them. */
+export async function unwrap<T>(result: Promise<Result<T>>): Promise<T> {
+  const { data, error } = await result;
+  if (error) {
+    throw new ApiError(
+      error.message || `Request failed (${error.status})`,
+      error.status
+    );
+  }
+  return data as T;
+}
+
+function get<T>(path: string, query: object = {}) {
+  const defined = Object.fromEntries(
+    Object.entries(query).filter(([, value]) => value !== undefined && value !== "")
+  );
+  return unwrap<T>(
+    authClient.$fetch<T>(`/admin-dashboard${path}`, {
+      method: "GET",
+      query: defined,
+    }) as Promise<Result<T>>
+  );
+}
+
+function post<T>(path: string, body: object) {
+  return unwrap<T>(
+    authClient.$fetch<T>(`/admin-dashboard${path}`, {
+      method: "POST",
+      body,
+    }) as Promise<Result<T>>
+  );
+}
+
+/** Returns null when nobody is signed in, and throws a 403 for non-admins. */
+export async function fetchAccess(): Promise<Access | null> {
+  try {
+    return { ...(await get<Omit<Access, "hasPlugin">>("/session")), hasPlugin: true };
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    if (error.status === 401) return null;
+    if (error.status !== 404) throw error;
+  }
+
+  const session = await unwrap(authClient.getSession());
+  if (!session) return null;
+  const permission = await unwrap(
+    adminApi.hasPermission({ permissions: { user: ["list"] } })
+  );
+  if (!permission.success) throw new ApiError("Admin access is required", 403);
+  const user = session.user as User;
+  return {
+    user,
+    canListUsers: true,
+    userRoles: ["user", "admin"],
+    organizations: null,
+    hasPlugin: false,
+  };
+}
+
+export async function fetchUsers(access: Access, query: UserQuery) {
+  if (access.hasPlugin) {
+    return get<{ users: User[]; total: number }>("/users", query);
+  }
+  const { search, status, ...page } = query;
+  // Better Auth's own endpoint supports one search field and one filter.
+  const filter =
+    status === "banned"
+      ? { filterField: "banned", filterValue: true }
+      : status === "unverified"
+        ? { filterField: "emailVerified", filterValue: false }
+        : {};
+  const data = await unwrap(
+    adminApi.listUsers({
+      query: {
+        ...page,
+        ...filter,
+        ...(search
+          ? { searchField: "email" as const, searchValue: search }
+          : {}),
+      },
+    })
+  );
+  return { users: data.users as unknown as User[], total: data.total };
+}
+
+export async function fetchStats(access: Access): Promise<Stats> {
+  if (access.hasPlugin) return get<Stats>("/stats");
+  const count = async (status?: UserStatus) =>
+    (
+      await fetchUsers(access, {
+        status,
+        limit: 1,
+        offset: 0,
+        sortBy: "createdAt",
+        sortDirection: "desc",
+      })
+    ).total;
+  const [total, banned, unverified] = await Promise.all([
+    count(),
+    count("banned"),
+    count("unverified"),
+  ]);
+  return { total, banned, unverified };
+}
+
+export async function fetchUser(userId: string) {
+  const data = await unwrap(
+    adminApi.listUsers({
+      query: {
+        filterField: "id",
+        filterValue: userId,
+        filterOperator: "eq",
+        limit: 1,
+      },
+    })
+  );
+  const user = data.users[0] as unknown as User | undefined;
+  if (!user) throw new ApiError("User not found", 404);
+  return user;
+}
+
+export const organizations = {
+  list: (
+    query: Page & {
+      search?: string;
+      sortBy: "name" | "slug" | "createdAt";
+      sortDirection: SortDirection;
+    }
+  ) =>
+    get<{ organizations: Organization[]; total: number }>(
+      "/organizations",
+      query
+    ),
+  get: (organizationId: string) =>
+    get<Organization>("/organization", { organizationId }),
+  members: (organizationId: string, page: Page) =>
+    get<{ members: Member[]; total: number }>("/organization/members", {
+      organizationId,
+      ...page,
+    }),
+  pendingInvitations: (organizationId: string, page: Page) =>
+    get<{ invitations: Invitation[]; total: number }>(
+      "/organization/invitations",
+      { organizationId, status: "pending", ...page }
+    ),
+  update: (
+    organizationId: string,
+    data: { name: string; slug: string; logo: string | null }
+  ) => post<Organization>("/organization/update", { organizationId, data }),
+  delete: (organizationId: string) =>
+    post("/organization/delete", { organizationId }),
+  updateMemberRole: (organizationId: string, memberId: string, role: string) =>
+    post("/organization/update-member-role", { organizationId, memberId, role }),
+  removeMember: (organizationId: string, memberId: string) =>
+    post("/organization/remove-member", { organizationId, memberId }),
+  invite: (organizationId: string, email: string, role: string) =>
+    post("/organization/invite", { organizationId, email, role }),
+  cancelInvitation: (organizationId: string, invitationId: string) =>
+    post("/organization/cancel-invitation", { organizationId, invitationId }),
+};

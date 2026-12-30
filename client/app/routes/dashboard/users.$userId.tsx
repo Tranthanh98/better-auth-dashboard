@@ -7,14 +7,8 @@ import {
   UserSessionsPanel,
 } from "../../components/user";
 import { adminApi, type Session, type User } from "../../lib/auth-client";
-import type { Route } from "./+types/users.$userId";
-
-export function meta({}: Route.MetaArgs) {
-  return [
-    { title: "User Details - Better Auth Admin" },
-    { name: "description", content: "View and manage user details" },
-  ];
-}
+import { fetchUser } from "../../lib/dashboard-api";
+import { getErrorMessage } from "../../lib/hooks";
 
 export default function UserDetailPage() {
   const { userId } = useParams();
@@ -26,7 +20,7 @@ export default function UserDetailPage() {
   const [editForm, setEditForm] = useState<{
     name: string;
     email: string;
-    role: "user" | "admin";
+    role: string;
     emailVerified: boolean;
   }>({ name: "", email: "", role: "user", emailVerified: false });
   const [isSaving, setIsSaving] = useState(false);
@@ -36,36 +30,18 @@ export default function UserDetailPage() {
   const [showSessionsPanel, setShowSessionsPanel] = useState(false);
 
   useEffect(() => {
-    async function fetchUser() {
+    async function loadUser() {
       if (!userId) return;
 
       try {
         setIsLoading(true);
         setError(null);
-        // Use listUsers with filter to get specific user
-        const { data, error: apiError } = await adminApi.listUsers({
-          query: {
-            filterField: "id",
-            filterValue: userId,
-            filterOperator: "eq",
-            limit: 1,
-          },
-        });
-
-        if (apiError || !data) {
-          throw new Error(apiError?.message || "Failed to fetch user");
-        }
-
-        if (data.users.length === 0) {
-          throw new Error("User not found");
-        }
-
-        const fetchedUser = data.users[0] as User;
+        const fetchedUser = await fetchUser(userId);
         setUser(fetchedUser);
         setEditForm({
           name: fetchedUser.name || "",
           email: fetchedUser.email,
-          role: (fetchedUser.role as "user" | "admin") || "user",
+          role: fetchedUser.role || "user",
           emailVerified: fetchedUser.emailVerified,
         });
       } catch (err) {
@@ -75,7 +51,7 @@ export default function UserDetailPage() {
       }
     }
 
-    fetchUser();
+    loadUser();
   }, [userId]);
 
   const handleSave = async () => {
@@ -84,7 +60,7 @@ export default function UserDetailPage() {
     try {
       setIsSaving(true);
       // Update user data
-      const { data, error: updateError } = await adminApi.updateUser({
+      const { error: updateError } = await adminApi.updateUser({
         userId,
         data: {
           name: editForm.name,
@@ -98,10 +74,10 @@ export default function UserDetailPage() {
       }
 
       // Update role if changed
-      if (editForm.role !== user?.role) {
+      if (editForm.role !== (user?.role || "user")) {
         const { error: roleError } = await adminApi.setRole({
           userId,
-          role: editForm.role,
+          role: editForm.role as "user" | "admin",
         });
 
         if (roleError) {
@@ -109,20 +85,7 @@ export default function UserDetailPage() {
         }
       }
 
-      // Refetch user to get updated data
-      const { data: refreshData } = await adminApi.listUsers({
-        query: {
-          filterField: "id",
-          filterValue: userId,
-          filterOperator: "eq",
-          limit: 1,
-        },
-      });
-
-      if (refreshData && refreshData.users.length > 0) {
-        setUser(refreshData.users[0] as User);
-      }
-
+      setUser(await fetchUser(userId));
       setIsEditing(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update user");
@@ -212,12 +175,10 @@ export default function UserDetailPage() {
     );
   }
 
-  if (error || !user) {
+  if (!user) {
     return (
       <div className="space-y-6">
-        <div className="h-8 bg-gray-900 text-white rounded w-48">
-          <h1 className="text-2xl font-bold">User Details</h1>
-        </div>
+        <h1 className="text-2xl font-bold text-gray-900">User Details</h1>
         <div className="bg-red-50 border border-red-200 rounded-lg p-4">
           <p className="text-red-700">{error || "User not found"}</p>
         </div>
@@ -237,12 +198,21 @@ export default function UserDetailPage() {
           setEditForm({
             name: user.name || "",
             email: user.email,
-            role: (user.role as "user" | "admin") || "user",
+            role: user.role || "user",
             emailVerified: user.emailVerified,
           });
         }}
         onSave={handleSave}
       />
+
+      {error && (
+        <div
+          role="alert"
+          className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700"
+        >
+          {error}
+        </div>
+      )}
 
       {/* Main Content - Two Column Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -271,6 +241,13 @@ export default function UserDetailPage() {
           <UserActionsPanel
             user={user}
             onError={setError}
+            onChanged={async () => {
+              try {
+                setUser(await fetchUser(user.id));
+              } catch (err) {
+                setError(getErrorMessage(err));
+              }
+            }}
             onSessionsToggle={() => {
               setShowSessionsPanel(!showSessionsPanel);
               if (!showSessionsPanel) {

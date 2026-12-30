@@ -2,3 +2,4 @@ node_modules/
 dist/
 client/
 *.log
+src/generated/

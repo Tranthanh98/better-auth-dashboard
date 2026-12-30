@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
+import { RequireOrganizations } from "../../components/require-organizations";
 import { organizationApi } from "../../lib/auth-client";
 
-export function meta() {
-  return [
-    { title: "Create Organization - Better Auth Admin" },
-    { name: "description", content: "Create a new organization" },
-  ];
+export default function CreateOrganizationPage() {
+  return (
+    <RequireOrganizations manage>
+      {() => <CreateOrganization />}
+    </RequireOrganizations>
+  );
 }
 
-export default function CreateOrganizationPage() {
+function CreateOrganization() {
   const navigate = useNavigate();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -99,9 +101,9 @@ export default function CreateOrganizationPage() {
       }
 
       if (data?.id) {
-        navigate(`/dashboard/organizations/${data.id}`);
+        navigate(`/organizations/${data.id}`);
       } else {
-        navigate("/dashboard/organizations");
+        navigate("/organizations");
       }
     } catch (err) {
       setError(
@@ -117,7 +119,7 @@ export default function CreateOrganizationPage() {
       {/* Header */}
       <div className="flex items-center gap-4">
         <Link
-          to="/dashboard/organizations"
+          to="/organizations"
           className="text-gray-500 hover:text-gray-700"
         >
           <svg
@@ -309,7 +311,7 @@ export default function CreateOrganizationPage() {
               Create Organization
             </button>
             <Link
-              to="/dashboard/organizations"
+              to="/organizations"
               className="px-6 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
             >
               Cancel

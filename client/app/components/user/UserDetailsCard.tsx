@@ -1,3 +1,4 @@
+import { useAccess } from "../../contexts/auth-context";
 import type { User } from "../../lib/auth-client";
 
 interface UserDetailsCardProps {
@@ -6,15 +7,20 @@ interface UserDetailsCardProps {
   editForm: {
     name: string;
     email: string;
-    role: "user" | "admin";
+    role: string;
     emailVerified: boolean;
   };
   onEditFormChange: (form: {
     name: string;
     email: string;
-    role: "user" | "admin";
+    role: string;
     emailVerified: boolean;
   }) => void;
+}
+
+/** Keeps a custom role or a combination such as "user,admin" selectable. */
+function withCurrentRole(roles: string[], current: string) {
+  return roles.includes(current) ? roles : [current, ...roles];
 }
 
 function formatDate(date: Date | string) {
@@ -33,6 +39,7 @@ export function UserDetailsCard({
   editForm,
   onEditFormChange,
 }: UserDetailsCardProps) {
+  const { userRoles } = useAccess();
   return (
     <div className="bg-white rounded-xl shadow-sm p-6">
       <div className="flex flex-col md:flex-row md:items-start gap-6">
@@ -90,13 +97,14 @@ export function UserDetailsCard({
                   onChange={(e) =>
                     onEditFormChange({
                       ...editForm,
-                      role: e.target.value as "user" | "admin",
+                      role: e.target.value,
                     })
                   }
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                 >
-                  <option value="user">User</option>
-                  <option value="admin">Admin</option>
+                  {withCurrentRole(userRoles, editForm.role).map((role) => (
+                    <option key={role}>{role}</option>
+                  ))}
                 </select>
               </div>
               <div className="flex items-center">

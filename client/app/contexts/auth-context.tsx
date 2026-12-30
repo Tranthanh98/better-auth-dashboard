@@ -2,108 +2,96 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from "react";
-import {
-  authClient,
-  signIn,
-  signOut,
-  useSession,
-  type User,
-} from "../lib/auth-client";
+import { authClient } from "../lib/auth-client";
+import { ApiError, fetchAccess, type Access } from "../lib/dashboard-api";
+
+type AuthState =
+  | { status: "loading" | "signed-out" | "denied" }
+  | { status: "error"; message: string }
+  | { status: "ready"; access: Access };
 
 interface AuthContextType {
-  user: User | null;
-  isAuthenticated: boolean;
-  isAdmin: boolean;
-  isLoading: boolean;
-  error: string | null;
-  login: (email: string, password: string) => Promise<boolean>;
+  state: AuthState;
+  refresh: () => Promise<void>;
+  /** Resolves to an error message, or null on success. */
+  login: (email: string, password: string) => Promise<string | null>;
   logout: () => Promise<void>;
-  clearError: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const { data: session, isPending } = useSession();
-  const [error, setError] = useState<string | null>(null);
-  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [state, setState] = useState<AuthState>({ status: "loading" });
 
-  const user = session?.user as User | null;
-  const isAuthenticated = !!user;
-  const isAdmin = user?.role === "admin";
-
-  const login = useCallback(async (email: string, password: string) => {
-    setError(null);
-    setIsLoggingIn(true);
-
+  const refresh = useCallback(async () => {
     try {
-      const result = await signIn.email({
-        email,
-        password,
-      });
-
-      if (result.error) {
-        setError(result.error.message || "Login failed");
-        return false;
+      const access = await fetchAccess();
+      setState(access ? { status: "ready", access } : { status: "signed-out" });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 403) {
+        setState({ status: "denied" });
+      } else {
+        setState({
+          status: "error",
+          message:
+            error instanceof Error ? error.message : "Could not reach the server",
+        });
       }
-
-      const session = await authClient.getSession();
-
-      // Check if user is admin
-      const userData = session?.data?.user as User | undefined;
-
-      if (userData?.role !== "admin") {
-        await signOut();
-        setError("Access denied. Admin privileges required.");
-        return false;
-      }
-
-      return true;
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "An error occurred");
-      return false;
-    } finally {
-      setIsLoggingIn(false);
     }
   }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const login = useCallback(
+    async (email: string, password: string) => {
+      try {
+        const { data, error } = await authClient.signIn.email({
+          email,
+          password,
+        });
+        if (error) return error.message || "Sign in failed";
+        if (data && "twoFactorRedirect" in data) {
+          return "This account uses two-factor authentication. Sign in through your app, then open the dashboard again.";
+        }
+      } catch {
+        return "Could not reach the server";
+      }
+      await refresh();
+      return null;
+    },
+    [refresh]
+  );
 
   const logout = useCallback(async () => {
-    try {
-      await signOut();
-    } catch (err) {
-      console.error("Logout error:", err);
-    }
-  }, []);
+    await authClient.signOut().catch(() => {});
+    await refresh();
+  }, [refresh]);
 
-  const clearError = useCallback(() => {
-    setError(null);
-  }, []);
-
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        isAuthenticated,
-        isAdmin,
-        isLoading: isPending || isLoggingIn,
-        error,
-        login,
-        logout,
-        clearError,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo(
+    () => ({ state, refresh, login, logout }),
+    [state, refresh, login, logout]
   );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {
   const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error("useAuth must be used within an AuthProvider");
-  }
+  if (!context) throw new Error("useAuth must be used within an AuthProvider");
   return context;
+}
+
+/** For pages rendered inside RequireAdmin. */
+export function useAccess() {
+  const { state } = useAuth();
+  if (state.status !== "ready") {
+    throw new Error("useAccess must be used within RequireAdmin");
+  }
+  return state.access;
 }

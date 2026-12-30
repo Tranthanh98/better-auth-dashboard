@@ -5,6 +5,8 @@ interface UsersFiltersProps {
   onSearchChange: (query: string) => void;
   filterStatus: FilterStatus;
   onFilterStatusChange: (status: FilterStatus) => void;
+  /** Without the dashboard plugin, only Better Auth's basic search works. */
+  isLimited?: boolean;
 }
 
 export function UsersFilters({
@@ -12,6 +14,7 @@ export function UsersFilters({
   onSearchChange,
   filterStatus,
   onFilterStatusChange,
+  isLimited = false,
 }: UsersFiltersProps) {
   return (
     <div className="bg-white rounded-xl shadow-sm p-4">
@@ -33,7 +36,10 @@ export function UsersFilters({
           </svg>
           <input
             type="text"
-            placeholder="Search by email or name..."
+            aria-label="Search users"
+            placeholder={
+              isLimited ? "Search by email..." : "Search by email or name..."
+            }
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
@@ -42,12 +48,13 @@ export function UsersFilters({
 
         {/* Status Filter */}
         <select
+          aria-label="Filter by status"
           value={filterStatus}
           onChange={(e) => onFilterStatusChange(e.target.value as FilterStatus)}
           className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
         >
           <option value="all">All Users</option>
-          <option value="active">Active</option>
+          {!isLimited && <option value="active">Active</option>}
           <option value="banned">Banned</option>
           <option value="unverified">Unverified</option>
         </select>

@@ -1,13 +1,10 @@
-import { reactRouter } from "@react-router/dev/vite";
 import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
-import tsconfigPaths from "vite-tsconfig-paths";
 
-// BASE_PATH for Express adapter (e.g., "/admin")
-// When building for adapter, assets will be prefixed with this path
-const basePath = process.env.BASE_PATH || "/";
-
+// The npm package embeds this build, so it must stay one script and one
+// stylesheet. See packages/express-adapter/scripts/embed-ui.mjs.
 export default defineConfig({
-  base: basePath,
-  plugins: [tailwindcss(), reactRouter(), tsconfigPaths()],
+  plugins: [tailwindcss(), react()],
+  build: { modulePreload: { polyfill: false } },
 });

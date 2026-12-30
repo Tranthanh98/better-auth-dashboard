@@ -180,7 +180,7 @@ export function UsersTable({
                   </td>
                   <td className="px-6 py-4 text-right">
                     <Link
-                      to={`/dashboard/users/${user.id}`}
+                      to={`/users/${user.id}`}
                       className="text-blue-600 hover:text-blue-800 font-medium text-sm"
                     >
                       View

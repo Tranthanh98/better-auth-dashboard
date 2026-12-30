@@ -26,9 +26,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Use the Better Auth version under test
         run: pnpm --filter better-auth-admin add -D "better-auth@${{ matrix.better-auth }}"
+      # Also embeds the UI, which the other steps need, and checks its size.
+      - run: pnpm --filter better-auth-admin build
       - run: pnpm --filter better-auth-admin typecheck
       - run: pnpm --filter better-auth-admin test
-      - run: pnpm --filter better-auth-admin build
 
   client:
     name: Client
@@ -42,4 +43,3 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter client typecheck
-      - run: pnpm --filter client build:spa

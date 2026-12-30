@@ -14,9 +14,14 @@ const roles = {
   support: ac.newRole({ user: ["list"], session: [] }),
 };
 
-/** Valid input for every endpoint. A new endpoint must be added here. */
+/** These serve the static UI and contain no user data. */
+const publicEndpoints = ["dashboardPage", "dashboardRoute"];
+
+/** Valid input for every data endpoint. A new endpoint must be added here. */
 const endpoints: Record<string, { write: boolean; data: Record<string, any> }> = {
   dashboardGetSession: { write: false, data: {} },
+  dashboardListUsers: { write: false, data: {} },
+  dashboardGetStats: { write: false, data: {} },
   dashboardListOrganizations: { write: false, data: {} },
   dashboardGetOrganization: { write: false, data: {} },
   dashboardListMembers: { write: false, data: {} },
@@ -59,7 +64,7 @@ async function setupCallers() {
 
 describe("endpoint protection", () => {
   it("covers every endpoint of the plugin", () => {
-    expect(Object.keys(endpoints).sort()).toEqual(
+    expect([...Object.keys(endpoints), ...publicEndpoints].sort()).toEqual(
       Object.keys(pluginEndpoints).sort()
     );
   });
@@ -95,6 +100,21 @@ describe("endpoint protection", () => {
     expect(snapshot()).toEqual(before);
   });
 
+  it("follows the admin plugin's user list permission", async () => {
+    const app = await setup({
+      admin: {
+        roles: { ...roles, auditor: ac.newRole({ user: [], session: [] }) },
+        adminRoles: ["admin", "auditor"],
+      },
+    });
+    const auditor = await app.signUp("auditor", "auditor");
+    expect((await app.get("/session", auditor)).body.canListUsers).toBe(false);
+    expect((await app.get("/organizations", auditor)).status).toBe(200);
+    for (const path of ["/users", "/stats"]) {
+      expect((await app.get(path, auditor)).status).toBe(403);
+    }
+  });
+
   it("rejects cross-origin writes", async () => {
     const app = await setup();
     const response = await app.request(
@@ -127,7 +147,8 @@ describe("who counts as an admin", () => {
     adminUserIds.push(user.id);
     const response = await app.get("/session", user);
     expect(response.status).toBe(200);
-    expect(response.body.canManageOrganizations).toBe(true);
+    expect(response.body.organizations.canManage).toBe(true);
+    expect(response.body.canListUsers).toBe(true);
   });
 
   it("uses organizationManagerRoles for writes", async () => {
@@ -181,10 +202,19 @@ describe("configuration", () => {
     expect(() => adminDashboard({ organizationManagerRoles: [""] })).toThrow();
   });
 
+  it("only accepts web addresses as loginUrl", () => {
+    for (const loginUrl of ["/", "/login?x=1", "https://app.example/login"]) {
+      expect(() => adminDashboard({ loginUrl })).not.toThrow();
+    }
+    for (const loginUrl of ["javascript:alert(1)", "//evil.example", "/\\evil.example", "login"]) {
+      expect(() => adminDashboard({ loginUrl }), loginUrl).toThrow(/loginUrl/);
+    }
+  });
+
   it("works without the organization plugin", async () => {
     const app = await setup({ organization: false });
     const session = await app.get("/session", app.admin);
-    expect(session.body.organizationsEnabled).toBe(false);
+    expect(session.body.organizations).toBeNull();
     const response = await app.get("/organizations", app.admin);
     expect(response.status).toBe(404);
     expect(response.body.code).toBe("ORGANIZATION_PLUGIN_DISABLED");

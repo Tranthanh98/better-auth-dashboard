@@ -1,65 +1,16 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { adminApi } from "../../lib/auth-client";
-import type { Route } from "./+types/dashboard.index";
-
-export function meta({}: Route.MetaArgs) {
-  return [
-    { title: "Dashboard - Better Auth Admin" },
-    { name: "description", content: "Admin dashboard overview" },
-  ];
-}
-
-interface Stats {
-  totalUsers: number;
-  activeUsers: number;
-  bannedUsers: number;
-  unverifiedUsers: number;
-}
+import { useAccess } from "../../contexts/auth-context";
+import { fetchStats } from "../../lib/dashboard-api";
+import { useQuery } from "../../lib/hooks";
 
 export default function DashboardHome() {
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    async function fetchStats() {
-      try {
-        setIsLoading(true);
-        // Fetch all users to calculate stats using better-auth admin API
-        const { data, error: apiError } = await adminApi.listUsers({
-          query: {
-            limit: 1000,
-          },
-        });
-
-        if (apiError || !data) {
-          throw new Error(apiError?.message || "Failed to fetch users");
-        }
-
-        const users = data.users;
-
-        setStats({
-          totalUsers: data.total || users.length,
-          activeUsers: users.filter((u: any) => !u.banned && u.emailVerified)
-            .length,
-          bannedUsers: users.filter((u: any) => u.banned).length,
-          unverifiedUsers: users.filter((u: any) => !u.emailVerified).length,
-        });
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load stats");
-      } finally {
-        setIsLoading(false);
-      }
-    }
-
-    fetchStats();
-  }, []);
+  const access = useAccess();
+  const { data: stats, error } = useQuery("stats", () => fetchStats(access));
 
   const statCards = [
     {
       name: "Total Users",
-      value: stats?.totalUsers ?? 0,
+      value: stats?.total,
       icon: (
         <svg
           className="w-6 h-6"
@@ -81,7 +32,7 @@ export default function DashboardHome() {
     },
     {
       name: "Active Users",
-      value: stats?.activeUsers ?? 0,
+      value: stats?.active,
       icon: (
         <svg
           className="w-6 h-6"
@@ -103,7 +54,7 @@ export default function DashboardHome() {
     },
     {
       name: "Banned Users",
-      value: stats?.bannedUsers ?? 0,
+      value: stats?.banned,
       icon: (
         <svg
           className="w-6 h-6"
@@ -125,7 +76,7 @@ export default function DashboardHome() {
     },
     {
       name: "Unverified Users",
-      value: stats?.unverifiedUsers ?? 0,
+      value: stats?.unverified,
       icon: (
         <svg
           className="w-6 h-6"
@@ -150,7 +101,7 @@ export default function DashboardHome() {
   const quickActions = [
     {
       name: "View All Users",
-      href: "/dashboard/users",
+      href: "/users",
       icon: (
         <svg
           className="w-5 h-5"
@@ -169,7 +120,7 @@ export default function DashboardHome() {
     },
     {
       name: "Add New User",
-      href: "/dashboard/users/new",
+      href: "/users/new",
       icon: (
         <svg
           className="w-5 h-5"
@@ -188,7 +139,7 @@ export default function DashboardHome() {
     },
   ];
 
-  if (isLoading) {
+  if (!stats && !error) {
     return (
       <div className="space-y-6">
         <div>
@@ -235,7 +186,9 @@ export default function DashboardHome() {
 
       {/* Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {statCards.map((stat) => (
+        {statCards
+          .filter((stat) => stat.value !== undefined)
+          .map((stat) => (
           <div key={stat.name} className="bg-white rounded-xl p-6 shadow-sm">
             <div
               className={`w-10 h-10 ${stat.bgColor} rounded-lg flex items-center justify-center ${stat.textColor} mb-4`}
