@@ -1,6 +1,13 @@
-import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import {
+  APIError,
+  createAuthMiddleware,
+  getSessionFromCtx,
+} from "better-auth/api";
 import type { AuthContext, User } from "better-auth";
-import { defaultRoles } from "better-auth/plugins/admin/access";
+import {
+  defaultRoles,
+  defaultStatements,
+} from "better-auth/plugins/admin/access";
 
 export interface AdminUser extends User {
   role?: string | null;
@@ -16,16 +23,27 @@ export interface DashboardAccess {
   canManageOrganizations: boolean;
   canListUsers: boolean;
   canViewAuditLog: boolean;
+  /** Actions of the admin plugin that the user may take, by resource. */
+  permissions: Record<string, string[]>;
+  powers: Powers;
 }
+
+/** Everything a user may do, or "all" for users in `adminUserIds`. */
+export type Powers = Set<string> | "all";
 
 interface AdminPluginOptions {
   roles?: Record<
     string,
-    { authorize: (request: any) => { success: boolean } } | undefined
+    | {
+        authorize: (request: any) => { success: boolean };
+        statements?: Record<string, readonly string[]>;
+      }
+    | undefined
   >;
   adminRoles?: string | string[];
   adminUserIds?: string[];
   defaultRole?: string;
+  allowImpersonatingAdmins?: boolean;
 }
 
 /** Roles that can be assigned to users. */
@@ -83,16 +101,95 @@ export async function findDashboardAdmin(context: AuthContext, userId: string) {
   return { user, roles, isAdminById, options };
 }
 
-interface AccessRoles {
+export interface AccessRoles {
   managerRoles: string[];
   viewerRoles: string[];
 }
 
+/** Permissions of roles, and what they allow in the dashboard. */
+export function getRolePowers(
+  context: AuthContext,
+  { managerRoles, viewerRoles }: AccessRoles,
+  roles: string[]
+): Powers {
+  const options = getPluginOptions<AdminPluginOptions>(context, "admin");
+  const definitions =
+    options?.roles ?? (defaultRoles as AdminPluginOptions["roles"]);
+  const powers = new Set<string>();
+  for (const role of roles) {
+    const statements = definitions?.[role]?.statements ?? {};
+    for (const [resource, actions] of Object.entries(statements)) {
+      for (const action of actions) powers.add(`${resource}:${action}`);
+    }
+  }
+  const hasRole = (allowed: string[]) =>
+    roles.some((role) => allowed.includes(role));
+  if (hasRole(getAdminOptions(context).adminRoles)) {
+    powers.add("dashboard:open");
+    if (hasRole(managerRoles)) powers.add("dashboard:manage-organizations");
+    if (hasRole(viewerRoles)) powers.add("dashboard:view-audit-log");
+  }
+  return powers;
+}
+
+export function getUserPowers(
+  context: AuthContext,
+  config: AccessRoles,
+  user: AdminUser
+): Powers {
+  const { adminUserIds, defaultRole } = getAdminOptions(context);
+  return adminUserIds.includes(user.id)
+    ? "all"
+    : getRolePowers(context, config, parseRoleList(user.role || defaultRole));
+}
+
+/** Ignores what every new user may do, because that is not a higher role. */
+export function hasMorePower(
+  context: AuthContext,
+  config: AccessRoles,
+  powers: Powers,
+  than: Powers
+) {
+  if (than === "all") return false;
+  if (powers === "all") return true;
+  const { defaultRole } = getAdminOptions(context);
+  const common = getRolePowers(context, config, parseRoleList(defaultRole));
+  return [...powers].some(
+    (power) => !than.has(power) && !(common as Set<string>).has(power)
+  );
+}
+
+/** What the admin can do with a user besides what their permissions say. */
+export async function getUserRestrictions(
+  context: AuthContext,
+  config: AccessRoles,
+  access: DashboardAccess,
+  userId: string,
+  protectHigherRoles: boolean
+) {
+  const user = (await context.internalAdapter.findUserById(
+    userId
+  )) as AdminUser | null;
+  if (!user) return { isProtected: false, canImpersonate: false };
+  const powers = getUserPowers(context, config, user);
+  const isAdmin = powers === "all" || powers.has("dashboard:open");
+  const options = getPluginOptions<AdminPluginOptions>(context, "admin");
+  const isProtected =
+    protectHigherRoles && hasMorePower(context, config, powers, access.powers);
+  return {
+    isProtected,
+    canImpersonate:
+      !isProtected &&
+      (!isAdmin ||
+        options?.allowImpersonatingAdmins === true ||
+        access.powers === "all" ||
+        access.powers.has("user:impersonate-admins")),
+  };
+}
+
 /** The only gate in front of dashboard data. */
-export function createAccessMiddleware({
-  managerRoles,
-  viewerRoles,
-}: AccessRoles) {
+export function createAccessMiddleware(config: AccessRoles) {
+  const { managerRoles, viewerRoles } = config;
   return createAuthMiddleware(async (ctx) => {
     const session = await getSessionFromCtx(ctx, { disableCookieCache: true });
     if (!session) throw new APIError("UNAUTHORIZED");
@@ -110,6 +207,13 @@ export function createAccessMiddleware({
       options.roles ?? (defaultRoles as AdminPluginOptions["roles"]);
     const hasRole = (allowed: string[]) =>
       isAdminById || roles.some((role) => allowed.includes(role));
+    // The same check as in the admin plugin.
+    const isAllowed = (resource: string, action: string) =>
+      isAdminById ||
+      roles.some(
+        (role) =>
+          rolePermissions?.[role]?.authorize({ [resource]: [action] }).success
+      );
     const access: DashboardAccess = {
       user,
       sessionToken: session.session.token,
@@ -120,13 +224,15 @@ export function createAccessMiddleware({
         (session.session as { activeOrganizationId?: string | null })
           .activeOrganizationId ?? null,
       canManageOrganizations: hasRole(managerRoles),
-      canListUsers:
-        isAdminById ||
-        roles.some(
-          (role) =>
-            rolePermissions?.[role]?.authorize({ user: ["list"] }).success
-        ),
+      canListUsers: isAllowed("user", "list"),
       canViewAuditLog: hasRole(viewerRoles),
+      permissions: Object.fromEntries(
+        Object.entries(defaultStatements).map(([resource, actions]) => [
+          resource,
+          actions.filter((action) => isAllowed(resource, action)),
+        ])
+      ),
+      powers: getUserPowers(ctx.context, config, user),
     };
     return { access };
   });

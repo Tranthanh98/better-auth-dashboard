@@ -5,7 +5,9 @@ import { defaultRoles } from "better-auth/plugins/organization/access";
 import {
   createAccessMiddleware,
   getPluginOptions,
+  getRolePowers,
   getUserRoles,
+  hasMorePower,
 } from "./access.js";
 import {
   analyticsSchema,
@@ -18,13 +20,16 @@ import {
 import {
   auditLogSchema,
   createAuditLogEndpoints,
-  createAuditLogHooks,
+  createAuditLogRecorder,
   resolveAuditLogOptions,
   type AuditLogOptions,
 } from "./audit-log.js";
+import { auditActions } from "./audit-actions.js";
+import { attachMiddleware } from "./endpoint-middleware.js";
 import { createOrganizationEndpoints } from "./organization-endpoints.js";
 import { getCreatorRole } from "./organization-store.js";
 import { createOverviewEndpoints } from "./overview.js";
+import { createRoleGuard, guardedActions } from "./role-guard.js";
 import { validateTheme, type ThemeOptions } from "./theme.js";
 import { createUiEndpoints } from "./ui-endpoints.js";
 import { createUserEndpoints } from "./user-endpoints.js";
@@ -50,6 +55,13 @@ export interface AdminDashboardOptions {
    * @default ["admin"]
    */
   organizationManagerRoles?: string[];
+  /**
+   * Refuses an admin's action on a user who has permissions that the admin
+   * lacks, and assigning a role with such permissions. This also applies to
+   * requests that go straight to the admin plugin.
+   * @default true
+   */
+  protectHigherRoles?: boolean;
   /**
    * Records what admins do in your database. It adds an `adminAuditLog` table,
    * so run Better Auth's migration after turning it on.
@@ -110,10 +122,38 @@ export const adminDashboard = (
   const managerRoles = options.organizationManagerRoles ?? ["admin"];
   const auditLog = resolveAuditLogOptions(options.auditLog);
   const analytics = resolveAnalyticsOptions(options.analytics);
-  const access = createAccessMiddleware({
+  const roles = {
     managerRoles: managerRoles.map((role) => role.trim()),
     viewerRoles: auditLog?.viewerRoles ?? [],
-  });
+  };
+  const access = createAccessMiddleware(roles);
+  const protectHigherRoles = options.protectHigherRoles ?? true;
+  const recorder = auditLog && createAuditLogRecorder(auditLog);
+
+  const attached = new WeakSet<object>();
+  const attachments = Object.fromEntries(
+    Object.keys({ ...auditActions, ...guardedActions }).map((path) => [
+      path,
+      [
+        ...(recorder && Object.hasOwn(auditActions, path)
+          ? [
+              {
+                middleware: recorder.createMiddleware(path),
+                position: "first" as const,
+              },
+            ]
+          : []),
+        ...(protectHigherRoles && Object.hasOwn(guardedActions, path)
+          ? [
+              {
+                middleware: createRoleGuard(guardedActions[path], roles),
+                position: "last" as const,
+              },
+            ]
+          : []),
+      ],
+    ])
+  );
 
   const plugin = {
     id: "admin-dashboard",
@@ -123,6 +163,12 @@ export const adminDashboard = (
           'adminDashboard requires the admin plugin. Add admin() from "better-auth/plugins" to your plugins.'
         );
       }
+      attachMiddleware(
+        context,
+        ["admin", "organization", "admin-dashboard"],
+        attachments,
+        attached
+      );
       if (!analytics) return;
       return {
         options: { databaseHooks: createAnalyticsHooks(analytics, context) },
@@ -144,6 +190,8 @@ export const adminDashboard = (
             canListUsers,
             canViewAuditLog,
             isImpersonated,
+            permissions,
+            powers,
           } = ctx.context.access;
           const organization = getPluginOptions<OrganizationOptions>(
             ctx.context,
@@ -163,7 +211,18 @@ export const adminDashboard = (
             analytics: analytics && {
               hasCountries: hasCountrySource(analytics),
             },
-            userRoles: getUserRoles(ctx.context),
+            permissions,
+            /** Roles that this admin can assign. */
+            userRoles: getUserRoles(ctx.context).filter(
+              (role) =>
+                !protectHigherRoles ||
+                !hasMorePower(
+                  ctx.context,
+                  roles,
+                  getRolePowers(ctx.context, roles, [role]),
+                  powers
+                )
+            ),
             organizations: organization && {
               canManage: canManageOrganizations,
               canDelete:
@@ -180,7 +239,11 @@ export const adminDashboard = (
           });
         }
       ),
-      ...createUserEndpoints(access, { hasAnalytics: analytics !== null }),
+      ...createUserEndpoints(access, {
+        hasAnalytics: analytics !== null,
+        protectHigherRoles,
+        roles,
+      }),
       ...createOverviewEndpoints(access, { hasAuditLog: auditLog !== null }),
       ...createOrganizationEndpoints(access),
       ...(auditLog && createAuditLogEndpoints(access, auditLog)),
@@ -192,7 +255,7 @@ export const adminDashboard = (
         ...(analytics && analyticsSchema),
       },
     }),
-    ...(auditLog && { hooks: createAuditLogHooks(auditLog) }),
+    ...(recorder && { hooks: recorder.hooks }),
   } satisfies BetterAuthPlugin;
   return plugin;
 };

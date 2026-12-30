@@ -9,10 +9,16 @@
 - Optional analytics: sign-ins, weekly active users, retention, last seen and a world map. Turn it on with `analytics`. It adds the `adminMetric` and `adminUserActivity` tables.
 - `theme` option for the accent color, logo, corner radius and default color mode.
 - Quick search for users, organizations and pages with `⌘K` or `Ctrl K`.
+- Limited roles, such as support: the dashboard only shows what a role allows.
 - Sign-in methods and organizations on the user page, and ban durations.
 - Confirmation before banning, deleting or signing out a user, removing a member and deleting an organization.
 - A way to stop impersonating a user from the dashboard.
 - Optional audit log of admin actions, with filters, CSV export, retention and a history on each user and organization. Turn it on with `auditLog: true`. It adds the `adminAuditLog` table.
+
+### Changed
+
+- **Stricter checks for limited admin roles.** Admins can no longer act on users who have permissions that they lack, or assign such a role. This also applies to the admin plugin's own endpoints. Admins with the same role are not affected, but only users in `adminUserIds` can act on each other. Set `protectHigherRoles: false` to turn it off.
+- Admins can ban and delete other admins in the dashboard without changing their role first.
 
 ## 0.2.0-beta.0 (not released yet)
 

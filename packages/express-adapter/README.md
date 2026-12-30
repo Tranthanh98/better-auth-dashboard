@@ -74,10 +74,49 @@ adminDashboard({
 | `theme` | none | Logo, colors and shape. See [Theme](#theme). |
 | `loginUrl` | none | Your login page. Visitors without a session go there with a `callbackURL` query parameter. By default, the dashboard shows an email and password form. |
 | `organizationManagerRoles` | `["admin"]` | Roles that can change any organization. Other dashboard admins can only view them. |
+| `protectHigherRoles` | `true` | Admins cannot act on users who can do more than they can. See [Limited roles](#limited-roles). |
 | `auditLog` | `false` | Records what admins do. See [Audit log](#audit-log). |
 | `analytics` | `false` | Counts sign-ins, active users and countries. See [Analytics](#analytics). |
 
 Set `loginUrl` if your admins use social login, passkeys or two-factor authentication. The built-in form only supports email and password.
+
+## Limited roles
+
+Give your support team the dashboard without the power to delete users or set passwords. Define the role once, in the admin plugin. The dashboard only shows what the role allows, and the server checks every action.
+
+```ts
+import { createAccessControl } from "better-auth/plugins/access";
+import { adminAc, defaultStatements, userAc } from "better-auth/plugins/admin/access";
+
+const ac = createAccessControl(defaultStatements);
+
+admin({
+  ac,
+  roles: {
+    admin: adminAc,
+    user: userAc,
+    support: ac.newRole({
+      user: ["list", "get", "ban"],
+      session: ["list", "revoke"],
+    }),
+  },
+  adminRoles: ["admin", "support"], // who can open the dashboard
+});
+```
+
+| Permission | Allows |
+| --- | --- |
+| `user: list` | Overview, user list and user pages. Every dashboard role needs it |
+| `user: create`, `update`, `ban`, `delete`, `impersonate`, `set-password` | The button of the same name. `ban` includes unbanning |
+| `user: set-role`, `set-email` | Those fields when editing a user. `set-email` also needs `update` |
+| `session: list`, `revoke` | See sessions, and sign users out |
+
+By itself, Better Auth checks what an admin may do, but mostly not to whom: a role with `set-password` could set the password of a full admin and sign in as them. This plugin therefore adds a rule, also for requests that go straight to the admin plugin:
+
+- Admins cannot act on a user who has a permission that they lack, or see that user's sessions.
+- Admins cannot assign a role with a permission that they lack, not even to themselves.
+
+Admins with equal permissions can manage each other. Users in `adminUserIds` rank above every role. Permissions that you add to your own access control count too, except those that every new user has. The rule does not cover server code that calls `auth.api` without a session, or your own endpoints. `protectHigherRoles: false` turns it off.
 
 ## Theme
 
@@ -184,6 +223,7 @@ Good to know:
 - Access follows the admin plugin: users with a role in `adminRoles`, or listed in `adminUserIds`.
 - The server checks the user's current role in the database on every dashboard request. Removing a role takes effect immediately.
 - The user list also needs the `user: ["list"]` permission from the admin plugin.
+- Admins cannot act on users who can do more than they can. See [Limited roles](#limited-roles).
 - Organization changes need a role in `organizationManagerRoles`, or an ID in `adminUserIds`.
 - Your `organizationHooks` and organization limits still apply. If the admin is not a member, hooks that expect a `member` receive a temporary one with the owner role.
 - The overview, including analytics, also needs the `user: ["list"]` permission.

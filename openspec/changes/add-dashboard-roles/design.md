@@ -29,14 +29,16 @@ Actions that the role allows but the target forbids are shown disabled with the 
 An empty danger zone is not shown.
 
 ### 3. The server rule
-A hook runs before these admin plugin endpoints: update, set role, create, ban, unban, delete, set password, impersonate and revoke sessions.
+Middleware on these admin plugin endpoints: update, set role, create, ban, unban, delete, set password, impersonate, list sessions and revoke sessions.
+- **Not a `before` hook:** hooks do not see each other's changes, so requests with a bearer token look like they have no session and would skip the rule. Middleware runs after all hooks. The audit log had the same gap and now uses middleware too.
+- **Listing sessions** is covered because the response contains session tokens, which are enough to sign in in apps with the bearer plugin.
 - **Target:** refused if the target has any permission that the caller lacks. Equal roles may manage each other, as today.
 - **Role:** refused if a role being assigned has any permission that the caller lacks. This covers "set role", "create user" and the role inside "update user".
 - Callers in `adminUserIds` pass. Targets in `adminUserIds` count as having every permission.
 - Changing one's own account stays possible within the same limits, so nobody can raise their own role.
-- Permissions are compared, not role names, so custom roles work without configuration. Permissions that apps add to their own `ac` are compared too.
+- Permissions are compared, not role names, so custom roles work without configuration. Permissions that apps add to their own `ac` are compared too, except those of the default role: every new user has them.
 - Being able to open the dashboard and manage organizations or read the audit log are powers as well. A target with one of these that the caller lacks is protected.
-- If the target does not exist, the hook does nothing and Better Auth answers as usual.
+- If the target does not exist, the rule does nothing and Better Auth answers as usual.
 
 Refused attempts are recorded as failed in the audit log.
 

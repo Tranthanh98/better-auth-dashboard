@@ -1,8 +1,16 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin, organization } from "better-auth/plugins";
+import { createAccessControl } from "better-auth/plugins/access";
+import {
+  adminAc,
+  defaultStatements,
+  userAc,
+} from "better-auth/plugins/admin/access";
 import { adminDashboard } from "better-auth-admin/plugin";
 import { db, schema } from "./db/index.js";
+
+const ac = createAccessControl(defaultStatements);
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, { provider: "pg", schema }),
@@ -11,7 +19,19 @@ export const auth = betterAuth({
   trustedOrigins: [process.env.CORS_ORIGIN || "http://localhost:5173"],
   emailAndPassword: { enabled: true },
   plugins: [
-    admin(),
+    admin({
+      ac,
+      roles: {
+        admin: adminAc,
+        user: userAc,
+        // Can help users, but not delete them, set passwords or change roles.
+        support: ac.newRole({
+          user: ["list", "get", "ban"],
+          session: ["list", "revoke"],
+        }),
+      },
+      adminRoles: ["admin", "support"],
+    }),
     organization(),
     adminDashboard({
       auditLog: true,

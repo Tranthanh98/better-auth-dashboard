@@ -19,6 +19,7 @@ import {
 import { UserStatus } from "@/components/user-status";
 import { useAccess } from "../../contexts/auth-context";
 import {
+  can,
   fetchUsers,
   type UserStatus as StatusFilter,
 } from "../../lib/dashboard-api";
@@ -70,9 +71,11 @@ export default function UsersListPage() {
       <PageHeader
         title="Users"
         actions={
-          <Button asChild>
-            <Link to="/users/new">Create user</Link>
-          </Button>
+          can(access, "user", "create") && (
+            <Button asChild>
+              <Link to="/users/new">Create user</Link>
+            </Button>
+          )
         }
       />
       <div className="flex flex-wrap gap-3">

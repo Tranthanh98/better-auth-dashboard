@@ -8,7 +8,6 @@ export interface AuditDescription {
 
 interface AuditInput {
   context: AuthContext;
-  /** Not validated yet. */
   body: Record<string, unknown>;
   query: Record<string, unknown>;
   sessionUser: User;

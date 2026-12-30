@@ -3,7 +3,9 @@ import type { Member, Organization } from "better-auth/plugins/organization";
 import * as z from "zod";
 import {
   getPluginOptions,
+  getUserRestrictions,
   listUsersMiddleware,
+  type AccessRoles,
   type AdminUser,
   type createAccessMiddleware,
 } from "./access.js";
@@ -32,7 +34,11 @@ function toUser(user: UserRow) {
 
 export function createUserEndpoints(
   access: ReturnType<typeof createAccessMiddleware>,
-  { hasAnalytics }: { hasAnalytics: boolean }
+  {
+    hasAnalytics,
+    protectHigherRoles,
+    roles,
+  }: { hasAnalytics: boolean; protectHigherRoles: boolean; roles: AccessRoles }
 ) {
   const use = [access, listUsersMiddleware];
 
@@ -94,7 +100,7 @@ export function createUserEndpoints(
         const where = [{ field: "userId", value: ctx.query.userId }];
         const hasOrganizations =
           getPluginOptions(ctx.context, "organization") !== null;
-        const [accounts, members, activity] = await Promise.all([
+        const [accounts, members, activity, restrictions] = await Promise.all([
           adapter.findMany<{ providerId: string }>({
             model: "account",
             where,
@@ -110,6 +116,13 @@ export function createUserEndpoints(
           hasAnalytics
             ? getLastActivity(ctx.context, [ctx.query.userId])
             : null,
+          getUserRestrictions(
+            ctx.context,
+            roles,
+            ctx.context.access,
+            ctx.query.userId,
+            protectHigherRoles
+          ),
         ]);
         const organizations = members.length
           ? await adapter.findMany<Organization>({
@@ -125,6 +138,7 @@ export function createUserEndpoints(
             })
           : [];
         return ctx.json({
+          ...restrictions,
           activity: activity && {
             lastSeenAt: activity.get(ctx.query.userId)?.lastSeenAt ?? null,
             country: activity.get(ctx.query.userId)?.country ?? null,

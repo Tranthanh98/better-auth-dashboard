@@ -26,7 +26,7 @@ Every feature must keep these true:
 
 - [x] **Audit log** of admin actions, opt-in with `auditLog: true`, in your own database, with filters, CSV export and a retention setting
 - [ ] Sign-ins and other account events in the audit log
-- [ ] **Dashboard roles**, such as a support role that can view users but not delete them or set passwords. The UI hides actions you cannot use
+- [x] **Dashboard roles**, such as a support role that can view users but not delete them or set passwords. The UI hides actions you cannot use, and nobody can act on a higher role
 - [x] Ask for confirmation before destructive actions, with an optional reason for bans
 
 ## 0.4: The full picture of a user

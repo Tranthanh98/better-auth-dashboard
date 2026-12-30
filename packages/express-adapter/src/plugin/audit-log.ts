@@ -173,73 +173,79 @@ async function deleteExpiredEntries(
  * an interrupted action still leaves a trace. Only actions by dashboard admins
  * are recorded: otherwise any visitor could fill the table.
  */
-export function createAuditLogHooks(config: AuditLogConfig) {
-  /** Entries of running requests, by their request-specific context. */
+export function createAuditLogRecorder(config: AuditLogConfig) {
+  /**
+   * Entries of running requests, by their headers. Better Auth copies these for
+   * each request, while the organization plugin replaces the context.
+   */
   const started = new WeakMap<object, { id: string; action: string }>();
   const matcher = (ctx: { path?: string }) =>
     ctx.path !== undefined && Object.hasOwn(auditActions, ctx.path);
 
-  const before = createAuthMiddleware(async (ctx) => {
-    // The endpoint repeats this check and reports the problem to the caller.
-    const session = await getSessionFromCtx(ctx, {
-      disableCookieCache: true,
-    }).catch(() => null);
-    if (!session) return;
-    const { impersonatedBy } = session.session as {
-      impersonatedBy?: string | null;
-    };
-    const { name, describe, isByImpersonator } = auditActions[ctx.path];
-    const actorId =
-      isByImpersonator && impersonatedBy ? impersonatedBy : session.user.id;
+  const createMiddleware = (path: string) =>
+    createAuthMiddleware(async (ctx) => {
+      // The endpoint repeats this check and reports the problem to the caller.
+      const session = await getSessionFromCtx(ctx, {
+        disableCookieCache: true,
+      }).catch(() => null);
+      if (!session) return;
+      const { impersonatedBy } = session.session as {
+        impersonatedBy?: string | null;
+      };
+      const { name, describe, isByImpersonator } = auditActions[path];
+      const actorId =
+        isByImpersonator && impersonatedBy ? impersonatedBy : session.user.id;
 
-    try {
-      const admin = await findDashboardAdmin(ctx.context, actorId);
-      if (!admin) return;
-      const description = await describe({
-        context: ctx.context,
-        // Hooks run before the input is validated.
-        body: ctx.body && typeof ctx.body === "object" ? ctx.body : {},
-        query: ctx.query ?? {},
-        sessionUser: session.user,
-      });
-      if (impersonatedBy && !isByImpersonator) {
-        description.details = { ...description.details, impersonatedBy };
+      try {
+        const admin = await findDashboardAdmin(ctx.context, actorId);
+        if (!admin) return;
+        const description = await describe({
+          context: ctx.context,
+          body: ctx.body && typeof ctx.body === "object" ? ctx.body : {},
+          query: ctx.query ?? {},
+          sessionUser: session.user,
+        });
+        if (impersonatedBy && !isByImpersonator) {
+          description.details = { ...description.details, impersonatedBy };
+        }
+        const source = ctx.request ?? ctx.headers;
+        const entry = await ctx.context.adapter.create<
+          Omit<AuditLogEntry, "id">,
+          AuditLogEntry
+        >({
+          model: MODEL,
+          data: {
+            createdAt: new Date(),
+            action: name,
+            status: "started",
+            actorId,
+            actorLabel: toText(admin.user.email),
+            ipAddress: source
+              ? toText(getIP(source, ctx.context.options))
+              : null,
+            userAgent: toText(ctx.headers?.get("user-agent")),
+            ...toColumns(description),
+          },
+        });
+        if (ctx.headers)
+          started.set(ctx.headers, { id: entry.id, action: name });
+      } catch (error) {
+        ctx.context.logger.error(
+          `[admin-dashboard] Could not write "${name}" to the audit log. Check that the ${MODEL} table exists.`,
+          error
+        );
+        if (config.ignoreErrors) return;
+        throw new APIError("INTERNAL_SERVER_ERROR", {
+          code: "AUDIT_LOG_UNAVAILABLE",
+          message: "The action was stopped because it could not be recorded",
+        });
       }
-      const source = ctx.request ?? ctx.headers;
-      const entry = await ctx.context.adapter.create<
-        Omit<AuditLogEntry, "id">,
-        AuditLogEntry
-      >({
-        model: MODEL,
-        data: {
-          createdAt: new Date(),
-          action: name,
-          status: "started",
-          actorId,
-          actorLabel: toText(admin.user.email),
-          ipAddress: source ? toText(getIP(source, ctx.context.options)) : null,
-          userAgent: toText(ctx.headers?.get("user-agent")),
-          ...toColumns(description),
-        },
-      });
-      started.set(ctx.context, { id: entry.id, action: name });
-    } catch (error) {
-      ctx.context.logger.error(
-        `[admin-dashboard] Could not write "${name}" to the audit log. Check that the ${MODEL} table exists.`,
-        error
-      );
-      if (config.ignoreErrors) return;
-      throw new APIError("INTERNAL_SERVER_ERROR", {
-        code: "AUDIT_LOG_UNAVAILABLE",
-        message: "The action was stopped because it could not be recorded",
-      });
-    }
-  });
+    });
 
   const after = createAuthMiddleware(async (ctx) => {
-    const entry = started.get(ctx.context);
-    if (!entry) return;
-    started.delete(ctx.context);
+    const entry = ctx.headers && started.get(ctx.headers);
+    if (!ctx.headers || !entry) return;
+    started.delete(ctx.headers);
     const result = ctx.context.returned;
     const error = isAPIError(result) ? result : null;
     // The action is done, so a failure here must not change its response.
@@ -269,9 +275,10 @@ export function createAuditLogHooks(config: AuditLogConfig) {
   });
 
   return {
-    before: [{ matcher, handler: before }],
-    after: [{ matcher, handler: after }],
-  } satisfies BetterAuthPlugin["hooks"];
+    /** Must run before the middleware that can refuse the action. */
+    createMiddleware,
+    hooks: { after: [{ matcher, handler: after }] },
+  } satisfies { hooks: BetterAuthPlugin["hooks"]; createMiddleware: unknown };
 }
 
 const filters = {
@@ -335,7 +342,8 @@ const CSV_COLUMNS = [
 ] as const satisfies (keyof AuditLogEntry)[];
 
 function toCsvCell(value: unknown) {
-  const text = value instanceof Date ? value.toISOString() : String(value ?? "");
+  const text =
+    value instanceof Date ? value.toISOString() : String(value ?? "");
   // Spreadsheets run cells that start with these characters as formulas.
   const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
   return `"${safe.replaceAll('"', '""')}"`;
@@ -406,7 +414,9 @@ export function createAuditLogEndpoints(
         });
         const rows = entries
           .slice(0, MAX_EXPORT_ROWS)
-          .map((entry) => CSV_COLUMNS.map((column) => toCsvCell(entry[column])));
+          .map((entry) =>
+            CSV_COLUMNS.map((column) => toCsvCell(entry[column]))
+          );
         return ctx.json({
           csv: [CSV_COLUMNS, ...rows].map((row) => row.join(",")).join("\r\n"),
           rows: rows.length,
@@ -429,7 +439,10 @@ export function countFailedActions(context: AuthContext, since: Date) {
     })
     .catch((error) => {
       // The Audit Log page reports a missing table; the home page still works.
-      context.logger.error("adminDashboard: could not read the audit log", error);
+      context.logger.error(
+        "adminDashboard: could not read the audit log",
+        error
+      );
       return 0;
     });
 }

@@ -12,6 +12,7 @@ import { UserStatus } from "@/components/user-status";
 import { useAccess } from "../../contexts/auth-context";
 import { adminApi, type Session, type User } from "../../lib/auth-client";
 import {
+  can,
   fetchUser,
   fetchUserSummary,
   unwrap,
@@ -39,7 +40,11 @@ function UserDetail({ userId }: { userId: string }) {
   const access = useAccess();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const { data: user, error, reload } = useQuery(userId, () => fetchUser(userId));
+  const {
+    data: user,
+    error,
+    reload,
+  } = useQuery(userId, () => fetchUser(userId));
   const summary = useQuery(userId, async () =>
     access.hasPlugin ? fetchUserSummary(userId) : null
   );
@@ -62,10 +67,12 @@ function UserDetail({ userId }: { userId: string }) {
 
   const refresh = async () => {
     setVersion((current) => current + 1);
-    await reload();
+    // A new role can change what is possible with this user.
+    await Promise.all([reload(), summary.reload()]);
   };
   /** For dialogs: they show errors themselves. */
-  const confirm = (action: (form: FormData) => Promise<unknown>) =>
+  const confirm =
+    (action: (form: FormData) => Promise<unknown>) =>
     async (form: FormData) => {
       try {
         await action(form);
@@ -96,11 +103,26 @@ function UserDetail({ userId }: { userId: string }) {
     });
 
   const name = user.name || user.email;
-  const isAdmin = user.role === "admin";
+  const canUser = (action: string) => can(access, "user", action);
+  const canRevoke = can(access, "session", "revoke");
+  const isSelf = user.id === access.user.id;
+  // Without the plugin, only the default admin role is known.
+  const isProtected = summary.data?.isProtected ?? false;
+  const canImpersonate = access.hasPlugin
+    ? (summary.data?.canImpersonate ?? true)
+    : user.role !== "admin";
+  /** Actions wait until it is known whether the user is protected. */
+  const isLocked =
+    isBusy || isProtected || (summary.isLoading && !summary.data);
+  const hasDangerZone = canUser("ban") || canUser("delete") || canRevoke;
   const tabs = [
     { id: "overview", label: "Overview" },
-    { id: "sessions", label: "Sessions" },
-    ...(access.organizations ? [{ id: "organizations", label: "Organizations" }] : []),
+    ...(can(access, "session", "list") && !isProtected
+      ? [{ id: "sessions", label: "Sessions" }]
+      : []),
+    ...(access.organizations
+      ? [{ id: "organizations", label: "Organizations" }]
+      : []),
     ...(access.canViewAuditLog ? [{ id: "history", label: "History" }] : []),
   ];
   const tab = tabs.find(({ id }) => id === params.get("tab"))?.id ?? "overview";
@@ -118,23 +140,47 @@ function UserDetail({ userId }: { userId: string }) {
         }
         actions={
           <>
-            <Button variant="outline" onClick={() => setDialog("edit")}>
-              Edit
-            </Button>
-            <Button variant="outline" onClick={() => setDialog("password")}>
-              Set password
-            </Button>
-            <Button
-              onClick={impersonate}
-              disabled={isAdmin || isBusy}
-              title={isAdmin ? "Admins cannot be impersonated" : undefined}
-            >
-              Impersonate
-            </Button>
+            {(canUser("update") || canUser("set-role")) && (
+              <Button
+                variant="outline"
+                disabled={isLocked}
+                onClick={() => setDialog("edit")}
+              >
+                Edit
+              </Button>
+            )}
+            {canUser("set-password") && (
+              <Button
+                variant="outline"
+                disabled={isLocked}
+                onClick={() => setDialog("password")}
+              >
+                Set password
+              </Button>
+            )}
+            {canUser("impersonate") && (
+              <Button
+                onClick={impersonate}
+                disabled={isLocked || isSelf || !canImpersonate}
+                title={
+                  !isLocked && !isSelf && !canImpersonate
+                    ? "Admins cannot be impersonated"
+                    : undefined
+                }
+              >
+                Impersonate
+              </Button>
+            )}
           </>
         }
       />
       {actionError && <ErrorMessage>{actionError}</ErrorMessage>}
+      {isProtected && (
+        <p className="bg-muted border px-4 py-3">
+          You can only view this user, because they have permissions that you do
+          not have.
+        </p>
+      )}
       <nav aria-label="User" className="flex gap-5 overflow-x-auto border-b">
         {tabs.map(({ id, label }) => (
           <Link
@@ -150,49 +196,64 @@ function UserDetail({ userId }: { userId: string }) {
       </nav>
 
       {tab === "overview" && (
-        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <div
+          className={
+            hasDangerZone
+              ? "grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]"
+              : undefined
+          }
+        >
           <Account user={user} summary={summary.data} />
-          <Panel title="Danger zone">
-            <DangerAction
-              title={user.banned ? "Unban user" : "Ban user"}
-              note={
-                user.banned
-                  ? "Lets them sign in again."
-                  : "Blocks sign-in and ends their sessions."
-              }
-              disabled={isBusy || (isAdmin && !user.banned)}
-              onClick={() =>
-                user.banned
-                  ? void run(() => unwrap(adminApi.unbanUser({ userId })))
-                  : setDialog("ban")
-              }
-            />
-            <DangerAction
-              title="Sign out everywhere"
-              note="Ends all their sessions."
-              disabled={isBusy}
-              onClick={() => setDialog("sessions")}
-            />
-            <DangerAction
-              title="Delete user"
-              note="Removes the account. This cannot be undone."
-              disabled={isBusy || isAdmin}
-              onClick={() => setDialog("delete")}
-            />
-            {isAdmin && (
-              <p className="text-muted-foreground px-4 py-3 text-[13px]">
-                Admins cannot be banned, deleted or impersonated. Change the role
-                first.
-              </p>
-            )}
-          </Panel>
+          {hasDangerZone && (
+            <Panel title="Danger zone">
+              {canUser("ban") && (
+                <DangerAction
+                  title={user.banned ? "Unban user" : "Ban user"}
+                  note={
+                    user.banned
+                      ? "Lets them sign in again."
+                      : "Blocks sign-in and ends their sessions."
+                  }
+                  disabled={isLocked || (isSelf && !user.banned)}
+                  onClick={() =>
+                    user.banned
+                      ? void run(() => unwrap(adminApi.unbanUser({ userId })))
+                      : setDialog("ban")
+                  }
+                />
+              )}
+              {canRevoke && (
+                <DangerAction
+                  title="Sign out everywhere"
+                  note="Ends all their sessions."
+                  disabled={isLocked}
+                  onClick={() => setDialog("sessions")}
+                />
+              )}
+              {canUser("delete") && (
+                <DangerAction
+                  title="Delete user"
+                  note="Removes the account. This cannot be undone."
+                  disabled={isLocked || isSelf}
+                  onClick={() => setDialog("delete")}
+                />
+              )}
+              {isSelf && (canUser("ban") || canUser("delete")) && (
+                <p className="text-muted-foreground px-4 py-3 text-[13px]">
+                  You cannot ban or delete your own account.
+                </p>
+              )}
+            </Panel>
+          )}
         </div>
       )}
       {tab === "sessions" && (
         <Sessions userId={userId} version={version} onChanged={refresh} />
       )}
       {tab === "organizations" && <Organizations summary={summary} />}
-      {tab === "history" && <AuditHistory targetId={userId} version={version} />}
+      {tab === "history" && (
+        <AuditHistory targetId={userId} version={version} />
+      )}
 
       {dialog === "edit" && (
         <EditDialog
@@ -252,7 +313,8 @@ function UserDetail({ userId }: { userId: string }) {
               adminApi.banUser({
                 userId,
                 banReason: String(form.get("reason")).trim() || undefined,
-                banExpiresIn: Number(form.get("days")) * DAY_SECONDS || undefined,
+                banExpiresIn:
+                  Number(form.get("days")) * DAY_SECONDS || undefined,
               })
             )
           )}
@@ -278,7 +340,9 @@ function UserDetail({ userId }: { userId: string }) {
           description="All their sessions end. They can sign in again."
           confirmLabel="Sign out"
           onClose={() => setDialog(null)}
-          onConfirm={confirm(() => unwrap(adminApi.revokeUserSessions({ userId })))}
+          onConfirm={confirm(() =>
+            unwrap(adminApi.revokeUserSessions({ userId }))
+          )}
         />
       )}
       {dialog === "delete" && (
@@ -311,17 +375,31 @@ function DangerAction({
   return (
     <div className="flex items-center justify-between gap-4 border-b px-4 py-3 last:border-b-0">
       <p className="text-muted-foreground text-[13px]">{note}</p>
-      <Button variant="destructive" size="sm" disabled={disabled} onClick={onClick}>
+      <Button
+        variant="destructive"
+        size="sm"
+        disabled={disabled}
+        onClick={onClick}
+      >
         {title}
       </Button>
     </div>
   );
 }
 
-function Account({ user, summary }: { user: User; summary: UserSummary | null }) {
+function Account({
+  user,
+  summary,
+}: {
+  user: User;
+  summary: UserSummary | null;
+}) {
   const facts: [string, ReactNode][] = [
     ["User ID", <span className="font-mono text-[13px]">{user.id}</span>],
-    ["Email", `${user.email} (${user.emailVerified ? "verified" : "not verified"})`],
+    [
+      "Email",
+      `${user.email} (${user.emailVerified ? "verified" : "not verified"})`,
+    ],
     ["Role", user.role || "user"],
     ...(summary
       ? [
@@ -360,7 +438,10 @@ function Account({ user, summary }: { user: User; summary: UserSummary | null })
     <Panel title="Account">
       <dl className="divide-y">
         {facts.map(([label, value]) => (
-          <div key={label} className="grid gap-x-4 px-4 py-2.5 sm:grid-cols-[10rem_1fr]">
+          <div
+            key={label}
+            className="grid gap-x-4 px-4 py-2.5 sm:grid-cols-[10rem_1fr]"
+          >
             <dt className="text-muted-foreground">{label}</dt>
             <dd className="break-words">{value}</dd>
           </div>
@@ -381,7 +462,11 @@ function EditDialog({
     action: (form: FormData) => Promise<unknown>
   ) => (form: FormData) => Promise<void>;
 }) {
-  const { userRoles } = useAccess();
+  const access = useAccess();
+  const { userRoles } = access;
+  const canUpdate = can(access, "user", "update");
+  const canSetEmail = canUpdate && can(access, "user", "set-email");
+  const canSetRole = can(access, "user", "set-role");
   const currentRole = user.role || "user";
   // Custom roles and combinations such as "admin,support".
   const roles = userRoles.includes(currentRole)
@@ -394,58 +479,73 @@ function EditDialog({
       isDestructive={false}
       onClose={onClose}
       onConfirm={onConfirm(async (form) => {
-        await unwrap(
-          adminApi.updateUser({
-            userId: user.id,
-            data: {
-              name: String(form.get("name")),
-              email: String(form.get("email")),
-              emailVerified: form.get("emailVerified") === "on",
-            },
-          })
-        );
-        const role = String(form.get("role"));
-        if (role !== currentRole) {
+        if (canUpdate) {
           await unwrap(
-            adminApi.setRole({ userId: user.id, role: role as "user" | "admin" })
+            adminApi.updateUser({
+              userId: user.id,
+              data: {
+                name: String(form.get("name")),
+                ...(canSetEmail && {
+                  email: String(form.get("email")),
+                  emailVerified: form.get("emailVerified") === "on",
+                }),
+              },
+            })
+          );
+        }
+        const role = String(form.get("role"));
+        if (canSetRole && role !== currentRole) {
+          await unwrap(
+            adminApi.setRole({
+              userId: user.id,
+              role: role as "user" | "admin",
+            })
           );
         }
       })}
     >
-      <Field label="Name">
-        {(control) => (
-          <Input {...control} name="name" defaultValue={user.name ?? ""} />
-        )}
-      </Field>
-      <Field label="Email address">
-        {(control) => (
-          <Input
-            {...control}
-            name="email"
-            type="email"
-            defaultValue={user.email}
-            required
-          />
-        )}
-      </Field>
-      <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          name="emailVerified"
-          defaultChecked={user.emailVerified}
-          className="accent-brand size-4"
-        />
-        Email verified
-      </label>
-      <Field label="Role">
-        {(control) => (
-          <Select {...control} name="role" defaultValue={currentRole}>
-            {roles.map((role) => (
-              <option key={role}>{role}</option>
-            ))}
-          </Select>
-        )}
-      </Field>
+      {canUpdate && (
+        <Field label="Name">
+          {(control) => (
+            <Input {...control} name="name" defaultValue={user.name ?? ""} />
+          )}
+        </Field>
+      )}
+      {canSetEmail && (
+        <>
+          <Field label="Email address">
+            {(control) => (
+              <Input
+                {...control}
+                name="email"
+                type="email"
+                defaultValue={user.email}
+                required
+              />
+            )}
+          </Field>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              name="emailVerified"
+              defaultChecked={user.emailVerified}
+              className="accent-brand size-4"
+            />
+            Email verified
+          </label>
+        </>
+      )}
+      {canSetRole && (
+        <Field label="Role">
+          {(control) => (
+            <Select {...control} name="role" defaultValue={currentRole}>
+              {roles.map((role) => (
+                <option key={role}>{role}</option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      )}
     </ConfirmDialog>
   );
 }
@@ -459,6 +559,7 @@ function Sessions({
   version: number;
   onChanged: () => Promise<void>;
 }) {
+  const canRevoke = can(useAccess(), "session", "revoke");
   const { data, error, reload } = useQuery(`${userId}:${version}`, async () => {
     const { sessions } = await unwrap(adminApi.listUserSessions({ userId }));
     return sessions as Session[];
@@ -492,7 +593,10 @@ function Sessions({
           )}
           <ul className="divide-y">
             {data.map((session) => (
-              <li key={session.id} className="flex items-center gap-4 px-4 py-2.5">
+              <li
+                key={session.id}
+                className="flex items-center gap-4 px-4 py-2.5"
+              >
                 <div className="min-w-0 flex-1">
                   <p
                     className="truncate font-medium"
@@ -506,14 +610,16 @@ function Sessions({
                     {formatDate(session.expiresAt)}
                   </p>
                 </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={busyToken !== null}
-                  onClick={() => void revoke(session.token)}
-                >
-                  Sign out
-                </Button>
+                {canRevoke && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busyToken !== null}
+                    onClick={() => void revoke(session.token)}
+                  >
+                    Sign out
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
@@ -526,10 +632,16 @@ function Sessions({
 function Organizations({
   summary,
 }: {
-  summary: { data: UserSummary | null; error: string | null; reload: () => void };
+  summary: {
+    data: UserSummary | null;
+    error: string | null;
+    reload: () => void;
+  };
 }) {
   if (summary.error) {
-    return <ErrorMessage onRetry={summary.reload}>{summary.error}</ErrorMessage>;
+    return (
+      <ErrorMessage onRetry={summary.reload}>{summary.error}</ErrorMessage>
+    );
   }
   if (!summary.data) return <Loading />;
   const organizations = summary.data.organizations ?? [];
@@ -550,7 +662,9 @@ function Organizations({
               <Avatar name={organization.name} />
               <span className="min-w-0 flex-1 truncate">
                 <span className="font-medium">{organization.name}</span>{" "}
-                <span className="text-muted-foreground">{organization.slug}</span>
+                <span className="text-muted-foreground">
+                  {organization.slug}
+                </span>
               </span>
               <span>{organization.role}</span>
               <span className="text-muted-foreground text-[13px]">

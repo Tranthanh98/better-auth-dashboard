@@ -1,6 +1,6 @@
 import { createAccessControl } from "better-auth/plugins/access";
 import { adminAc, defaultStatements, userAc } from "better-auth/plugins/admin/access";
-import { admin } from "better-auth/plugins";
+import { admin, bearer } from "better-auth/plugins";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { auditActions } from "../src/plugin/audit-actions.js";
 import { adminDashboard, type AuditLogOptions } from "../src/plugin/index.js";
@@ -176,6 +176,17 @@ describe("recording", () => {
     }
   });
 
+  it("records actions with a bearer token", async () => {
+    const app = await setupLog(true, { plugins: [bearer()] });
+    const [{ token }] = await app.query('select token from session where "userId" = ?', app.admin.id);
+    const response = await app.request("POST", "/admin/ban-user", {
+      headers: { authorization: `Bearer ${token}` },
+      data: { userId: app.owner.id },
+    });
+    expect(response.status).toBe(200);
+    expect(await getEntries(app)).toMatchObject([{ action: "user.ban", status: "success", actorId: app.admin.id }]);
+  });
+
   it("records failed and invalid actions by admins", async () => {
     const app = await setupLog(true, {
       admin: {
@@ -195,7 +206,7 @@ describe("recording", () => {
       targetId: app.owner.id,
     });
     expect(failed.errorCode).toBe(denied.body.code);
-    expect(invalid).toMatchObject({ action: "user.ban", status: "failed", targetId: null });
+    expect(invalid).toMatchObject({ action: "user.ban", status: "failed" });
   });
 
   it("ignores callers who are not dashboard admins", async () => {

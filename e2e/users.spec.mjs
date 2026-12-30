@@ -81,8 +81,9 @@ test("edit a user", async ({ page, id, asAdmin, createUser }) => {
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("heading", { name: `Renamed ${id}` })).toBeVisible();
   await expect(page.getByText("Active", { exact: true })).toBeVisible();
-  // Admins are protected from the most harmful actions.
-  await expect(page.getByRole("button", { name: "Delete user" })).toBeDisabled();
+  // Better Auth does not let admins impersonate each other.
+  await expect(page.getByRole("button", { name: "Impersonate" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Delete user" })).toBeEnabled();
 });
 
 test("see the sessions and organizations of a user", async ({

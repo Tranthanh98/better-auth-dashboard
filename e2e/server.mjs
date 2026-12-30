@@ -6,18 +6,30 @@ import { betterAuth } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
 import { toNodeHandler } from "better-auth/node";
 import { admin, organization } from "better-auth/plugins";
+import { createAccessControl } from "better-auth/plugins/access";
+import { adminAc, defaultStatements, userAc } from "better-auth/plugins/admin/access";
 import { adminDashboard } from "better-auth-admin/plugin";
 import Database from "better-sqlite3";
 
 const port = Number(process.env.PORT);
 const db = new Database(":memory:");
+const ac = createAccessControl(defaultStatements);
+const roles = {
+  admin: adminAc,
+  user: userAc,
+  support: ac.newRole({ user: ["list", "get", "update", "ban"], session: ["list"] }),
+};
 const config = {
   baseURL: `http://localhost:${port}`,
   secret: randomUUID() + randomUUID(),
   database: db,
   emailAndPassword: { enabled: true },
   rateLimit: { enabled: false },
-  plugins: [admin(), organization(), adminDashboard({ auditLog: true, analytics: { countryHeader: "x-test-country" } })],
+  plugins: [
+    admin({ ac, roles, adminRoles: ["admin", "support"] }),
+    organization(),
+    adminDashboard({ auditLog: true, analytics: { countryHeader: "x-test-country" } }),
+  ],
 };
 await (await getMigrations(config)).runMigrations();
 const auth = betterAuth(config);

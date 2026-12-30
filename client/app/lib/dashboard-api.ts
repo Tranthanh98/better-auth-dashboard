@@ -14,6 +14,9 @@ export interface Access {
   isImpersonated: boolean;
   /** Null when the `analytics` option is off. */
   analytics: { hasCountries: boolean } | null;
+  /** Actions of the admin plugin that this admin may take, by resource. */
+  permissions: Record<string, string[]>;
+  /** Roles that this admin can assign. */
   userRoles: string[];
   organizations: {
     canManage: boolean;
@@ -27,6 +30,15 @@ export interface Access {
    */
   hasPlugin: boolean;
 }
+
+export const can = (access: Access, resource: "user" | "session", action: string) =>
+  access.permissions[resource]?.includes(action) ?? false;
+
+/** Without the plugin, the server is only asked when an action runs. */
+const ALL_PERMISSIONS = {
+  user: ["create", "list", "get", "update", "set-role", "set-email", "set-password", "ban", "impersonate", "delete"],
+  session: ["list", "revoke"],
+};
 
 export type UserStatus =
   | "active"
@@ -107,6 +119,10 @@ export interface Analytics {
 }
 
 export interface UserSummary {
+  /** True when the user has permissions that this admin lacks. */
+  isProtected: boolean;
+  /** False for other admins, unless the app allows it. */
+  canImpersonate: boolean;
   /** Null without the `analytics` option. */
   activity: { lastSeenAt: string | null; country: string | null } | null;
   signInMethods: string[];
@@ -212,6 +228,7 @@ export async function fetchAccess(): Promise<Access | null> {
     canViewAuditLog: false,
     isImpersonated: false,
     analytics: null,
+    permissions: ALL_PERMISSIONS,
     userRoles: ["user", "admin"],
     organizations: null,
     hasPlugin: false,

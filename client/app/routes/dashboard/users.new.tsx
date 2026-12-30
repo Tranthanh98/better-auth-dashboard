@@ -7,12 +7,14 @@ import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
 import { useAccess } from "../../contexts/auth-context";
 import { adminApi } from "../../lib/auth-client";
-import { unwrap } from "../../lib/dashboard-api";
+import { can, unwrap } from "../../lib/dashboard-api";
 import { getErrorMessage } from "../../lib/hooks";
 
 export default function CreateUserPage() {
   const navigate = useNavigate();
-  const { userRoles } = useAccess();
+  const access = useAccess();
+  const { userRoles } = access;
+  const canSetRole = can(access, "user", "set-role") && userRoles.length > 0;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,7 +34,9 @@ export default function CreateUserPage() {
           email: String(form.get("email")),
           password,
           name: String(form.get("name")),
-          role: String(form.get("role")) as "user" | "admin",
+          ...(canSetRole && {
+            role: String(form.get("role")) as "user" | "admin",
+          }),
         })
       );
       navigate(`/users/${encodeURIComponent(user.id)}`);
@@ -42,6 +46,11 @@ export default function CreateUserPage() {
     }
   };
 
+  if (!can(access, "user", "create")) {
+    return (
+      <p className="text-muted-foreground">Your role cannot create users.</p>
+    );
+  }
   return (
     <div className="grid max-w-xl gap-4">
       <PageHeader title="Create user" back={{ to: "/users", label: "Users" }} />
@@ -77,19 +86,21 @@ export default function CreateUserPage() {
               />
             )}
           </Field>
-          <Field label="Role">
-            {(control) => (
-              <Select
-                {...control}
-                name="role"
-                defaultValue={userRoles.includes("user") ? "user" : userRoles[0]}
-              >
-                {userRoles.map((role) => (
-                  <option key={role}>{role}</option>
-                ))}
-              </Select>
-            )}
-          </Field>
+          {canSetRole && (
+            <Field label="Role">
+              {(control) => (
+                <Select
+                  {...control}
+                  name="role"
+                  defaultValue={userRoles.includes("user") ? "user" : userRoles[0]}
+                >
+                  {userRoles.map((role) => (
+                    <option key={role}>{role}</option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
           <div className="flex justify-end gap-2 pt-1">
             <Button variant="outline" asChild>
               <Link to="/users">Cancel</Link>

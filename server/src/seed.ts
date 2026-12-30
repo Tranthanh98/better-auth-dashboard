@@ -24,9 +24,24 @@ async function signUp(name: string) {
   return { id: response.user.id, headers: new Headers({ cookie }) };
 }
 
+/** Added on its own, so databases from before this role get it too. */
+async function addSupport() {
+  const email = "support@example.com";
+  const [existing] = await db
+    .select()
+    .from(schema.user)
+    .where(eq(schema.user.email, email));
+  if (existing) return;
+  const { id } = await signUp("Support");
+  await db
+    .update(schema.user)
+    .set({ role: "support", emailVerified: true })
+    .where(eq(schema.user.id, id));
+}
+
 const [existing] = await db.select().from(schema.user).limit(1);
 if (existing) {
-  console.log("The database already has users. Nothing to do.");
+  console.log("The database already has users.");
 } else {
   const admin = await signUp("Admin");
   await db
@@ -49,4 +64,8 @@ if (existing) {
   }
   console.log(`Sign in as admin@example.com with password "${PASSWORD}"`);
 }
+await addSupport();
+console.log(
+  `To see a limited role, sign in as support@example.com with password "${PASSWORD}"`
+);
 await pool.end();
