@@ -1,6 +1,6 @@
 # Better Auth Admin Dashboard
 
-This is the UI of [`better-auth-admin`](../packages/express-adapter/README.md). The npm package already includes it, so most apps do not need to run it separately. A standalone build is a static site that needs a Better Auth server on `VITE_AUTH_API_URL` with this site in its `trustedOrigins`.
+This is the UI of [`better-auth-admin`](../README.md). The npm package already includes it, so most apps do not need to run it separately. A standalone build is a static site that needs a Better Auth server on `VITE_AUTH_API_URL` with this site in its `trustedOrigins`.
 
 A comprehensive admin dashboard for managing users with [Better Auth](https://www.better-auth.com/).
 

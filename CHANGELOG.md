@@ -2,7 +2,7 @@
 
 ## 0.4.0-beta.0 (not released yet)
 
-The first release since 0.1. The dashboard is now a Better Auth plugin. See [Upgrade from 0.1](./packages/express-adapter/README.md#upgrade-from-01).
+The first release since 0.1. The dashboard is now a Better Auth plugin. See [Upgrade from 0.1](./docs/upgrade-from-0.1.md).
 
 ### Added
 
@@ -38,4 +38,4 @@ The first release since 0.1. The dashboard is now a Better Auth plugin. See [Upg
 
 ### Deprecated
 
-- `betterAuthAdmin()`. It still works, but its organization pages need the new plugin. See [Upgrade from 0.1](./packages/express-adapter/README.md#upgrade-from-01).
+- `betterAuthAdmin()`. It still works, but its organization pages need the new plugin. See [Upgrade from 0.1](./docs/upgrade-from-0.1.md).

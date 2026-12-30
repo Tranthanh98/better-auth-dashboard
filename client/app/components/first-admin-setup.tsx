@@ -8,7 +8,7 @@ import { firstAdminSetup } from "../lib/dashboard-api";
 import { getErrorMessage } from "../lib/hooks";
 
 const HELP_URL =
-  "https://github.com/Tranthanh98/better-auth-dashboard/tree/master/packages/express-adapter#create-the-first-admin";
+  "https://github.com/Tranthanh98/better-auth-dashboard/blob/master/docs/access.md#create-the-first-admin";
 
 /** For signed-in users of an app that has no admin yet. */
 export function FirstAdminSetup({ role }: { role: string }) {
