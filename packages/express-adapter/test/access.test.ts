@@ -118,6 +118,42 @@ describe("endpoint protection", () => {
     }
   });
 
+  it("hides user details in organizations without the user list permission", async () => {
+    const app = await setup({
+      admin: {
+        roles: { ...roles, auditor: ac.newRole({ user: [], session: [] }) },
+        adminRoles: ["admin", "auditor"],
+      },
+      dashboard: { organizationManagerRoles: ["auditor"] },
+    });
+    const auditor = await app.signUp("auditor", "auditor");
+    await app.addInvitation("invitation", app.org.id, app.owner.id);
+    const member = await app.signUp("member");
+    const memberId = await app.addMember(app.org.id, member.id);
+    const organizationId = app.org.id;
+
+    const members = await app.get("/organization/members", auditor, { organizationId });
+    expect(members.body.total).toBe(2);
+    expect(members.body.members[0]).toMatchObject({ userId: app.owner.id, user: null });
+    const invitations = await app.get("/organization/invitations", auditor, { organizationId });
+    expect(invitations.body.invitations[0]).toMatchObject({ id: "invitation", email: null });
+    const updated = await app.post("/organization/update-member-role", auditor, {
+      organizationId, memberId, role: "admin",
+    });
+    expect(updated.body).toMatchObject({ role: "admin", user: null });
+    const canceled = await app.post("/organization/cancel-invitation", auditor, {
+      organizationId, invitationId: "invitation",
+    });
+    expect(canceled.body).toMatchObject({ status: "canceled", email: null });
+  });
+
+  it("returns the default role of the admin plugin", async () => {
+    const app = await setup({ admin: { roles, defaultRole: "support" } });
+    expect((await app.get("/session", app.admin)).body.defaultRole).toBe("support");
+    const standard = await setup();
+    expect((await standard.get("/session", standard.admin)).body.defaultRole).toBe("user");
+  });
+
   it("rejects cross-origin writes", async () => {
     const app = await setup();
     const response = await app.request(

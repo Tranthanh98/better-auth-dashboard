@@ -22,6 +22,7 @@ import {
   TableMessage,
   TableRow,
 } from "@/components/ui/table";
+import { useAccess } from "../../contexts/auth-context";
 import { organizations } from "../../lib/dashboard-api";
 import { formatDate, formatNumber } from "../../lib/format";
 import { getErrorMessage, useQuery } from "../../lib/hooks";
@@ -47,6 +48,7 @@ function OrganizationDetail({
   access: OrganizationAccess;
 }) {
   const navigate = useNavigate();
+  const { canListUsers } = useAccess();
   const [membersPage, setMembersPage] = useState(1);
   const [invitationsPage, setInvitationsPage] = useState(1);
   const [dialog, setDialog] = useState<
@@ -199,20 +201,26 @@ function OrganizationDetail({
               return (
                 <TableRow key={member.id}>
                   <TableCell className="max-w-96">
-                    <Link
-                      to={`/users/${encodeURIComponent(member.userId)}`}
-                      className="group flex items-center gap-3"
-                    >
-                      <Avatar name={name} image={member.user?.image} />
-                      <span className="truncate">
-                        <span className="font-medium underline-offset-4 group-hover:underline">
-                          {name}
-                        </span>{" "}
-                        <span className="text-muted-foreground">
-                          {member.user?.name && member.user.email}
+                    {canListUsers ? (
+                      <Link
+                        to={`/users/${encodeURIComponent(member.userId)}`}
+                        className="group flex items-center gap-3"
+                      >
+                        <Avatar name={name} image={member.user?.image} />
+                        <span className="truncate">
+                          <span className="font-medium underline-offset-4 group-hover:underline">
+                            {name}
+                          </span>{" "}
+                          <span className="text-muted-foreground">
+                            {member.user?.name && member.user.email}
+                          </span>
                         </span>
+                      </Link>
+                    ) : (
+                      <span className="font-mono text-[13px] break-all">
+                        {name}
                       </span>
-                    </Link>
+                    )}
                   </TableCell>
                   <TableCell>
                     {access.canManage ? (
@@ -288,7 +296,7 @@ function OrganizationDetail({
               className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5"
             >
               <div>
-                <p className="break-all">{invitation.email}</p>
+                <p className="break-all">{invitation.email ?? "Email hidden"}</p>
                 <p className="text-muted-foreground text-[13px]">
                   {invitation.role} ·{" "}
                   {new Date(invitation.expiresAt) < new Date()

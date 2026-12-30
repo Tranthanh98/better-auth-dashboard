@@ -106,7 +106,7 @@ admin({
 
 | Permission | Allows |
 | --- | --- |
-| `user: list` | Overview, user list and user pages. Every dashboard role needs it |
+| `user: list` | Overview, user list, user pages, and the names and emails of organization members and invitations. Every dashboard role needs it |
 | `user: create`, `update`, `ban`, `delete`, `impersonate`, `set-password` | The button of the same name. `ban` includes unbanning |
 | `user: set-role`, `set-email` | Those fields when editing a user. `set-email` also needs `update` |
 | `session: list`, `revoke` | See sessions, and sign users out |
@@ -222,7 +222,7 @@ Good to know:
 
 - Access follows the admin plugin: users with a role in `adminRoles`, or listed in `adminUserIds`.
 - The server checks the user's current role in the database on every dashboard request. Removing a role takes effect immediately.
-- The user list also needs the `user: ["list"]` permission from the admin plugin.
+- The user list also needs the `user: ["list"]` permission from the admin plugin. Without it, organization pages show members by ID and hide invited emails.
 - Admins cannot act on users who can do more than they can. See [Limited roles](#limited-roles).
 - Organization changes need a role in `organizationManagerRoles`, or an ID in `adminUserIds`.
 - Your `organizationHooks` and organization limits still apply. If the admin is not a member, hooks that expect a `member` receive a temporary one with the owner role.

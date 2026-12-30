@@ -302,7 +302,11 @@ describe("reading", () => {
       details: '{"reason":"a \\"quote\\", and comma"}',
     });
     await addEntry(app, "b", 1, { action: "user.delete" });
-    const response = await app.get("/audit-log/export", app.admin, { action: "user.ban" });
+    const response = await app.get("/audit-log/export", app.admin, {
+      action: "user.ban",
+      from: day(3),
+      to: day(0),
+    });
     expect(response.body).toMatchObject({ rows: 1, isTruncated: false });
     const [header, row] = response.body.csv.split("\r\n");
     expect(header).toMatch(/^createdAt,action,status/);
@@ -310,7 +314,11 @@ describe("reading", () => {
     expect(row).toContain('"{""reason"":""a \\""quote\\"", and comma""}"');
     expect((await getEntries(app))[0]).toMatchObject({
       action: "audit-log.export",
-      details: { action: "user.ban" },
+      details: {
+        action: "user.ban",
+        from: expect.stringMatching(/^\d{4}-.*Z$/),
+        to: expect.stringMatching(/^\d{4}-.*Z$/),
+      },
     });
   });
 

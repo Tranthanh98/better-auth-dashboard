@@ -13,7 +13,7 @@ import { getErrorMessage } from "../../lib/hooks";
 export default function CreateUserPage() {
   const navigate = useNavigate();
   const access = useAccess();
-  const { userRoles } = access;
+  const { userRoles, defaultRole } = access;
   const canSetRole = can(access, "user", "set-role") && userRoles.length > 0;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -21,6 +21,7 @@ export default function CreateUserPage() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const role = form.get("role");
     const password = String(form.get("password"));
     if (password !== form.get("confirmPassword")) {
       setError("Passwords do not match");
@@ -34,9 +35,8 @@ export default function CreateUserPage() {
           email: String(form.get("email")),
           password,
           name: String(form.get("name")),
-          ...(canSetRole && {
-            role: String(form.get("role")) as "user" | "admin",
-          }),
+          // Without a role, the server uses its default role.
+          ...(role && { role: String(role) as "user" | "admin" }),
         })
       );
       navigate(`/users/${encodeURIComponent(user.id)}`);
@@ -92,8 +92,11 @@ export default function CreateUserPage() {
                 <Select
                   {...control}
                   name="role"
-                  defaultValue={userRoles.includes("user") ? "user" : userRoles[0]}
+                  defaultValue={userRoles.includes(defaultRole) ? defaultRole : ""}
                 >
+                  {!userRoles.includes(defaultRole) && (
+                    <option value="">Default ({defaultRole})</option>
+                  )}
                   {userRoles.map((role) => (
                     <option key={role}>{role}</option>
                   ))}

@@ -141,7 +141,8 @@ export function createOrganizationEndpoints(
           }),
           ctx.context.adapter.count({ model: "member", where }),
         ]);
-        const users = members.length
+        const { access: caller } = ctx.context;
+        const users = members.length && caller.canListUsers
           ? await ctx.context.adapter.findMany<AdminUser>({
               model: "user",
               where: [
@@ -157,7 +158,7 @@ export function createOrganizationEndpoints(
         const usersById = new Map(users.map((user) => [user.id, user]));
         return ctx.json({
           members: members.map((member) =>
-            toMember(member, usersById.get(member.userId))
+            toMember(member, usersById.get(member.userId), caller)
           ),
           total,
           limit,
@@ -197,10 +198,9 @@ export function createOrganizationEndpoints(
           }),
           ctx.context.adapter.count({ model: "invitation", where }),
         ]);
-        const { canManageOrganizations } = ctx.context.access;
         return ctx.json({
           invitations: invitations.map((invitation) =>
-            toInvitation(invitation, canManageOrganizations)
+            toInvitation(invitation, ctx.context.access)
           ),
           total,
           limit,
@@ -382,7 +382,7 @@ export function createOrganizationEndpoints(
           user,
           organization,
         });
-        return ctx.json(toMember(updated, user));
+        return ctx.json(toMember(updated, user, ctx.context.access));
       }
     ),
 
@@ -579,7 +579,7 @@ export function createOrganizationEndpoints(
           inviter: user,
           organization,
         });
-        return ctx.json(toInvitation(invitation));
+        return ctx.json(toInvitation(invitation, ctx.context.access));
       }
     ),
 
@@ -625,7 +625,10 @@ export function createOrganizationEndpoints(
           organization,
         });
         return ctx.json(
-          toInvitation(canceled ?? { ...invitation, status: "canceled" })
+          toInvitation(
+            canceled ?? { ...invitation, status: "canceled" },
+            ctx.context.access
+          )
         );
       }
     ),

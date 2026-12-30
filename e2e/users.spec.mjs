@@ -116,3 +116,26 @@ test("impersonate a user and go back", async ({ page, asAdmin, createUser }) => 
   await page.getByRole("button", { name: "Stop impersonating" }).click();
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 });
+
+for (const [defaultRole, userRoles, value] of [
+  ["member", ["admin", "member"], "member"],
+  // The app never defined its default role.
+  ["user", ["admin", "member"], ""],
+]) {
+  test(`a new user does not become an admin by default: ${value || "no role"}`, async ({ page, id, asAdmin }) => {
+    await page.route("**/admin-dashboard/session", async (route) => {
+      const response = await route.fetch();
+      const json = response.ok() ? { ...(await response.json()), defaultRole, userRoles } : undefined;
+      await route.fulfill({ response, json });
+    });
+    await asAdmin("/users/new");
+    await expect(page.getByLabel("Role")).toHaveValue(value);
+    await page.getByLabel("Name").fill(`New ${id}`);
+    await page.getByLabel("Email address").fill(`new-${id}@example.com`);
+    await page.getByLabel("Password", { exact: true }).fill("first-password");
+    await page.getByLabel("Confirm password").fill("first-password");
+    const request = page.waitForRequest("**/admin/create-user");
+    await page.getByRole("button", { name: "Create user" }).click();
+    expect((await request).postDataJSON().role).toBe(value || undefined);
+  });
+}

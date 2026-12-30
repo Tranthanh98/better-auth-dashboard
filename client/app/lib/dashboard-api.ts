@@ -16,6 +16,8 @@ export interface Access {
   analytics: { hasCountries: boolean } | null;
   /** Actions of the admin plugin that this admin may take, by resource. */
   permissions: Record<string, string[]>;
+  /** The role of new users when none is chosen. */
+  defaultRole: string;
   /** Roles that this admin can assign. */
   userRoles: string[];
   organizations: {
@@ -229,6 +231,7 @@ export async function fetchAccess(): Promise<Access | null> {
     isImpersonated: false,
     analytics: null,
     permissions: ALL_PERMISSIONS,
+    defaultRole: "user",
     userRoles: ["user", "admin"],
     organizations: null,
     hasPlugin: false,

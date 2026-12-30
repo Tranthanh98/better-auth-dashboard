@@ -37,20 +37,22 @@ export function OrganizationForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const slug = useDebounced(toSlug(form.slug), 400);
+  // The app may use other slug formats, so an unchanged slug is kept as it is.
+  const currentSlug =
+    form.slug === initial?.slug ? form.slug : toSlug(form.slug);
+  const slug = useDebounced(currentSlug, 400);
   const check = useQuery(slug, async () => {
     if (slug.length < 2 || slug === initial?.slug) return { slug, isTaken: false };
-    // The server answers with an error when the slug is taken.
-    const { data } = await organizationApi.checkSlug({ slug });
-    return { slug, isTaken: data?.status !== true };
+    // After any other error, the server decides when the form is submitted.
+    const { error } = await organizationApi.checkSlug({ slug });
+    return { slug, isTaken: error?.code === "ORGANIZATION_SLUG_ALREADY_TAKEN" };
   });
-  const isTaken =
-    check.data?.slug === toSlug(form.slug) && check.data.isTaken;
+  const isTaken = check.data?.slug === currentSlug && check.data.isTaken;
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    const values = { ...form, slug: toSlug(form.slug) };
-    if (values.slug.length < 2) {
+    const values = { ...form, slug: currentSlug };
+    if (values.slug !== initial?.slug && values.slug.length < 2) {
       setError("The slug needs at least 2 characters");
       return;
     }

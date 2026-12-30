@@ -7,7 +7,12 @@ import type {
   OrganizationOptions,
 } from "better-auth/plugins/organization";
 import { defaultRoles } from "better-auth/plugins/organization/access";
-import { getPluginOptions, parseRoleList, type AdminUser } from "./access.js";
+import {
+  getPluginOptions,
+  parseRoleList,
+  type AdminUser,
+  type DashboardAccess,
+} from "./access.js";
 
 const BATCH_SIZE = 100;
 const MAX_INVITATIONS = 1000;
@@ -61,9 +66,11 @@ export function toOrganization(organization: StoredOrganization) {
   };
 }
 
+/** User details follow the admin plugin's `user: list` permission. */
 export function toMember(
   member: Member,
-  user?: Pick<AdminUser, "id" | "name" | "email" | "image"> | null
+  user: Pick<AdminUser, "id" | "name" | "email" | "image"> | null | undefined,
+  { canListUsers }: DashboardAccess
 ) {
   return {
     id: member.id,
@@ -71,7 +78,7 @@ export function toMember(
     organizationId: member.organizationId,
     role: member.role,
     createdAt: member.createdAt,
-    user: user
+    user: user && canListUsers
       ? {
           id: user.id,
           name: user.name,
@@ -82,11 +89,14 @@ export function toMember(
   };
 }
 
-export function toInvitation(invitation: Invitation, includeId = true) {
+export function toInvitation(
+  invitation: Invitation,
+  { canManageOrganizations, canListUsers }: DashboardAccess
+) {
   return {
     // The ID works as the invitation link, so read-only admins do not get it.
-    id: includeId ? invitation.id : null,
-    email: invitation.email,
+    id: canManageOrganizations ? invitation.id : null,
+    email: canListUsers ? invitation.email : null,
     role: invitation.role,
     status: invitation.status,
     organizationId: invitation.organizationId,

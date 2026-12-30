@@ -55,13 +55,15 @@ export interface Member {
   organizationId: string;
   role: string;
   createdAt: string;
+  /** Null when the admin may not list users. */
   user: Pick<User, "id" | "name" | "email" | "image"> | null;
 }
 
 export interface Invitation {
   /** Null when the admin may not manage organizations. */
   id: string | null;
-  email: string;
+  /** Null when the admin may not list users. */
+  email: string | null;
   role: string;
   status: "pending" | "accepted" | "rejected" | "canceled";
   expiresAt: string;

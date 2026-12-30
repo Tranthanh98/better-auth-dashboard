@@ -4,6 +4,7 @@ import type { OrganizationOptions } from "better-auth/plugins/organization";
 import { defaultRoles } from "better-auth/plugins/organization/access";
 import {
   createAccessMiddleware,
+  getAdminOptions,
   getPluginOptions,
   getRolePowers,
   getUserRoles,
@@ -212,6 +213,8 @@ export const adminDashboard = (
               hasCountries: hasCountrySource(analytics),
             },
             permissions,
+            /** The role of new users when none is chosen. */
+            defaultRole: getAdminOptions(ctx.context).defaultRole,
             /** Roles that this admin can assign. */
             userRoles: getUserRoles(ctx.context).filter(
               (role) =>

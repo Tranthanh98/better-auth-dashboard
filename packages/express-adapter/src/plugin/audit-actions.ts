@@ -27,6 +27,7 @@ type Row = Record<string, unknown>;
 const MAX_DETAIL_LENGTH = 500;
 
 function toDetail(value: unknown) {
+  if (value instanceof Date) return value.toISOString();
   if (typeof value === "string") return value.slice(0, MAX_DETAIL_LENGTH);
   return typeof value === "number" ? value : undefined;
 }

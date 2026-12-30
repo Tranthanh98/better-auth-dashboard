@@ -20,7 +20,13 @@ export default function CreateOrganizationPage() {
             cancelTo="/organizations"
             onSubmit={async ({ name, slug, logo }) => {
               const organization = await unwrap(
-                organizationApi.create({ name, slug, logo: logo || undefined })
+                organizationApi.create({
+                  name,
+                  slug,
+                  logo: logo || undefined,
+                  // The dashboard shares its session with the app.
+                  keepCurrentActiveOrganization: true,
+                })
               );
               navigate(`/organizations/${encodeURIComponent(organization.id)}`);
             }}

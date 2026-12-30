@@ -60,3 +60,51 @@ test("manage an organization the admin does not belong to", async ({
   await page.getByRole("button", { name: "Cancel invitation" }).click();
   await expect(page.getByText("No pending invitations")).toBeVisible();
 });
+
+test("editing the name keeps a slug in another format", async ({
+  page,
+  id,
+  asAdmin,
+  createUser,
+  request,
+}) => {
+  const owner = await createUser("Olivia");
+  const slug = `Acme_Inc_${id}`;
+  const response = await request.post("/test/organization", {
+    data: { name: `Acme ${id}`, slug, ownerId: owner.id },
+  });
+  const organization = await response.json();
+  await asAdmin(`/organizations/${organization.id}/edit`);
+  await page.getByLabel("Name").fill(`Renamed ${id}`);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("heading", { name: `Renamed ${id}` })).toBeVisible();
+  await expect(page.getByText(slug, { exact: true })).toBeVisible();
+});
+
+test("only a taken slug blocks the form", async ({ page, id, asAdmin, createUser, createOrganization }) => {
+  await createOrganization("Taken", await createUser("Olivia"));
+  await asAdmin("/organizations/new");
+  const submit = page.getByRole("button", { name: "Create organization" });
+  await page.getByLabel("Name").fill(`Taken ${id}`);
+  await expect(page.getByText("This slug is already taken")).toBeVisible();
+  await expect(submit).toBeDisabled();
+
+  await page.route("**/organization/check-slug", (route) =>
+    route.fulfill({ status: 429, json: { message: "Too many requests" } })
+  );
+  const checked = page.waitForResponse("**/organization/check-slug");
+  await page.getByLabel("Name").fill(`Free ${id}`);
+  await checked;
+  await expect(page.getByText("This slug is already taken")).toBeHidden();
+  await submit.click();
+  await expect(page.getByRole("heading", { name: `Free ${id}` })).toBeVisible();
+});
+
+test("creating an organization keeps the active one", async ({ page, id, asAdmin }) => {
+  await asAdmin("/organizations/new");
+  await page.getByLabel("Name").fill(`Globex ${id}`);
+  await page.getByRole("button", { name: "Create organization" }).click();
+  await expect(page.getByRole("heading", { name: `Globex ${id}` })).toBeVisible();
+  const { session } = await (await page.request.get("/api/auth/get-session")).json();
+  expect(session.activeOrganizationId ?? null).toBeNull();
+});
