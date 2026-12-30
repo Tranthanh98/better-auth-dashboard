@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 (2026-12-30)
+
+No code changes. The npm page now links to the new website, https://better-auth-admin.bythanh.dev, and has sponsor links.
+
 ## 0.4.0 (2026-12-30)
 
 The first stable release since 0.1. It has everything from 0.4.0-beta.0 below, plus:
