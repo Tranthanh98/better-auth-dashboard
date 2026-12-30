@@ -2,6 +2,7 @@ import {
   BetterAuthError,
   type AuthContext,
   type BetterAuthPlugin,
+  type User,
   type Where,
 } from "better-auth";
 import {
@@ -168,6 +169,17 @@ async function deleteExpiredEntries(
   });
 }
 
+interface PreparedEntry {
+  actor: Pick<User, "id" | "email">;
+  description: AuditDescription;
+}
+
+interface EntryContext {
+  context: AuthContext;
+  request?: Request;
+  headers?: Headers;
+}
+
 /**
  * Writes an entry before an admin action runs and adds the result afterwards, so
  * an interrupted action still leaves a trace. Only actions by dashboard admins
@@ -179,8 +191,47 @@ export function createAuditLogRecorder(config: AuditLogConfig) {
    * each request, while the organization plugin replaces the context.
    */
   const started = new WeakMap<object, { id: string; action: string }>();
-  const matcher = (ctx: { path?: string }) =>
-    ctx.path !== undefined && Object.hasOwn(auditActions, ctx.path);
+  /** Writes the entry. The after hook adds the result of the request. */
+  const start = async (
+    ctx: EntryContext,
+    action: string,
+    /** Returns null when the action should not be recorded. */
+    prepare: () => Promise<PreparedEntry | null>
+  ) => {
+    try {
+      const prepared = await prepare();
+      if (!prepared) return;
+      const { actor, description } = prepared;
+      const source = ctx.request ?? ctx.headers;
+      const entry = await ctx.context.adapter.create<
+        Omit<AuditLogEntry, "id">,
+        AuditLogEntry
+      >({
+        model: MODEL,
+        data: {
+          createdAt: new Date(),
+          action,
+          status: "started",
+          actorId: actor.id,
+          actorLabel: toText(actor.email),
+          ipAddress: source ? toText(getIP(source, ctx.context.options)) : null,
+          userAgent: toText(ctx.headers?.get("user-agent")),
+          ...toColumns(description),
+        },
+      });
+      if (ctx.headers) started.set(ctx.headers, { id: entry.id, action });
+    } catch (error) {
+      ctx.context.logger.error(
+        `[admin-dashboard] Could not write "${action}" to the audit log. Check that the ${MODEL} table exists.`,
+        error
+      );
+      if (config.ignoreErrors) return;
+      throw new APIError("INTERNAL_SERVER_ERROR", {
+        code: "AUDIT_LOG_UNAVAILABLE",
+        message: "The action was stopped because it could not be recorded",
+      });
+    }
+  };
 
   const createMiddleware = (path: string) =>
     createAuthMiddleware(async (ctx) => {
@@ -193,12 +244,12 @@ export function createAuditLogRecorder(config: AuditLogConfig) {
         impersonatedBy?: string | null;
       };
       const { name, describe, isByImpersonator } = auditActions[path];
-      const actorId =
-        isByImpersonator && impersonatedBy ? impersonatedBy : session.user.id;
-
-      try {
-        const admin = await findDashboardAdmin(ctx.context, actorId);
-        if (!admin) return;
+      await start(ctx, name, async () => {
+        const admin = await findDashboardAdmin(
+          ctx.context,
+          isByImpersonator && impersonatedBy ? impersonatedBy : session.user.id
+        );
+        if (!admin) return null;
         const description = await describe({
           context: ctx.context,
           body: ctx.body && typeof ctx.body === "object" ? ctx.body : {},
@@ -208,38 +259,8 @@ export function createAuditLogRecorder(config: AuditLogConfig) {
         if (impersonatedBy && !isByImpersonator) {
           description.details = { ...description.details, impersonatedBy };
         }
-        const source = ctx.request ?? ctx.headers;
-        const entry = await ctx.context.adapter.create<
-          Omit<AuditLogEntry, "id">,
-          AuditLogEntry
-        >({
-          model: MODEL,
-          data: {
-            createdAt: new Date(),
-            action: name,
-            status: "started",
-            actorId,
-            actorLabel: toText(admin.user.email),
-            ipAddress: source
-              ? toText(getIP(source, ctx.context.options))
-              : null,
-            userAgent: toText(ctx.headers?.get("user-agent")),
-            ...toColumns(description),
-          },
-        });
-        if (ctx.headers)
-          started.set(ctx.headers, { id: entry.id, action: name });
-      } catch (error) {
-        ctx.context.logger.error(
-          `[admin-dashboard] Could not write "${name}" to the audit log. Check that the ${MODEL} table exists.`,
-          error
-        );
-        if (config.ignoreErrors) return;
-        throw new APIError("INTERNAL_SERVER_ERROR", {
-          code: "AUDIT_LOG_UNAVAILABLE",
-          message: "The action was stopped because it could not be recorded",
-        });
-      }
+        return { actor: admin.user, description };
+      });
     });
 
   const after = createAuthMiddleware(async (ctx) => {
@@ -250,7 +271,7 @@ export function createAuditLogRecorder(config: AuditLogConfig) {
     const error = isAPIError(result) ? result : null;
     // The action is done, so a failure here must not change its response.
     try {
-      const { describeResult } = auditActions[ctx.path];
+      const describeResult = auditActions[ctx.path]?.describeResult;
       const update = error
         ? {
             status: "failed",
@@ -277,9 +298,12 @@ export function createAuditLogRecorder(config: AuditLogConfig) {
   return {
     /** Must run before the middleware that can refuse the action. */
     createMiddleware,
-    hooks: { after: [{ matcher, handler: after }] },
-  } satisfies { hooks: BetterAuthPlugin["hooks"]; createMiddleware: unknown };
+    start,
+    hooks: { after: [{ matcher: () => true, handler: after }] },
+  };
 }
+
+export type AuditLogRecorder = ReturnType<typeof createAuditLogRecorder>;
 
 const filters = {
   search: z.string().trim().max(200).optional(),

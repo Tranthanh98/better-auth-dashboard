@@ -17,6 +17,9 @@ const roles = {
 /** These serve the static UI and contain no user data. */
 const publicEndpoints = ["dashboardPage", "dashboardRoute"];
 
+/** For signed-in users who are not admins yet. See first-admin.test.ts. */
+const setupEndpoints = ["dashboardGetSetup", "dashboardCreateSetupCode", "dashboardCompleteSetup"];
+
 /** Valid input for every data endpoint. A new endpoint must be added here. */
 const endpoints: Record<string, { write: boolean; data: Record<string, any> }> = {
   // Reading the log needs a role that a limited admin does not have by default.
@@ -66,7 +69,7 @@ async function setupCallers() {
 
 describe("endpoint protection", () => {
   it("covers every endpoint of the plugin", () => {
-    expect([...Object.keys(endpoints), ...publicEndpoints].sort()).toEqual(
+    expect([...Object.keys(endpoints), ...publicEndpoints, ...setupEndpoints].sort()).toEqual(
       Object.keys(pluginEndpoints).sort()
     );
   });

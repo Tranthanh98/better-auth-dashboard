@@ -85,7 +85,17 @@ async function waitUntilReady(url, server) {
   throw new Error(`The app did not start:\n${server.output()}`);
 }
 
-async function check(origin, databaseUrl) {
+/** The code for the first admin only appears in the output of the app. */
+async function waitForCode(server) {
+  for (let i = 0; i < 20; i++) {
+    const code = server.output().match(/(?:[A-Z2-9]{4}-){3}[A-Z2-9]{4}/)?.[0];
+    if (code) return code;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error("The log has no code for the first admin");
+}
+
+async function check(origin, server) {
   const api = `${origin}/api/auth`;
   const get = (path, cookie = "") => fetch(api + path, { headers: { cookie } });
   const post = (path, body, cookie = "") =>
@@ -118,11 +128,10 @@ async function check(origin, databaseUrl) {
 
   const admin = await signUp("admin");
   const owner = await signUp("owner");
-  const db = new pg.Client(databaseUrl);
-  await db.connect();
-  await db
-    .query(`update "user" set role = 'admin' where email = 'admin@example.com'`)
-    .finally(() => db.end());
+  assert.equal((await post("/admin-dashboard/setup/code", {}, admin)).status, 200);
+  const code = await waitForCode(server);
+  const setup = await post("/admin-dashboard/setup/complete", { code }, admin);
+  assert.equal(setup.status, 200, "become the first admin");
 
   const created = await post("/organization/create", { name: "Acme", slug: "acme" }, owner);
   const { id } = await created.json();
@@ -150,7 +159,11 @@ async function check(origin, databaseUrl) {
   const log = await (await get("/admin-dashboard/audit-log", admin)).json();
   assert.deepEqual(
     log.entries.map((entry) => `${entry.action} ${entry.status}`),
-    ["organization.delete success", "organization.update success"]
+    [
+      "organization.delete success",
+      "organization.update success",
+      "user.become-first-admin success",
+    ]
   );
 }
 
@@ -186,7 +199,7 @@ async function testApp(name, workDir, tarball) {
     server = start(dir, env);
     await waitUntilReady(`${origin}/api/auth/dashboard`, server);
     try {
-      await check(origin, url.href);
+      await check(origin, server);
     } catch (error) {
       error.message += `\nServer output:\n${server.output()}`;
       throw error;

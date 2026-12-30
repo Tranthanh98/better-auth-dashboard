@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router";
 import { ErrorMessage } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { FirstAdminSetup } from "./first-admin-setup";
 import { useAuth } from "../contexts/auth-context";
 import { getLoginRedirect } from "../lib/config";
 import { getErrorMessage } from "../lib/hooks";
@@ -83,6 +84,8 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
     case "denied":
       return state.impersonated ? (
         <ImpersonationNotice email={state.impersonated} />
+      ) : state.setupRole ? (
+        <FirstAdminSetup role={state.setupRole} />
       ) : (
         <Notice
           title="Access denied"

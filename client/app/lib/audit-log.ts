@@ -13,6 +13,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "user.delete": "Delete user",
   "user.set-password": "Set password",
   "user.impersonate": "Start impersonating",
+  "user.become-first-admin": "Become first admin",
   "user.stop-impersonating": "Stop impersonating",
   "user.revoke-session": "Revoke a session",
   "user.revoke-sessions": "Revoke all sessions",

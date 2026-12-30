@@ -34,11 +34,17 @@ export const auth = betterAuth({
 });
 ```
 
-Open `/api/auth/dashboard` and sign in with an admin account. If you use a custom `basePath`, the dashboard is at `<basePath>/dashboard`.
+Open `/api/auth/dashboard` and sign in. The first time, the dashboard helps you [become the first admin](#create-the-first-admin). If you use a custom `basePath`, the dashboard is at `<basePath>/dashboard`.
 
 ### Create the first admin
 
-Set the role of an existing user in your database:
+1. Sign up in your app, then open the dashboard with that account.
+2. Click **Write a code to the server log**.
+3. Copy the code from your terminal or your host's logs into the dashboard.
+
+Only someone who can read your server's log can do this. The code works for 15 minutes and only for the account that asked for it. Once the app has an admin, this page is gone. `firstAdminSetup: false` turns it off.
+
+No code in the log? Better Auth's logger may be off or set to `error`. Set the role in your database instead:
 
 ```sql
 UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
@@ -74,6 +80,7 @@ adminDashboard({
 | `theme` | none | Logo, colors and shape. See [Theme](#theme). |
 | `loginUrl` | none | Your login page. Visitors without a session go there with a `callbackURL` query parameter. By default, the dashboard shows an email and password form. |
 | `organizationManagerRoles` | `["admin"]` | Roles that can change any organization. Other dashboard admins can only view them. |
+| `firstAdminSetup` | `true` | While there is no admin, a signed-in user can become the first one with a code from the server's log. |
 | `protectHigherRoles` | `true` | Admins cannot act on users who can do more than they can. See [Limited roles](#limited-roles). |
 | `auditLog` | `false` | Records what admins do. See [Audit log](#audit-log). |
 | `analytics` | `false` | Counts sign-ins, active users and countries. See [Analytics](#analytics). |
@@ -221,6 +228,7 @@ Good to know:
 ## Security
 
 - Access follows the admin plugin: users with a role in `adminRoles`, or listed in `adminUserIds`.
+- While the app has no admin, anyone who can read the server's log can become the first one. See [Create the first admin](#create-the-first-admin). Banned admins count, and `adminUserIds` turns it off.
 - The server checks the user's current role in the database on every dashboard request. Removing a role takes effect immediately.
 - The user list also needs the `user: ["list"]` permission from the admin plugin. Without it, organization pages show members by ID and hide invited emails.
 - Admins cannot act on users who can do more than they can. See [Limited roles](#limited-roles).

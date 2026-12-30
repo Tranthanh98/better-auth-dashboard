@@ -8,11 +8,17 @@ import {
   type ReactNode,
 } from "react";
 import { adminApi, authClient } from "../lib/auth-client";
-import { ApiError, fetchAccess, unwrap, type Access } from "../lib/dashboard-api";
+import {
+  ApiError,
+  fetchAccess,
+  firstAdminSetup,
+  unwrap,
+  type Access,
+} from "../lib/dashboard-api";
 
 type AuthState =
   | { status: "loading" | "signed-out" }
-  | { status: "denied"; impersonated: string | null }
+  | { status: "denied"; impersonated: string | null; setupRole: string | null }
   | { status: "error"; message: string }
   | { status: "ready"; access: Access };
 
@@ -44,7 +50,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setState(access ? { status: "ready", access } : { status: "signed-out" });
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) {
-        setState({ status: "denied", impersonated: await getImpersonated() });
+        const [impersonated, setupRole] = await Promise.all([
+          getImpersonated(),
+          // The page for denied users also works without this.
+          firstAdminSetup.getRole().catch(() => null),
+        ]);
+        setState({ status: "denied", impersonated, setupRole });
       } else {
         setState({
           status: "error",

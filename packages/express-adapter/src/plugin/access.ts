@@ -75,7 +75,7 @@ export function getPluginOptions<T>(context: AuthContext, id: string) {
   return plugin ? ((plugin.options ?? {}) as T) : null;
 }
 
-function isBanned(user: AdminUser) {
+export function isBanned(user: AdminUser) {
   if (!user.banned) return false;
   return !user.banExpires || new Date(user.banExpires).getTime() > Date.now();
 }

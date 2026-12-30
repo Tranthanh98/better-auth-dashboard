@@ -1,6 +1,14 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 4300;
+/** Its database has no admin until the test for that creates one. */
+const EMPTY_APP_PORT = 4301;
+
+const startServer = (port) => ({
+  command: "node server.mjs",
+  url: `http://localhost:${port}/api/auth/dashboard`,
+  env: { PORT: String(port) },
+});
 
 export default defineConfig({
   testDir: ".",
@@ -13,9 +21,5 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
     trace: "retain-on-failure",
   },
-  webServer: {
-    command: "node server.mjs",
-    url: `http://localhost:${PORT}/api/auth/dashboard`,
-    env: { PORT: String(PORT) },
-  },
+  webServer: [startServer(PORT), startServer(EMPTY_APP_PORT)],
 });

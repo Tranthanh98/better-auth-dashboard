@@ -9,6 +9,7 @@
 - Optional analytics: sign-ins, weekly active users, retention, last seen and a world map. Turn it on with `analytics`. It adds the `adminMetric` and `adminUserActivity` tables.
 - `theme` option for the accent color, logo, corner radius and default color mode.
 - Quick search for users, organizations and pages with `⌘K` or `Ctrl K`.
+- Become the first admin in the dashboard, with a code from your server's log instead of SQL.
 - Limited roles, such as support: the dashboard only shows what a role allows.
 - Sign-in methods and organizations on the user page, and ban durations.
 - Confirmation before banning, deleting or signing out a user, removing a member and deleting an organization.

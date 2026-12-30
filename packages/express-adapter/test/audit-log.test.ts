@@ -47,10 +47,12 @@ describe("turning the audit log on", () => {
 describe("recording", () => {
   it("knows every endpoint that changes something", () => {
     const readOnly = ["/admin/list-user-sessions", "/admin/has-permission"];
+    // Its user is not an admin yet, so it writes its own entry.
+    const setup = ["/admin-dashboard/setup/code", "/admin-dashboard/setup/complete"];
     const { endpoints } = adminDashboard({ auditLog: true }) as any;
     const paths = [...Object.values(admin().endpoints), ...Object.values(endpoints)]
       .map((endpoint: any) => ({ path: endpoint.path, method: endpoint.options.method }))
-      .filter(({ path, method }) => method !== "GET" && !readOnly.includes(path))
+      .filter(({ path, method }) => method !== "GET" && ![...readOnly, ...setup].includes(path))
       .map(({ path }) => path);
     expect(paths.length).toBeGreaterThan(15);
     expect(Object.keys(auditActions)).toEqual(expect.arrayContaining(paths));

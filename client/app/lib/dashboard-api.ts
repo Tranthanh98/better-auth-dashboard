@@ -238,6 +238,14 @@ export async function fetchAccess(): Promise<Access | null> {
   };
 }
 
+export const firstAdminSetup = {
+  /** The role that the first admin gets, or null if the app has an admin. */
+  getRole: () =>
+    get<{ role: string | null }>("/setup").then(({ role }) => role),
+  createCode: () => post("/setup/code", {}),
+  complete: (code: string) => post("/setup/complete", { code }),
+};
+
 /** `lastSeenAt` is only present with the `analytics` option. */
 export type ListedUser = User & { lastSeenAt?: string | null };
 

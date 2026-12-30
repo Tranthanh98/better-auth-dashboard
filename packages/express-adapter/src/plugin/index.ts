@@ -27,6 +27,7 @@ import {
 } from "./audit-log.js";
 import { auditActions } from "./audit-actions.js";
 import { attachMiddleware } from "./endpoint-middleware.js";
+import { createFirstAdminEndpoints, SETUP_PATH } from "./first-admin.js";
 import { createOrganizationEndpoints } from "./organization-endpoints.js";
 import { getCreatorRole } from "./organization-store.js";
 import { createOverviewEndpoints } from "./overview.js";
@@ -63,6 +64,12 @@ export interface AdminDashboardOptions {
    * @default true
    */
   protectHigherRoles?: boolean;
+  /**
+   * While the app has no admin, lets a signed-in user become the first one with
+   * a code from the server's log.
+   * @default true
+   */
+  firstAdminSetup?: boolean;
   /**
    * Records what admins do in your database. It adds an `adminAuditLog` table,
    * so run Better Auth's migration after turning it on.
@@ -242,6 +249,10 @@ export const adminDashboard = (
           });
         }
       ),
+      ...createFirstAdminEndpoints({
+        isEnabled: options.firstAdminSetup ?? true,
+        recorder,
+      }),
       ...createUserEndpoints(access, {
         hasAnalytics: analytics !== null,
         protectHigherRoles,
@@ -252,6 +263,13 @@ export const adminDashboard = (
       ...(auditLog && createAuditLogEndpoints(access, auditLog)),
       ...(analytics && createAnalyticsEndpoints(access, analytics)),
     },
+    rateLimit: [
+      {
+        pathMatcher: (path) => path.startsWith(`${SETUP_PATH}/`),
+        window: 60,
+        max: 10,
+      },
+    ],
     ...((auditLog || analytics) && {
       schema: {
         ...(auditLog && auditLogSchema),
