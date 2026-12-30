@@ -4,7 +4,7 @@ A self-hosted admin dashboard for [Better Auth](https://better-auth.com). Add on
 
 - **Your data stays with you.** No hosted service, API key or telemetry.
 - **Works where Better Auth works.** Next.js, Hono, Express, Cloudflare Workers and others need no adapter.
-- **No migration.** It uses the tables you already have. Only the optional audit log adds one.
+- **No migration.** It uses the tables you already have. Only the optional audit log and analytics add some.
 - **Free and open source** under the MIT license.
 
 ![Overview with user figures, a sign-up chart and a list of things that need attention](https://raw.githubusercontent.com/Tranthanh98/better-auth-dashboard/master/packages/express-adapter/images/overview.png)
@@ -52,6 +52,7 @@ UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
 - **Organizations:** view and manage every organization, including those you do not belong to
 - **Members and invitations:** change roles, remove members, invite, cancel
 - **Audit log (optional):** see which admin did what, and when
+- **Analytics (optional):** sign-ins, weekly active users, retention, last seen and a world map of your users
 - **Quick search:** press `⌘K` or `Ctrl K` to find a user, organization or page
 - **Your look:** light and dark mode, your logo, color and corner radius
 
@@ -74,6 +75,7 @@ adminDashboard({
 | `loginUrl` | none | Your login page. Visitors without a session go there with a `callbackURL` query parameter. By default, the dashboard shows an email and password form. |
 | `organizationManagerRoles` | `["admin"]` | Roles that can change any organization. Other dashboard admins can only view them. |
 | `auditLog` | `false` | Records what admins do. See [Audit log](#audit-log). |
+| `analytics` | `false` | Counts sign-ins, active users and countries. See [Analytics](#analytics). |
 
 Set `loginUrl` if your admins use social login, passkeys or two-factor authentication. The built-in form only supports email and password.
 
@@ -139,6 +141,44 @@ Good to know:
 - Not recorded: sign-ins, what an admin does while impersonating a user, and server code that calls `auth.api` without a session.
 - Anyone with direct access to your database can change entries.
 
+## Analytics
+
+```ts
+adminDashboard({ analytics: true });
+```
+
+This adds two small tables, `adminMetric` and `adminUserActivity`. Create them with the same commands as for the [audit log](#audit-log). Figures are collected from then on: earlier days stay blank, and retention needs about three weeks.
+
+The world map needs to know where a country comes from. Choose one:
+
+```ts
+// Cloudflare
+adminDashboard({ analytics: { countryHeader: "cf-ipcountry" } });
+
+// Vercel
+adminDashboard({ analytics: { countryHeader: "x-vercel-ip-country" } });
+
+// Your own server, with a GeoIP database of your choice
+adminDashboard({ analytics: { getCountry: (ip) => lookup(ip) } });
+```
+
+Only set `countryHeader` if all traffic goes through that CDN. Otherwise visitors can send the header themselves.
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `enabled` | `true` | Turn collection on or off, for example per environment. |
+| `countryHeader` | none | Request header with a two-letter country code. |
+| `getCountry` | none | Function that returns the two-letter country code of an IP address. It can be async and is given up after 1 second. |
+
+Good to know:
+
+- **What is stored:** daily and weekly totals and, for each user, the latest activity and country. IP addresses are not stored. This is personal data, so mention it in your privacy policy.
+- **What counts:** every new session is a sign-in. A user is active when a session is created or refreshed, which Better Auth does at most once a day by default. "Last seen" can therefore be about a day old. Impersonation is not counted.
+- **Days and weeks** are in UTC, and weeks start on Monday.
+- **A failure never blocks a sign-in.** It is logged on the server.
+- **Deleted users** are removed from the country figures if you delete them through Better Auth, but not if you delete them directly in the database.
+- **Borders** come from [Natural Earth](https://www.naturalearthdata.com) and are not a statement on any territory.
+
 ## Security
 
 - Access follows the admin plugin: users with a role in `adminRoles`, or listed in `adminUserIds`.
@@ -146,7 +186,7 @@ Good to know:
 - The user list also needs the `user: ["list"]` permission from the admin plugin.
 - Organization changes need a role in `organizationManagerRoles`, or an ID in `adminUserIds`.
 - Your `organizationHooks` and organization limits still apply. If the admin is not a member, hooks that expect a `member` receive a temporary one with the owner role.
-- The overview, including its figures, also needs the `user: ["list"]` permission.
+- The overview, including analytics, also needs the `user: ["list"]` permission.
 - The last owner of an organization cannot be removed or demoted.
 - The page is public, but contains no user data. It cannot be embedded in a frame and only runs its own scripts.
 

@@ -6,6 +6,7 @@
 
 - Redesigned interface with light and dark mode, a top menu and a layout for phones.
 - Overview page with user growth, sign-up times, sign-in methods, active sessions and a list of things that need attention.
+- Optional analytics: sign-ins, weekly active users, retention, last seen and a world map. Turn it on with `analytics`. It adds the `adminMetric` and `adminUserActivity` tables.
 - `theme` option for the accent color, logo, corner radius and default color mode.
 - Quick search for users, organizations and pages with `⌘K` or `Ctrl K`.
 - Sign-in methods and organizations on the user page, and ban durations.

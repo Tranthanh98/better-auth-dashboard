@@ -35,7 +35,7 @@ Every feature must keep these true:
 - [ ] Two-factor status and passkeys
 - [ ] View and edit `additionalFields` of users, organizations and members
 - [x] Overview with sign-up charts and a list of things that need attention
-- [ ] Sign-ins, active users, retention and a world map, opt-in
+- [x] Sign-ins, active users, retention and a world map, opt-in
 - [ ] Bulk actions and CSV export for users
 - [ ] Teams inside organizations
 

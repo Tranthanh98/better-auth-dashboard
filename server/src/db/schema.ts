@@ -1,4 +1,4 @@
-import { boolean, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 // User table - extended with admin fields
 export const user = pgTable("user", {
@@ -124,6 +124,22 @@ export const invitation = pgTable("invitation", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .$defaultFn(() => new Date()),
+});
+
+// Analytics of the dashboard plugin
+export const adminMetric = pgTable("admin_metric", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  value: integer("value").notNull(),
+});
+
+export const adminUserActivity = pgTable("admin_user_activity", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().unique(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull(),
+  activeWeek: integer("active_week").notNull(),
+  country: text("country"),
+  version: integer("version").notNull(),
 });
 
 // Audit log of the dashboard plugin

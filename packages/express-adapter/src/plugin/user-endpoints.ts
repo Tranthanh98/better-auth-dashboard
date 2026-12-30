@@ -1,31 +1,18 @@
-import { APIError, createAuthEndpoint, createAuthMiddleware } from "better-auth/api";
+import { createAuthEndpoint } from "better-auth/api";
 import type { Member, Organization } from "better-auth/plugins/organization";
 import * as z from "zod";
 import {
   getPluginOptions,
+  listUsersMiddleware,
   type AdminUser,
   type createAccessMiddleware,
-  type DashboardAccess,
 } from "./access.js";
+import { getLastActivity } from "./analytics.js";
 import { createUserFilter, USER_STATUSES } from "./user-filter.js";
 
 const MAX_ORGANIZATIONS = 100;
 
 type UserRow = AdminUser & { banReason?: string | null };
-
-/**
- * Apps can give an admin role limited permissions in the admin plugin. These
- * endpoints return the same data as its user list, so they follow that rule.
- */
-export const listUsersMiddleware = createAuthMiddleware(async (ctx) => {
-  const { access } = ctx.context as unknown as { access?: DashboardAccess };
-  if (!access?.canListUsers) {
-    throw new APIError("FORBIDDEN", {
-      code: "USER_LIST_DENIED",
-      message: "Your role cannot list users",
-    });
-  }
-});
 
 function toUser(user: UserRow) {
   return {
@@ -44,7 +31,8 @@ function toUser(user: UserRow) {
 }
 
 export function createUserEndpoints(
-  access: ReturnType<typeof createAccessMiddleware>
+  access: ReturnType<typeof createAccessMiddleware>,
+  { hasAnalytics }: { hasAnalytics: boolean }
 ) {
   const use = [access, listUsersMiddleware];
 
@@ -78,7 +66,23 @@ export function createUserEndpoints(
           }),
           ctx.context.adapter.count({ model: "user", where }),
         ]);
-        return ctx.json({ users: users.map(toUser), total, limit, offset });
+        const activity = hasAnalytics
+          ? await getLastActivity(
+              ctx.context,
+              users.map((user) => String(user.id))
+            )
+          : null;
+        return ctx.json({
+          users: users.map((user) => ({
+            ...toUser(user),
+            ...(activity && {
+              lastSeenAt: activity.get(String(user.id))?.lastSeenAt ?? null,
+            }),
+          })),
+          total,
+          limit,
+          offset,
+        });
       }
     ),
 
@@ -90,7 +94,7 @@ export function createUserEndpoints(
         const where = [{ field: "userId", value: ctx.query.userId }];
         const hasOrganizations =
           getPluginOptions(ctx.context, "organization") !== null;
-        const [accounts, members] = await Promise.all([
+        const [accounts, members, activity] = await Promise.all([
           adapter.findMany<{ providerId: string }>({
             model: "account",
             where,
@@ -103,6 +107,9 @@ export function createUserEndpoints(
                 limit: MAX_ORGANIZATIONS,
               })
             : [],
+          hasAnalytics
+            ? getLastActivity(ctx.context, [ctx.query.userId])
+            : null,
         ]);
         const organizations = members.length
           ? await adapter.findMany<Organization>({
@@ -118,6 +125,10 @@ export function createUserEndpoints(
             })
           : [];
         return ctx.json({
+          activity: activity && {
+            lastSeenAt: activity.get(ctx.query.userId)?.lastSeenAt ?? null,
+            country: activity.get(ctx.query.userId)?.country ?? null,
+          },
           signInMethods: [
             ...new Set(accounts.map((account) => account.providerId)),
           ],

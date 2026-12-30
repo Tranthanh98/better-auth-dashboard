@@ -2,11 +2,12 @@ import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { worldMap } from "./world-map-plugin";
 
-// The npm package embeds this build, so it must stay one script and one
-// stylesheet. See packages/express-adapter/scripts/embed-ui.mjs.
+// The npm package embeds this build: one stylesheet, one main script and the
+// scripts it loads on demand. See packages/express-adapter/scripts/embed-ui.mjs.
 export default defineConfig({
-  plugins: [tailwindcss(), react()],
+  plugins: [tailwindcss(), react(), worldMap()],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./app", import.meta.url)) },
   },

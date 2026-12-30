@@ -19,6 +19,7 @@ interface SetupOptions {
   dashboard?: AdminDashboardOptions;
   session?: BetterAuthOptions["session"];
   plugins?: BetterAuthOptions["plugins"];
+  secondaryStorage?: BetterAuthOptions["secondaryStorage"];
 }
 
 export interface TestResponse {
@@ -140,6 +141,7 @@ export async function setup(options: SetupOptions = {}) {
     emailAndPassword: { enabled: true },
     rateLimit: { enabled: false },
     session: options.session,
+    secondaryStorage: options.secondaryStorage,
     // Better Auth turns this check off in test environments. Keep it as in production.
     advanced: { disableOriginCheck: false },
     plugins,
@@ -150,7 +152,7 @@ export async function setup(options: SetupOptions = {}) {
   async function request(
     method: "GET" | "POST",
     path: string,
-    init: { user?: TestUser; data?: Record<string, any>; origin?: string } = {}
+    init: { user?: TestUser; data?: Record<string, any>; origin?: string; headers?: Record<string, string> } = {}
   ): Promise<TestResponse & { cookie: string }> {
     const url = new URL(`${ORIGIN}/api/auth${path}`);
     if (method === "GET") {
@@ -165,6 +167,7 @@ export async function setup(options: SetupOptions = {}) {
           origin: init.origin ?? ORIGIN,
           ...(method === "POST" ? { "content-type": "application/json" } : {}),
           ...(init.user ? { cookie: init.user.cookie } : {}),
+          ...init.headers,
         },
         body: method === "POST" ? JSON.stringify(init.data ?? {}) : undefined,
       })

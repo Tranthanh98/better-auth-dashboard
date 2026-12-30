@@ -10,5 +10,15 @@ export const auth = betterAuth({
   baseURL: process.env.BETTER_AUTH_URL || "http://localhost:3000",
   trustedOrigins: [process.env.CORS_ORIGIN || "http://localhost:5173"],
   emailAndPassword: { enabled: true },
-  plugins: [admin(), organization(), adminDashboard({ auditLog: true })],
+  plugins: [
+    admin(),
+    organization(),
+    adminDashboard({
+      auditLog: true,
+      analytics: {
+        // A real app uses a GeoIP database here, or `countryHeader` behind a CDN.
+        getCountry: () => process.env.DEMO_COUNTRY,
+      },
+    }),
+  ],
 });

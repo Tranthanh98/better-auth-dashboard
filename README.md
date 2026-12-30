@@ -36,6 +36,8 @@ pnpm server:dev
 
 Open http://localhost:3000/api/auth/dashboard and sign in with the account that `server:setup` printed.
 
+To fill the charts and the world map, run `pnpm db:demo`. It adds 3,000 made-up users and three months of activity to your local database, and resets its analytics. Run it again to bring the dates up to date.
+
 To work on the UI with hot reload, run `pnpm client:dev` next to the server and open http://localhost:5173.
 
 | Command | Purpose |

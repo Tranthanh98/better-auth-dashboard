@@ -18,6 +18,26 @@ export function formatDateTime(date: DateValue) {
   });
 }
 
+/** For days and weeks that the server counts in UTC. */
+export function formatUtcDay(date: DateValue, withYear = false) {
+  return new Date(date).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(withYear && { year: "numeric" }),
+    timeZone: "UTC",
+  });
+}
+
+const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
+
+export function getCountryName(code: string) {
+  try {
+    return countryNames.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
 export function formatNumber(value: number) {
   return value.toLocaleString("en-US");
 }

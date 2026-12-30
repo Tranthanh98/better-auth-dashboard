@@ -8,6 +8,14 @@ import {
   getUserRoles,
 } from "./access.js";
 import {
+  analyticsSchema,
+  createAnalyticsEndpoints,
+  createAnalyticsHooks,
+  hasCountrySource,
+  resolveAnalyticsOptions,
+  type AnalyticsOptions,
+} from "./analytics.js";
+import {
   auditLogSchema,
   createAuditLogEndpoints,
   createAuditLogHooks,
@@ -48,9 +56,16 @@ export interface AdminDashboardOptions {
    * @default false
    */
   auditLog?: boolean | AuditLogOptions;
+  /**
+   * Counts sign-ins, active users, returning users and, if you say where they
+   * come from, countries. It adds the `adminMetric` and `adminUserActivity`
+   * tables, so run Better Auth's migration after turning it on.
+   * @default false
+   */
+  analytics?: boolean | AnalyticsOptions;
 }
 
-export type { AuditLogOptions, ThemeOptions };
+export type { AnalyticsOptions, AuditLogOptions, ThemeOptions };
 
 /**
  * The endpoints only serve the dashboard, so they are left out of the type.
@@ -94,6 +109,7 @@ export const adminDashboard = (
   validateTheme(options.theme);
   const managerRoles = options.organizationManagerRoles ?? ["admin"];
   const auditLog = resolveAuditLogOptions(options.auditLog);
+  const analytics = resolveAnalyticsOptions(options.analytics);
   const access = createAccessMiddleware({
     managerRoles: managerRoles.map((role) => role.trim()),
     viewerRoles: auditLog?.viewerRoles ?? [],
@@ -107,6 +123,10 @@ export const adminDashboard = (
           'adminDashboard requires the admin plugin. Add admin() from "better-auth/plugins" to your plugins.'
         );
       }
+      if (!analytics) return;
+      return {
+        options: { databaseHooks: createAnalyticsHooks(analytics, context) },
+      };
     },
     endpoints: {
       ...createUiEndpoints({
@@ -140,6 +160,9 @@ export const adminDashboard = (
             canListUsers,
             isImpersonated,
             canViewAuditLog: auditLog !== null && canViewAuditLog,
+            analytics: analytics && {
+              hasCountries: hasCountrySource(analytics),
+            },
             userRoles: getUserRoles(ctx.context),
             organizations: organization && {
               canManage: canManageOrganizations,
@@ -157,15 +180,19 @@ export const adminDashboard = (
           });
         }
       ),
-      ...createUserEndpoints(access),
+      ...createUserEndpoints(access, { hasAnalytics: analytics !== null }),
       ...createOverviewEndpoints(access, { hasAuditLog: auditLog !== null }),
       ...createOrganizationEndpoints(access),
       ...(auditLog && createAuditLogEndpoints(access, auditLog)),
+      ...(analytics && createAnalyticsEndpoints(access, analytics)),
     },
-    ...(auditLog && {
-      schema: auditLogSchema,
-      hooks: createAuditLogHooks(auditLog),
+    ...((auditLog || analytics) && {
+      schema: {
+        ...(auditLog && auditLogSchema),
+        ...(analytics && analyticsSchema),
+      },
     }),
+    ...(auditLog && { hooks: createAuditLogHooks(auditLog) }),
   } satisfies BetterAuthPlugin;
   return plugin;
 };

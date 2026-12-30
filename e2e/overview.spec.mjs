@@ -66,3 +66,22 @@ test("the color mode is remembered", async ({ page, asAdmin }) => {
   await page.reload();
   expect(await getBackground()).toBe("rgb(10, 10, 10)");
 });
+
+test("the map and the list show where users are", async ({ page, createUser, signIn }) => {
+  const admin = await createUser("Admin", "admin");
+  // Not used by other tests, which share the server.
+  await page.setExtraHTTPHeaders({ "x-test-country": "AU" });
+  await signIn(admin.email);
+  const map = page.getByRole("img", { name: /World map/ });
+  await map.locator("[data-country=AU]").hover();
+  await expect(page.getByText("1 user", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Top countries" })).toContainText("Australia");
+  await expect(page.getByRole("region", { name: "Weekly retention" })).toContainText(
+    "needs more time"
+  );
+  await page.getByRole("button", { name: "Sign-ins" }).click();
+  await expect(page.getByRole("img", { name: /^Sign-ins, / })).toBeVisible();
+
+  await page.goto(`${DASHBOARD}/users/${admin.id}`);
+  await expect(page.getByText("Australia")).toBeVisible();
+});

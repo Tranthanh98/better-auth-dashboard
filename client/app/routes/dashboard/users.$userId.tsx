@@ -22,6 +22,7 @@ import {
   formatDate,
   formatDateTime,
   formatRelative,
+  getCountryName,
   getProviderName,
 } from "../../lib/format";
 import { getErrorMessage, useQuery } from "../../lib/hooks";
@@ -329,6 +330,19 @@ function Account({ user, summary }: { user: User; summary: UserSummary | null })
             summary.signInMethods.map(getProviderName).join(", ") || "None",
           ] as [string, ReactNode],
         ]
+      : []),
+    ...(summary?.activity
+      ? ([
+          [
+            "Last seen",
+            summary.activity.lastSeenAt
+              ? formatRelative(summary.activity.lastSeenAt)
+              : "Not recorded",
+          ],
+          ...(summary.activity.country
+            ? [["Country", getCountryName(summary.activity.country)]]
+            : []),
+        ] as [string, ReactNode][])
       : []),
     ["Joined", formatDateTime(user.createdAt)],
     ["Updated", formatDateTime(user.updatedAt)],

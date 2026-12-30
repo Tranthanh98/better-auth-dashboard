@@ -7,6 +7,7 @@
     "client:dev": "pnpm --filter client dev",
     "db:up": "docker compose up -d --wait",
     "server:setup": "pnpm --filter better-auth-admin build && pnpm --filter server db:push && pnpm --filter server db:seed",
+    "db:demo": "pnpm --filter server db:demo",
     "server:dev": "pnpm --filter better-auth-admin build && pnpm --filter server dev",
     "build": "pnpm --filter better-auth-admin build",
     "test": "pnpm --filter better-auth-admin test",

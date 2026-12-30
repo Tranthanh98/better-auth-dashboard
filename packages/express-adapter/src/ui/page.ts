@@ -14,7 +14,10 @@ export interface PageOptions {
 const DEFAULT_TITLE = "Better Auth Admin";
 
 const files = new Map([
-  [ui.script.name, { ...ui.script, type: "text/javascript; charset=utf-8" }],
+  ...[ui.script, ...ui.chunks].map(
+    (file) =>
+      [file.name, { ...file, type: "text/javascript; charset=utf-8" }] as const
+  ),
   [ui.style.name, { ...ui.style, type: "text/css; charset=utf-8" }],
 ]);
 

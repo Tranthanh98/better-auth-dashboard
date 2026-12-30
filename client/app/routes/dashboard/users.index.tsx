@@ -22,7 +22,7 @@ import {
   fetchUsers,
   type UserStatus as StatusFilter,
 } from "../../lib/dashboard-api";
-import { formatDate } from "../../lib/format";
+import { formatDate, formatRelative } from "../../lib/format";
 import { useDebounced, useListState, useQuery } from "../../lib/hooks";
 
 const PAGE_SIZE = 20;
@@ -41,6 +41,7 @@ const LINKED_FILTERS: typeof FILTERS = [
 
 export default function UsersListPage() {
   const access = useAccess();
+  const columns = access.analytics ? 5 : 4;
   const list = useListState<"email" | "name" | "createdAt">("createdAt");
   const search = useDebounced(list.search.trim());
   const [params, setParams] = useSearchParams();
@@ -105,6 +106,7 @@ export default function UsersListPage() {
               </SortHeader>
               <TableHead>Status</TableHead>
               <TableHead>Role</TableHead>
+              {access.analytics && <TableHead>Last seen</TableHead>}
               <SortHeader field="createdAt" list={list}>
                 Joined
               </SortHeader>
@@ -132,15 +134,22 @@ export default function UsersListPage() {
                   <UserStatus user={user} />
                 </TableCell>
                 <TableCell>{user.role || "user"}</TableCell>
+                {access.analytics && (
+                  <TableCell className="text-muted-foreground">
+                    {user.lastSeenAt
+                      ? formatRelative(user.lastSeenAt)
+                      : "Not recorded"}
+                  </TableCell>
+                )}
                 <TableCell className="text-muted-foreground">
                   {formatDate(user.createdAt)}
                 </TableCell>
               </TableRow>
             ))}
             {data?.users.length === 0 && (
-              <TableMessage columns={4}>No users found</TableMessage>
+              <TableMessage columns={columns}>No users found</TableMessage>
             )}
-            {!data && !error && <TableMessage columns={4}>Loading…</TableMessage>}
+            {!data && !error && <TableMessage columns={columns}>Loading…</TableMessage>}
           </TableBody>
         </Table>
         <Pagination

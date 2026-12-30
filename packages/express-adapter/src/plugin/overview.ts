@@ -1,9 +1,12 @@
 import type { AuthContext, Where } from "better-auth";
 import { createAuthEndpoint } from "better-auth/api";
 import * as z from "zod";
-import { getPluginOptions, type createAccessMiddleware } from "./access.js";
+import {
+  getPluginOptions,
+  listUsersMiddleware,
+  type createAccessMiddleware,
+} from "./access.js";
 import { countFailedActions } from "./audit-log.js";
-import { listUsersMiddleware } from "./user-endpoints.js";
 import { countUsersByStatus, createUserFilter } from "./user-filter.js";
 import { countExpiringInvitations } from "./organization-store.js";
 
@@ -44,7 +47,7 @@ function createCache() {
   };
 }
 
-function countBetween(
+export function countBetween(
   context: AuthContext,
   model: Model,
   from: number,

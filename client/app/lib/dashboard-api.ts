@@ -12,6 +12,8 @@ export interface Access {
   canListUsers: boolean;
   canViewAuditLog: boolean;
   isImpersonated: boolean;
+  /** Null when the `analytics` option is off. */
+  analytics: { hasCountries: boolean } | null;
   userRoles: string[];
   organizations: {
     canManage: boolean;
@@ -47,12 +49,19 @@ interface UserQuery extends Page {
   sortDirection: SortDirection;
 }
 
+/** A day, or a week in a long range. Dates are UTC and `to` is included. */
+export interface Period {
+  from: string;
+  to: string;
+  /** Null for times before collection began. */
+  count: number | null;
+}
+
 /** Records created in the range and in the same number of days before it. */
 export interface Created {
   current: number;
   previous: number;
-  /** Days, or weeks in a long range. Dates are UTC and `to` is included. */
-  points: { from: string; to: string; count: number }[];
+  points: (Period & { count: number })[];
 }
 
 export interface Overview {
@@ -86,7 +95,20 @@ export interface AttentionItem {
   count: number;
 }
 
+export interface Analytics {
+  /** Null until something was recorded. */
+  startedAt: string | null;
+  /** `previous` is null when that period began before collection. */
+  signIns: { current: number; previous: number | null; points: Period[] };
+  activeUsers: Period[];
+  /** Users of a sign-up week who were active 1, 2, 3... weeks later. */
+  retention: { from: string; users: number; active: number[] }[];
+  countries: { code: string; count: number }[] | null;
+}
+
 export interface UserSummary {
+  /** Null without the `analytics` option. */
+  activity: { lastSeenAt: string | null; country: string | null } | null;
   signInMethods: string[];
   /** Null without the organization plugin. */
   organizations:
@@ -189,15 +211,22 @@ export async function fetchAccess(): Promise<Access | null> {
     canListUsers: true,
     canViewAuditLog: false,
     isImpersonated: false,
+    analytics: null,
     userRoles: ["user", "admin"],
     organizations: null,
     hasPlugin: false,
   };
 }
 
-export async function fetchUsers(access: Access, query: UserQuery) {
+/** `lastSeenAt` is only present with the `analytics` option. */
+export type ListedUser = User & { lastSeenAt?: string | null };
+
+export async function fetchUsers(
+  access: Access,
+  query: UserQuery
+): Promise<{ users: ListedUser[]; total: number }> {
   if (access.hasPlugin) {
-    return get<{ users: User[]; total: number }>("/users", query);
+    return get<{ users: ListedUser[]; total: number }>("/users", query);
   }
   const { search, status, ...page } = query;
   // Better Auth's own endpoint supports one search field and one filter.
@@ -223,6 +252,9 @@ export async function fetchUsers(access: Access, query: UserQuery) {
 
 export const fetchOverview = (days: number) =>
   get<Overview>("/overview", { days });
+
+export const fetchAnalytics = (days: number) =>
+  get<Analytics>("/analytics", { days });
 
 export const fetchAttention = () =>
   get<{ items: AttentionItem[] }>("/attention");

@@ -17,7 +17,7 @@ const config = {
   database: db,
   emailAndPassword: { enabled: true },
   rateLimit: { enabled: false },
-  plugins: [admin(), organization(), adminDashboard({ auditLog: true })],
+  plugins: [admin(), organization(), adminDashboard({ auditLog: true, analytics: { countryHeader: "x-test-country" } })],
 };
 await (await getMigrations(config)).runMigrations();
 const auth = betterAuth(config);

@@ -144,3 +144,17 @@ export const organizationManagerMiddleware = createAuthMiddleware(
     }
   }
 );
+
+/**
+ * Apps can give an admin role limited permissions in the admin plugin. These
+ * endpoints return the same data as its user list, so they follow that rule.
+ */
+export const listUsersMiddleware = createAuthMiddleware(async (ctx) => {
+  const { access } = ctx.context as unknown as { access?: DashboardAccess };
+  if (!access?.canListUsers) {
+    throw new APIError("FORBIDDEN", {
+      code: "USER_LIST_DENIED",
+      message: "Your role cannot list users",
+    });
+  }
+});

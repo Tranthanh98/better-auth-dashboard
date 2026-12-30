@@ -6,7 +6,7 @@ A spike against better-auth 1.7.32 with SQLite confirmed that:
 - a session made by impersonation has `impersonatedBy` set, so it can be left out;
 - the adapter rejects a duplicate value in a `unique` field and has `incrementOne`, an atomic counter update.
 
-Not yet confirmed: `incrementOne` in 1.7.0, the oldest supported version, and the hooks with secondary storage.
+The hooks also run with secondary storage (covered by a test). `incrementOne` and `runInBackgroundOrAwait` exist in the published 1.7.0 files; CI runs the tests on that version.
 
 ## Goals / Non-Goals
 
@@ -26,11 +26,12 @@ The adapter cannot group rows, and one row per sign-in grows without limit. Coun
 | `active:2026-12-28` | users active in the week that starts that Monday |
 | `retained:2026-11-09:3` | users who signed up in that week and were active 3 weeks later |
 | `country:VN` | users whose latest known country is this |
+| `started` | the first day of collection |
 
-`adminUserActivity`, one row per user: `userId` (unique), `lastSeenAt` (indexed), `lastActiveWeek`, `country` (optional)
+`adminUserActivity`, one row per user: `userId` (unique), `lastSeenAt`, `activeWeek`, `country` (optional), `version`
 
 - All days and weeks are UTC. Weeks start on Monday.
-- A user counts once per week: only the request that changes `lastActiveWeek` adds to the weekly counters, with a guarded update, so parallel requests do not count twice.
+- A user counts once per week: each change raises `version` and only succeeds if `version` is still the one that was read. So exactly one request sees each change of week or country, and parallel requests do not count twice.
 - When a country changes, one counter goes down and the other up. Deleting a user through Better Auth removes the row and lowers the country counter. Users deleted directly in the database leave a small error, which the docs mention.
 
 ### 2. What counts as active
@@ -60,7 +61,7 @@ An SVG drawn from Natural Earth 1:110m borders, converted when the package is bu
 
 - **Counters can drift** after a crash between two writes → acceptable for trends; documented
 - **An app forgets the migration** → sign-in still works, errors are logged and the page shows a setup notice. Better Auth's own schema check for Drizzle may still reject requests, as with the audit log
-- **Many sign-ins at once compete for one counter row** → measured in task 4.2; split the counter into several rows if it is slow
+- **Many sign-ins at once compete for one counter row** → measured on PostgreSQL: about 6 ms more per sign-in, 19 ms for the first one of a user in a week. With 50 at once and no password hashing, 360 to 660 sign-ins per second instead of 1,000. No need to split the counter
 
 ## Open Questions
 

@@ -97,7 +97,11 @@ describe("overview", () => {
     expect(body.organizations).toBeNull();
     expect(await getAttention(app)).toEqual({});
     const summary = await app.get("/user/summary", app.admin, { userId: app.owner.id });
-    expect(summary.body).toEqual({ signInMethods: ["credential"], organizations: null });
+    expect(summary.body).toEqual({
+      activity: null,
+      signInMethods: ["credential"],
+      organizations: null,
+    });
   });
 
   it("recognizes browsers", () => {

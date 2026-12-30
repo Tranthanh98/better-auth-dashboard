@@ -2,6 +2,7 @@ import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { Avatar } from "@/components/avatar";
+import { AnalyticsPanels } from "@/components/analytics-panels";
 import { BarList } from "@/components/charts/bar-list";
 import { Heatmap } from "@/components/charts/heatmap";
 import { TimeChart, type Point } from "@/components/charts/time-chart";
@@ -14,9 +15,11 @@ import { useAccess } from "../../contexts/auth-context";
 import { getActionLabel, STATUS_LABELS } from "../../lib/audit-log";
 import {
   auditLog,
+  fetchAnalytics,
   fetchAttention,
   fetchOverview,
   fetchUsers,
+  type Analytics,
   type AttentionItem,
   type Created,
   type Overview,
@@ -27,6 +30,7 @@ import {
   getProviderName,
 } from "../../lib/format";
 import { useQuery } from "../../lib/hooks";
+import { toPoints } from "../../lib/points";
 import { cn } from "../../lib/utils";
 
 const RANGES = [7, 30, 90];
@@ -58,10 +62,13 @@ plugins: [admin(), adminDashboard()]`}
 }
 
 function OverviewPage() {
-  const { canViewAuditLog } = useAccess();
+  const { canViewAuditLog, analytics: hasAnalytics } = useAccess();
   const [days, setDays] = useState(30);
   const { data, error, isLoading, reload } = useQuery(String(days), () =>
     fetchOverview(days)
+  );
+  const analytics = useQuery(String(days), async () =>
+    hasAnalytics ? fetchAnalytics(days) : null
   );
 
   return (
@@ -78,16 +85,25 @@ function OverviewPage() {
         }
       />
       {error && <ErrorMessage onRetry={reload}>{error}</ErrorMessage>}
+      {analytics.error && (
+        <ErrorMessage onRetry={analytics.reload}>{analytics.error}</ErrorMessage>
+      )}
       {data ? (
         <div
           aria-busy={isLoading}
           className={cn("grid gap-4", isLoading && "opacity-60")}
         >
-          <KeyFigures data={data} />
+          <KeyFigures data={data} analytics={analytics.data} />
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_21rem]">
-            <GrowthPanel data={data} />
+            <GrowthPanel data={data} analytics={analytics.data} />
             <AttentionPanel />
           </div>
+          {analytics.data && (
+            <AnalyticsPanels
+              data={analytics.data}
+              totalUsers={data.users.total}
+            />
+          )}
           <Breakdowns data={data} />
         </div>
       ) : (
@@ -101,10 +117,26 @@ function OverviewPage() {
   );
 }
 
-function KeyFigures({ data }: { data: Overview }) {
+/** "+12%", or null when there is nothing to compare with. */
+function getChange(current: number, previous: number | null) {
+  if (!previous) return null;
+  const percent = Math.round((current / previous - 1) * 100);
+  return { text: `${percent < 0 ? "" : "+"}${percent}%`, isDown: percent < 0 };
+}
+
+function KeyFigures({
+  data,
+  analytics,
+}: {
+  data: Overview;
+  analytics: Analytics | null;
+}) {
   const { users, organizations, sessions, days } = data;
   const { current, previous } = users.created;
-  const change = previous > 0 ? Math.round((current / previous - 1) * 100) : null;
+  const change = getChange(current, previous);
+  const versus = `vs previous ${days} days`;
+  const signIns = analytics?.signIns;
+  const signInChange = signIns && getChange(signIns.current, signIns.previous);
   const inRange = `in ${days} days`;
   const figures = [
     {
@@ -116,10 +148,21 @@ function KeyFigures({ data }: { data: Overview }) {
     {
       label: "New users",
       value: current,
-      delta: change === null ? null : `${change < 0 ? "" : "+"}${change}%`,
-      isDown: change !== null && change < 0,
-      note: change === null ? inRange : `vs previous ${days} days`,
+      delta: change?.text,
+      isDown: change?.isDown,
+      note: change ? versus : inRange,
     },
+    ...(signIns
+      ? [
+          {
+            label: "Sign-ins",
+            value: signIns.current,
+            delta: signInChange?.text,
+            isDown: signInChange?.isDown,
+            note: signInChange ? versus : inRange,
+          },
+        ]
+      : []),
     ...(organizations
       ? [
           {
@@ -136,7 +179,7 @@ function KeyFigures({ data }: { data: Overview }) {
   ];
   return (
     <Card>
-      <dl className="bg-border grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-px">
+      <dl className="bg-border grid grid-cols-2 gap-px lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none max-lg:[&>:last-child:nth-child(odd)]:col-span-2">
         {figures.map((figure) => (
           <div key={figure.label} className="bg-card px-4 py-3.5 sm:px-5">
             <dt className="text-muted-foreground">{figure.label}</dt>
@@ -149,7 +192,11 @@ function KeyFigures({ data }: { data: Overview }) {
                   <span
                     className={cn(
                       "font-medium",
-                      figure.isDown ? "text-destructive" : "text-success"
+                      figure.isDown
+                        ? "text-destructive"
+                        : figure.delta === "+0"
+                          ? "text-muted-foreground"
+                          : "text-success"
                     )}
                   >
                     {figure.delta}{" "}
@@ -165,33 +212,14 @@ function KeyFigures({ data }: { data: Overview }) {
   );
 }
 
-function formatDay(date: string) {
-  return new Date(date).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-}
-
-function toPoints(created: Created): Point[] {
-  return created.points.map(({ from, to, count }) => {
-    const [start, end] = [formatDay(from), formatDay(to)];
-    return {
-      date: start,
-      label: start === end ? start : `${start} to ${end}`,
-      value: count,
-    };
-  });
-}
-
 /** The total at the end of each period, counted back from today's total. */
 function toTotals(created: Created, total: number): Point[] {
   let rest = total;
-  return toPoints(created)
+  return toPoints(created.points)
     .reverse()
     .map((point) => {
       const value = rest;
-      rest -= point.value;
+      rest -= point.value ?? 0;
       return { ...point, value };
     })
     .reverse();
@@ -200,21 +228,32 @@ function toTotals(created: Created, total: number): Point[] {
 const METRICS = {
   users: "New users",
   total: "Total users",
+  signIns: "Sign-ins",
   organizations: "New organizations",
 };
 
-function GrowthPanel({ data }: { data: Overview }) {
+function GrowthPanel({
+  data,
+  analytics,
+}: {
+  data: Overview;
+  analytics: Analytics | null;
+}) {
   const [metric, setMetric] = useState<keyof typeof METRICS>("users");
   const [view, setView] = useState<"chart" | "table">("chart");
   const { users, organizations } = data;
   const points =
     metric === "organizations" && organizations
-      ? toPoints(organizations.created)
+      ? toPoints(organizations.created.points)
       : metric === "total"
         ? toTotals(users.created, users.total)
-        : toPoints(users.created);
+        : metric === "signIns" && analytics
+          ? toPoints(analytics.signIns.points)
+          : toPoints(users.created.points);
   const metrics = (Object.keys(METRICS) as (keyof typeof METRICS)[]).filter(
-    (name) => name !== "organizations" || organizations
+    (name) =>
+      (name !== "organizations" || organizations) &&
+      (name !== "signIns" || analytics)
   );
 
   return (
@@ -223,14 +262,14 @@ function GrowthPanel({ data }: { data: Overview }) {
       className="bg-card min-w-0 overflow-hidden rounded-lg border"
     >
       <div className="bg-muted flex flex-wrap items-center justify-between gap-x-3 border-b px-1.5">
-        <div role="group" aria-label="Metric" className="flex flex-wrap">
+        <div role="group" aria-label="Metric" className="flex max-w-full overflow-x-auto">
           {metrics.map((name) => (
             <button
               key={name}
               type="button"
               aria-pressed={metric === name}
               onClick={() => setMetric(name)}
-              className="text-muted-foreground hover:text-foreground aria-pressed:border-brand aria-pressed:text-foreground -mb-px h-12 border-b-2 border-transparent px-2.5 focus-visible:-outline-offset-2 aria-pressed:font-medium"
+              className="text-muted-foreground hover:text-foreground aria-pressed:border-brand aria-pressed:text-foreground h-12 border-b-2 border-transparent px-2.5 whitespace-nowrap focus-visible:-outline-offset-2 aria-pressed:font-medium"
             >
               {METRICS[name]}
             </button>

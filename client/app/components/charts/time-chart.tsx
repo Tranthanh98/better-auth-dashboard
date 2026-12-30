@@ -14,8 +14,11 @@ export interface Point {
   date: string;
   /** The full period for the tooltip and the table. */
   label: string;
-  value: number;
+  /** Null when there is no data for the period. */
+  value: number | null;
 }
+
+const NO_DATA = "Not collected";
 
 /** Round axis steps. A line may start above zero; bars never do. */
 export function getTicks(values: number[], startsAtZero: boolean) {
@@ -59,7 +62,7 @@ export function TimeChart({
               <TableRow key={point.label}>
                 <TableCell>{point.label}</TableCell>
                 <TableCell className="text-right font-mono text-[13px]">
-                  {formatNumber(point.value)}
+                  {point.value === null ? NO_DATA : formatNumber(point.value)}
                 </TableCell>
               </TableRow>
             ))}
@@ -69,14 +72,15 @@ export function TimeChart({
     );
   }
 
-  const values = points.map((point) => point.value);
+  const values = points.flatMap((point) => point.value ?? []);
+  if (values.length === 0) values.push(0);
   const ticks = getTicks(values, type === "bar");
   const bottom = ticks[0];
   const height = ticks[ticks.length - 1] - bottom;
   const toY = (value: number) => ((value - bottom) / height) * 100;
   const toX = (index: number) => ((index + 0.5) / points.length) * 100;
   const line = points
-    .map((point, index) => `${index ? "L" : "M"}${toX(index)} ${100 - toY(point.value)}`)
+    .map((point, index) => `${index ? "L" : "M"}${toX(index)} ${100 - toY(point.value ?? 0)}`)
     .join("");
   const last = points.length - 1;
   const active = hovered !== null ? points[hovered] : undefined;
@@ -129,13 +133,13 @@ export function TimeChart({
               {type === "bar" ? (
                 <div
                   className="bg-brand w-[calc(100%-4px)] max-w-6 rounded-t-[4px]"
-                  style={{ height: `${toY(point.value)}%` }}
+                  style={{ height: `${toY(point.value ?? 0)}%` }}
                 />
               ) : (
                 index === (hovered ?? last) && (
                   <span
                     className="bg-brand ring-background absolute left-1/2 size-2.5 -translate-x-1/2 translate-y-1/2 rounded-full ring-2"
-                    style={{ bottom: `${toY(point.value)}%` }}
+                    style={{ bottom: `${toY(point.value ?? 0)}%` }}
                   />
                 )
               )}
@@ -150,7 +154,9 @@ export function TimeChart({
               transform: `translateX(-${toX(hovered!)}%)`,
             }}
           >
-            <p className="text-base font-semibold">{formatNumber(active.value)}</p>
+            <p className="text-base font-semibold">
+              {active.value === null ? NO_DATA : formatNumber(active.value)}
+            </p>
             <p className="text-muted-foreground text-[13px]">{active.label}</p>
           </div>
         )}
