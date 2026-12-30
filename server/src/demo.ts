@@ -217,13 +217,19 @@ if (!admin) {
   throw new Error('No admin found. Run "pnpm server:setup" first');
 }
 const ACTIONS = ["user.ban", "user.unban", "user.set-password", "user.revoke-sessions", "user.update"];
-const auditLog = Array.from({ length: 80 }, (_, index) => {
+const adminActions = Array.from({ length: 80 }, (_, index) => {
   const target = pick(users);
   const action = pick(ACTIONS);
   const isFailed = index % 20 === 0;
+  const id = `${PREFIX}log-${index}`;
+  const createdAt = new Date(now - (index * 7 + random() * 6) * HOUR);
   return {
-    id: `${PREFIX}log-${index}`,
-    createdAt: new Date(now - (index * 7 + random() * 6) * HOUR),
+    id,
+    createdAt,
+    lastAt: createdAt,
+    attempts: 1,
+    mergeKey: id,
+    category: "admin",
     action,
     status: isFailed ? "failed" : "success",
     errorCode: isFailed ? "USER_NOT_FOUND" : null,
@@ -234,6 +240,43 @@ const auditLog = Array.from({ length: 80 }, (_, index) => {
     targetLabel: target.email,
     ipAddress: "203.0.113.10",
     details: action === "user.ban" ? JSON.stringify({ reason: "Spam" }) : null,
+  };
+});
+const EVENTS: [action: string, details: Record<string, string> | null][] = [
+  ["sign-in", { method: "email" }],
+  ["sign-in", { method: "google" }],
+  ["sign-in", { method: "two-factor" }],
+  ["sign-in-failed", { method: "email" }],
+  ["change-password", null],
+  ["enable-two-factor", null],
+  ["link", { provider: "github" }],
+];
+const accountEvents = Array.from({ length: 200 }, (_, index) => {
+  const id = `${PREFIX}event-${index}`;
+  // The first entries show an attack on one account and on unknown ones.
+  const isAttack = index < 2;
+  const user = index === 1 ? null : pick(users);
+  const [event, details] = isAttack ? EVENTS[3] : pick(EVENTS);
+  const isFailed = event === "sign-in-failed";
+  const attempts = isAttack ? 40 + index * 85 : isFailed ? 1 + Math.floor(random() * 3) : 1;
+  const createdAt = new Date(now - (1 + index * 2 + random()) * HOUR);
+  return {
+    id,
+    createdAt,
+    lastAt: new Date(createdAt.getTime() + (attempts - 1) * 20_000),
+    attempts,
+    mergeKey: id,
+    category: "account",
+    action: `account.${event}`,
+    status: isFailed ? "failed" : "success",
+    errorCode: isFailed ? "INVALID_EMAIL_OR_PASSWORD" : null,
+    actorId: user?.id,
+    actorLabel: user?.email,
+    targetType: user && "user",
+    targetId: user?.id,
+    targetLabel: user?.email,
+    ipAddress: `198.51.100.${1 + Math.floor(random() * 250)}`,
+    details: details && JSON.stringify(details),
   };
 });
 
@@ -265,7 +308,7 @@ await db.transaction(async (tx) => {
     schema.adminMetric,
     [...metrics].map(([key, value]) => ({ id: `${PREFIX}${key}`, key, value }))
   );
-  await insert(schema.adminAuditLog, auditLog);
+  await insert(schema.adminAuditLog, [...adminActions, ...accountEvents]);
 });
 
 console.log(

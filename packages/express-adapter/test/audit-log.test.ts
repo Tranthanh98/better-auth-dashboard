@@ -250,6 +250,10 @@ describe("reading", () => {
       action: "user.ban",
       status: "success",
       createdAt: new Date(Date.now() - daysAgo * 86_400_000),
+      category: "admin",
+      attempts: 1,
+      lastAt: new Date(),
+      mergeKey: id,
       ...values,
     };
     const columns = Object.keys(row);
@@ -311,7 +315,7 @@ describe("reading", () => {
     });
     expect(response.body).toMatchObject({ rows: 1, isTruncated: false });
     const [header, row] = response.body.csv.split("\r\n");
-    expect(header).toMatch(/^createdAt,action,status/);
+    expect(header).toMatch(/^createdAt,category,action,status/);
     expect(row).toContain(`"'=HYPERLINK(1)"`);
     expect(row).toContain('"{""reason"":""a \\""quote\\"", and comma""}"');
     expect((await getEntries(app))[0]).toMatchObject({

@@ -19,12 +19,19 @@ import {
   type createAccessMiddleware,
   type DashboardAccess,
 } from "./access.js";
+import { createUnless } from "./create-unless.js";
 import { auditActions, type AuditDescription } from "./audit-actions.js";
 
 const MODEL = "adminAuditLog";
 const DAY = 24 * 60 * 60 * 1000;
 /** Share of recorded actions that also delete expired entries. */
 const CLEANUP_RATE = 0.01;
+const HOUR = 60 * 60 * 1000;
+const ACCOUNT_EVENT_DAYS = 90;
+/** Failed sign-ins of one account in 24 hours that need attention. */
+const MANY_FAILURES = 10;
+const FAILED_SIGN_IN = "account.sign-in-failed";
+const MAX_FAILURE_ROWS = 1000;
 const MAX_EXPORT_ROWS = 10_000;
 /** Indexed text columns hold 255 characters on MySQL. */
 const MAX_TEXT_LENGTH = 255;
@@ -50,17 +57,42 @@ export interface AuditLogOptions {
    * @default ["admin"]
    */
   viewerRoles?: string[];
+  /**
+   * Also records what happens to user accounts: sign-ins, failed sign-ins,
+   * sign-ups, and changes to passwords, emails and other ways to sign in.
+   * @default false
+   */
+  accountEvents?: boolean | AccountEventOptions;
+}
+
+export interface AccountEventOptions {
+  /**
+   * Set to `false` to record only failed sign-ins, for apps with many users.
+   * @default true
+   */
+  successfulSignIns?: boolean;
+  /**
+   * Days to keep account events. Admin actions follow `auditLog.retentionDays`.
+   * @default 90
+   */
+  retentionDays?: number;
 }
 
 export interface AuditLogConfig {
   ignoreErrors: boolean;
   retentionDays: number | null;
   viewerRoles: string[];
+  accountEvents: { successfulSignIns: boolean; retentionDays: number } | null;
 }
+
+const CATEGORIES = ["admin", "account"] as const;
+type Category = (typeof CATEGORIES)[number];
 
 interface AuditLogEntry {
   id: string;
   createdAt: Date;
+  /** Actions of admins, or events of user accounts. */
+  category: Category;
   action: string;
   /** Stays "started" if the server stopped before the result was known. */
   status: "started" | "success" | "failed";
@@ -74,12 +106,19 @@ interface AuditLogEntry {
   ipAddress?: string | null;
   userAgent?: string | null;
   details?: string | null;
+  /** Failed sign-ins of an account within an hour share an entry. */
+  attempts: number;
+  /** Time of the latest attempt. */
+  lastAt: Date;
+  /** Unique. Random for entries that are never combined. */
+  mergeKey: string;
 }
 
 export const auditLogSchema = {
   [MODEL]: {
     fields: {
       createdAt: { type: "date", required: true, index: true },
+      category: { type: "string", required: true },
       action: { type: "string", required: true },
       status: { type: "string", required: true },
       errorCode: { type: "string", required: false },
@@ -91,6 +130,9 @@ export const auditLogSchema = {
       ipAddress: { type: "string", required: false },
       userAgent: { type: "string", required: false },
       details: { type: "string", required: false },
+      attempts: { type: "number", required: true },
+      lastAt: { type: "date", required: true },
+      mergeKey: { type: "string", required: true, unique: true },
     },
   },
 } satisfies BetterAuthPlugin["schema"];
@@ -104,14 +146,18 @@ export function resolveAuditLogOptions(
     ignoreErrors = true,
     retentionDays,
     viewerRoles = ["admin"],
+    accountEvents = false,
   } = options === true ? {} : options;
-  if (
-    retentionDays !== undefined &&
-    !(Number.isFinite(retentionDays) && retentionDays > 0)
-  ) {
-    throw new BetterAuthError(
-      "adminDashboard: auditLog.retentionDays must be a positive number"
-    );
+  const events = accountEvents === true ? {} : accountEvents || null;
+  for (const [name, days] of [
+    ["retentionDays", retentionDays],
+    ["accountEvents.retentionDays", events?.retentionDays],
+  ] as const) {
+    if (days !== undefined && !(Number.isFinite(days) && days > 0)) {
+      throw new BetterAuthError(
+        `adminDashboard: auditLog.${name} must be a positive number`
+      );
+    }
   }
   if (
     !Array.isArray(viewerRoles) ||
@@ -126,6 +172,10 @@ export function resolveAuditLogOptions(
     ignoreErrors,
     retentionDays: retentionDays ?? null,
     viewerRoles: viewerRoles.map((role) => role.trim()),
+    accountEvents: events && {
+      successfulSignIns: events.successfulSignIns ?? true,
+      retentionDays: events.retentionDays ?? ACCOUNT_EVENT_DAYS,
+    },
   };
 }
 
@@ -151,22 +201,56 @@ function toColumns({ target, details }: AuditDescription) {
   };
 }
 
-function getExpiryDate({ retentionDays }: AuditLogConfig) {
-  return retentionDays === null
-    ? null
-    : new Date(Date.now() - retentionDays * DAY);
+function getExpiryDate(config: AuditLogConfig, category: Category) {
+  const days =
+    category === "admin"
+      ? config.retentionDays
+      : (config.accountEvents?.retentionDays ?? ACCOUNT_EVENT_DAYS);
+  return days === null ? null : new Date(Date.now() - days * DAY);
 }
 
 async function deleteExpiredEntries(
   context: AuthContext,
   config: AuditLogConfig
 ) {
-  const expiry = getExpiryDate(config);
-  if (!expiry || Math.random() >= CLEANUP_RATE) return;
-  await context.adapter.deleteMany({
-    model: MODEL,
-    where: [{ field: "createdAt", operator: "lt", value: expiry }],
-  });
+  if (Math.random() >= CLEANUP_RATE) return;
+  for (const category of CATEGORIES) {
+    const expiry = getExpiryDate(config, category);
+    if (!expiry) continue;
+    await context.adapter.deleteMany({
+      model: MODEL,
+      where: [
+        { field: "category", value: category },
+        { field: "createdAt", operator: "lt", value: expiry },
+      ],
+    });
+  }
+}
+
+export interface AccountEvent {
+  action: string;
+  user: Pick<User, "id" | "email">;
+  details?: Record<string, unknown>;
+}
+
+/** Columns that every new entry needs. */
+function createBaseColumns(ctx: EntryContext) {
+  const now = new Date();
+  return {
+    createdAt: now,
+    lastAt: now,
+    attempts: 1,
+    mergeKey: crypto.randomUUID() as string,
+    ...getSource(ctx),
+  };
+}
+
+function getSource(ctx: EntryContext) {
+  const source = ctx.request ?? ctx.headers;
+  return {
+    ipAddress: source ? toText(getIP(source, ctx.context.options)) : null,
+    userAgent: toText(ctx.headers?.get("user-agent")),
+  };
 }
 
 interface PreparedEntry {
@@ -202,20 +286,18 @@ export function createAuditLogRecorder(config: AuditLogConfig) {
       const prepared = await prepare();
       if (!prepared) return;
       const { actor, description } = prepared;
-      const source = ctx.request ?? ctx.headers;
       const entry = await ctx.context.adapter.create<
         Omit<AuditLogEntry, "id">,
         AuditLogEntry
       >({
         model: MODEL,
         data: {
-          createdAt: new Date(),
+          ...createBaseColumns(ctx),
+          category: "admin",
           action,
           status: "started",
           actorId: actor.id,
           actorLabel: toText(actor.email),
-          ipAddress: source ? toText(getIP(source, ctx.context.options)) : null,
-          userAgent: toText(ctx.headers?.get("user-agent")),
           ...toColumns(description),
         },
       });
@@ -231,6 +313,82 @@ export function createAuditLogRecorder(config: AuditLogConfig) {
         message: "The action was stopped because it could not be recorded",
       });
     }
+  };
+
+  /** The caller handles errors, because users must never notice them. */
+  const recordAccountEvent = async (
+    ctx: EntryContext,
+    { action, user, details }: AccountEvent
+  ) => {
+    await ctx.context.adapter.create({
+      model: MODEL,
+      data: {
+        ...createBaseColumns(ctx),
+        category: "account",
+        action,
+        status: "success",
+        actorId: user.id,
+        actorLabel: toText(user.email),
+        ...toColumns({
+          target: { type: "user", id: user.id, label: user.email },
+          details,
+        }),
+      },
+    });
+    await deleteExpiredEntries(ctx.context, config);
+  };
+
+  /**
+   * Adds an attempt to the entry of this hour. All unknown accounts share one,
+   * so nobody can fill the table by trying many addresses.
+   */
+  const recordFailedSignIn = async (
+    ctx: EntryContext,
+    {
+      user,
+      method,
+      errorCode,
+    }: { user: AccountEvent["user"] | null; method: string; errorCode?: string }
+  ) => {
+    const { context } = ctx;
+    const base = createBaseColumns(ctx);
+    const hour = Math.floor(base.createdAt.getTime() / HOUR);
+    const mergeKey = `sign-in-failed:${hour}:${user?.id ?? "unknown"}`;
+    const latest = {
+      lastAt: base.lastAt,
+      errorCode: toText(errorCode),
+      ipAddress: base.ipAddress,
+      userAgent: base.userAgent,
+      ...toColumns({ details: { method } }),
+    };
+    const addAttempt = () =>
+      context.adapter.incrementOne<AuditLogEntry>({
+        model: MODEL,
+        where: [{ field: "mergeKey", value: mergeKey }],
+        increment: { attempts: 1 },
+        set: latest,
+      });
+    if (await addAttempt()) return;
+    await createUnless(
+      context,
+      MODEL,
+      {
+        ...base,
+        ...latest,
+        mergeKey,
+        category: "account",
+        action: FAILED_SIGN_IN,
+        status: "failed",
+        actorId: user?.id ?? null,
+        actorLabel: toText(user?.email),
+        ...(user &&
+          toColumns({
+            target: { type: "user", id: user.id, label: user.email },
+          })),
+      },
+      addAttempt
+    );
+    await deleteExpiredEntries(context, config);
   };
 
   const createMiddleware = (path: string) =>
@@ -299,6 +457,8 @@ export function createAuditLogRecorder(config: AuditLogConfig) {
     /** Must run before the middleware that can refuse the action. */
     createMiddleware,
     start,
+    recordAccountEvent,
+    recordFailedSignIn,
     hooks: { after: [{ matcher: () => true, handler: after }] },
   };
 }
@@ -306,6 +466,7 @@ export function createAuditLogRecorder(config: AuditLogConfig) {
 export type AuditLogRecorder = ReturnType<typeof createAuditLogRecorder>;
 
 const filters = {
+  category: z.enum(CATEGORIES).default("admin"),
   search: z.string().trim().max(200).optional(),
   action: z.string().max(100).optional(),
   status: z.enum(["started", "success", "failed"]).optional(),
@@ -324,7 +485,7 @@ function createFilter(
   for (const [field, value] of Object.entries(equal)) {
     if (value) where.push({ field, value });
   }
-  const expiry = getExpiryDate(config);
+  const expiry = getExpiryDate(config, equal.category);
   const start = expiry && (!from || expiry > from) ? expiry : from;
   if (start) where.push({ field: "createdAt", operator: "gte", value: start });
   if (to) where.push({ field: "createdAt", operator: "lte", value: to });
@@ -352,6 +513,7 @@ function parseDetails(details: string | null | undefined) {
 
 const CSV_COLUMNS = [
   "createdAt",
+  "category",
   "action",
   "status",
   "errorCode",
@@ -363,6 +525,8 @@ const CSV_COLUMNS = [
   "ipAddress",
   "userAgent",
   "details",
+  "attempts",
+  "lastAt",
 ] as const satisfies (keyof AuditLogEntry)[];
 
 function toCsvCell(value: unknown) {
@@ -415,7 +579,7 @@ export function createAuditLogEndpoints(
           ctx.context.adapter.count({ model: MODEL, where }),
         ]);
         return ctx.json({
-          entries: entries.map((entry) => ({
+          entries: entries.map(({ mergeKey: _, ...entry }) => ({
             ...entry,
             details: parseDetails(entry.details),
           })),
@@ -457,6 +621,7 @@ export function countFailedActions(context: AuthContext, since: Date) {
     .count({
       model: MODEL,
       where: [
+        { field: "category", value: "admin" },
         { field: "status", value: "failed" },
         { field: "createdAt", operator: "gte", value: since },
       ],
@@ -469,4 +634,35 @@ export function countFailedActions(context: AuthContext, since: Date) {
       );
       return 0;
     });
+}
+
+/** Users with many failed sign-ins, which may be an attack. */
+export async function countAttackedAccounts(context: AuthContext, since: Date) {
+  const rows = await context.adapter
+    .findMany<AuditLogEntry>({
+      model: MODEL,
+      where: [
+        { field: "action", value: FAILED_SIGN_IN },
+        { field: "createdAt", operator: "gte", value: since },
+      ],
+      sortBy: { field: "attempts", direction: "desc" },
+      limit: MAX_FAILURE_ROWS,
+    })
+    .catch((error) => {
+      context.logger.error(
+        "adminDashboard: could not read the audit log",
+        error
+      );
+      return [];
+    });
+  const attempts = new Map<string, number>();
+  for (const row of rows) {
+    if (!row.targetId) continue;
+    attempts.set(
+      row.targetId,
+      (attempts.get(row.targetId) ?? 0) + row.attempts
+    );
+  }
+  return [...attempts.values()].filter((count) => count >= MANY_FAILURES)
+    .length;
 }

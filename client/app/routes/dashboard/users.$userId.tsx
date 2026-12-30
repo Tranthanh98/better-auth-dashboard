@@ -252,7 +252,7 @@ function UserDetail({ userId }: { userId: string }) {
       )}
       {tab === "organizations" && <Organizations summary={summary} />}
       {tab === "history" && (
-        <AuditHistory targetId={userId} version={version} />
+        <AuditHistory targetId={userId} version={version} isUser />
       )}
 
       {dialog === "edit" && (

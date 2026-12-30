@@ -36,7 +36,7 @@ const config = {
   plugins: [
     admin({ ac, roles, adminRoles: ["admin", "support"] }),
     organization(),
-    adminDashboard({ auditLog: true, analytics: { countryHeader: "x-test-country" } }),
+    adminDashboard({ auditLog: { accountEvents: true }, analytics: { countryHeader: "x-test-country" } }),
   ],
 };
 await (await getMigrations(config)).runMigrations();

@@ -9,12 +9,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Status } from "@/components/user-status";
-import {
-  formatDetails,
-  getActionLabel,
-  STATUS_LABELS,
-} from "../lib/audit-log";
-import type { AuditLogEntry } from "../lib/dashboard-api";
+import { formatDetails, getActionLabel, STATUS_LABELS } from "../lib/audit-log";
+import type { AuditCategory, AuditLogEntry } from "../lib/dashboard-api";
 import { formatDateTime } from "../lib/format";
 
 const STATUS_TONES = {
@@ -27,7 +23,13 @@ const CELL_CLASS = "py-2 align-top";
 function Target({ entry }: { entry: AuditLogEntry }) {
   const { targetId, targetType, targetLabel } = entry;
   const label = targetLabel || targetId;
-  if (!label) return <span className="text-muted-foreground">None</span>;
+  if (!label) {
+    return (
+      <span className="text-muted-foreground">
+        {entry.category === "account" ? "Unknown accounts" : "None"}
+      </span>
+    );
+  }
   const isDeleted =
     entry.status === "success" && entry.action.endsWith(".delete");
   if (!targetId || !targetType || isDeleted) return <>{label}</>;
@@ -43,19 +45,26 @@ function Target({ entry }: { entry: AuditLogEntry }) {
 
 export function AuditLogTable({
   entries,
+  category = "admin",
   hideTarget = false,
 }: {
   entries: AuditLogEntry[];
+  category?: AuditCategory;
   hideTarget?: boolean;
 }) {
+  // Users cause account events themselves, so one column names them.
+  const isAccount = category === "account";
+  const showTarget = !hideTarget && !isAccount;
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead>Time</TableHead>
-          <TableHead>Admin</TableHead>
+          <TableHead>
+            {isAccount ? (hideTarget ? "IP address" : "User") : "Admin"}
+          </TableHead>
           <TableHead>Action</TableHead>
-          {!hideTarget && <TableHead>Target</TableHead>}
+          {showTarget && <TableHead>Target</TableHead>}
           <TableHead>Result</TableHead>
         </TableRow>
       </TableHeader>
@@ -70,7 +79,8 @@ export function AuditLogTable({
                 </time>
               </TableCell>
               <TableCell className={CELL_CLASS}>
-                {entry.actorLabel || entry.actorId}
+                {!isAccount && (entry.actorLabel || entry.actorId)}
+                {isAccount && !hideTarget && <Target entry={entry} />}
                 {entry.ipAddress && (
                   <span
                     className="text-muted-foreground block text-[13px]"
@@ -81,14 +91,24 @@ export function AuditLogTable({
                 )}
               </TableCell>
               <TableCell className={`${CELL_CLASS} min-w-56 whitespace-normal`}>
-                <span className="font-medium">{getActionLabel(entry.action)}</span>
+                <span className="font-medium">
+                  {getActionLabel(entry.action)}
+                </span>
                 {details && (
                   <span className="text-muted-foreground block text-[13px] break-words">
                     {details}
                   </span>
                 )}
+                {entry.attempts > 1 && (
+                  <span className="text-muted-foreground block text-[13px]">
+                    {entry.attempts.toLocaleString()} attempts, latest{" "}
+                    <time dateTime={entry.lastAt}>
+                      {formatDateTime(entry.lastAt)}
+                    </time>
+                  </span>
+                )}
               </TableCell>
-              {!hideTarget && (
+              {showTarget && (
                 <TableCell className={CELL_CLASS}>
                   <Target entry={entry} />
                 </TableCell>
@@ -102,7 +122,9 @@ export function AuditLogTable({
           );
         })}
         {entries.length === 0 && (
-          <TableMessage columns={hideTarget ? 4 : 5}>No entries found</TableMessage>
+          <TableMessage columns={showTarget ? 5 : 4}>
+            No entries found
+          </TableMessage>
         )}
       </TableBody>
     </Table>

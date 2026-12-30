@@ -6,7 +6,7 @@ import {
   listUsersMiddleware,
   type createAccessMiddleware,
 } from "./access.js";
-import { countFailedActions } from "./audit-log.js";
+import { countAttackedAccounts, countFailedActions } from "./audit-log.js";
 import { countUsersByStatus, createUserFilter } from "./user-filter.js";
 import { countExpiringInvitations } from "./organization-store.js";
 
@@ -132,7 +132,9 @@ async function countCreated(
 
 /** Sign-ups by weekday, starting on Monday, and hour, in UTC. */
 function createHeatmap(times: number[]) {
-  const heatmap = Array.from({ length: 7 }, () => new Array<number>(24).fill(0));
+  const heatmap = Array.from({ length: 7 }, () =>
+    new Array<number>(24).fill(0)
+  );
   for (const time of times) {
     const date = new Date(time);
     heatmap[(date.getUTCDay() + 6) % 7][date.getUTCHours()]++;
@@ -151,7 +153,8 @@ const BROWSERS: [string, RegExp][] = [
 
 export function getBrowser(userAgent: string | null | undefined) {
   return (
-    BROWSERS.find(([, pattern]) => pattern.test(userAgent ?? ""))?.[0] ?? "Other"
+    BROWSERS.find(([, pattern]) => pattern.test(userAgent ?? ""))?.[0] ??
+    "Other"
   );
 }
 
@@ -209,6 +212,7 @@ async function getSignInMethods(context: AuthContext) {
 export type AttentionType =
   | "admins-without-two-factor"
   | "failed-actions"
+  | "failed-sign-ins"
   | "sign-up-spike"
   | "invitations-expiring"
   | "bans-ending";
@@ -231,7 +235,10 @@ async function getSignUpSpike(context: AuthContext) {
 
 export function createOverviewEndpoints(
   access: ReturnType<typeof createAccessMiddleware>,
-  { hasAuditLog }: { hasAuditLog: boolean }
+  {
+    hasAuditLog,
+    hasAccountEvents,
+  }: { hasAuditLog: boolean; hasAccountEvents: boolean }
 ) {
   const cached = createCache();
 
@@ -313,6 +320,14 @@ export function createOverviewEndpoints(
             "failed-actions",
             hasAuditLog && canViewAuditLog
               ? countFailedActions(context, new Date(Date.now() - DAY))
+              : Promise.resolve(0),
+          ],
+          [
+            "failed-sign-ins",
+            hasAccountEvents && canViewAuditLog
+              ? cached("failed-sign-ins", () =>
+                  countAttackedAccounts(context, new Date(Date.now() - DAY))
+                )
               : Promise.resolve(0),
           ],
           ["sign-up-spike", cached("spike", () => getSignUpSpike(context))],

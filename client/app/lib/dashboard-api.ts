@@ -11,6 +11,8 @@ export interface Access {
   user: Pick<User, "id" | "name" | "email" | "image" | "role">;
   canListUsers: boolean;
   canViewAuditLog: boolean;
+  /** True when the log has account events and this admin can view them. */
+  hasAccountEvents: boolean;
   isImpersonated: boolean;
   /** Null when the `analytics` option is off. */
   analytics: { hasCountries: boolean } | null;
@@ -33,12 +35,26 @@ export interface Access {
   hasPlugin: boolean;
 }
 
-export const can = (access: Access, resource: "user" | "session", action: string) =>
-  access.permissions[resource]?.includes(action) ?? false;
+export const can = (
+  access: Access,
+  resource: "user" | "session",
+  action: string
+) => access.permissions[resource]?.includes(action) ?? false;
 
 /** Without the plugin, the server is only asked when an action runs. */
 const ALL_PERMISSIONS = {
-  user: ["create", "list", "get", "update", "set-role", "set-email", "set-password", "ban", "impersonate", "delete"],
+  user: [
+    "create",
+    "list",
+    "get",
+    "update",
+    "set-role",
+    "set-email",
+    "set-password",
+    "ban",
+    "impersonate",
+    "delete",
+  ],
   session: ["list", "revoke"],
 };
 
@@ -103,6 +119,7 @@ export interface AttentionItem {
   type:
     | "admins-without-two-factor"
     | "failed-actions"
+    | "failed-sign-ins"
     | "sign-up-spike"
     | "invitations-expiring"
     | "bans-ending";
@@ -130,13 +147,27 @@ export interface UserSummary {
   signInMethods: string[];
   /** Null without the organization plugin. */
   organizations:
-    | { id: string; name: string; slug: string; role: string; joinedAt: string }[]
+    | {
+        id: string;
+        name: string;
+        slug: string;
+        role: string;
+        joinedAt: string;
+      }[]
     | null;
 }
+
+/** Actions of admins, or events of user accounts. */
+export type AuditCategory = "admin" | "account";
 
 export interface AuditLogEntry {
   id: string;
   createdAt: string;
+  category: AuditCategory;
+  /** Failed sign-ins within an hour share an entry. */
+  attempts: number;
+  /** Time of the latest attempt. */
+  lastAt: string;
   action: string;
   /** "started" means the server stopped before the result was known. */
   status: "started" | "success" | "failed";
@@ -152,6 +183,7 @@ export interface AuditLogEntry {
 }
 
 export interface AuditLogQuery {
+  category?: AuditCategory;
   search?: string;
   action?: string;
   status?: string;
@@ -188,7 +220,9 @@ export async function unwrap<T>(result: Promise<Result<T>>): Promise<T> {
 
 function get<T>(path: string, query: object = {}) {
   const defined = Object.fromEntries(
-    Object.entries(query).filter(([, value]) => value !== undefined && value !== "")
+    Object.entries(query).filter(
+      ([, value]) => value !== undefined && value !== ""
+    )
   );
   return unwrap<T>(
     authClient.$fetch<T>(`/admin-dashboard${path}`, {
@@ -210,7 +244,10 @@ function post<T>(path: string, body: object) {
 /** Returns null when nobody is signed in, and throws a 403 for non-admins. */
 export async function fetchAccess(): Promise<Access | null> {
   try {
-    return { ...(await get<Omit<Access, "hasPlugin">>("/session")), hasPlugin: true };
+    return {
+      ...(await get<Omit<Access, "hasPlugin">>("/session")),
+      hasPlugin: true,
+    };
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
     if (error.status === 401) return null;
@@ -228,6 +265,7 @@ export async function fetchAccess(): Promise<Access | null> {
     user,
     canListUsers: true,
     canViewAuditLog: false,
+    hasAccountEvents: false,
     isImpersonated: false,
     analytics: null,
     permissions: ALL_PERMISSIONS,
@@ -338,7 +376,11 @@ export const organizations = {
   delete: (organizationId: string) =>
     post("/organization/delete", { organizationId }),
   updateMemberRole: (organizationId: string, memberId: string, role: string) =>
-    post("/organization/update-member-role", { organizationId, memberId, role }),
+    post("/organization/update-member-role", {
+      organizationId,
+      memberId,
+      role,
+    }),
   removeMember: (organizationId: string, memberId: string) =>
     post("/organization/remove-member", { organizationId, memberId }),
   invite: (organizationId: string, email: string, role: string) =>

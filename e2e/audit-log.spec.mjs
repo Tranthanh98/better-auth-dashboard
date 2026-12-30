@@ -42,3 +42,28 @@ test("admin actions appear in the history and the audit log", async ({
   expect(csv).toContain(user.email);
   expect(csv.trim().split("\r\n")).toHaveLength(2);
 });
+
+test("account events show an attack on an account", async ({ page, asAdmin, createUser, request }) => {
+  const user = await createUser("Attacked");
+  for (let attempt = 0; attempt < 11; attempt++) {
+    const response = await request.post("/api/auth/sign-in/email", {
+      data: { email: user.email, password: "wrong-password" },
+    });
+    expect(response.status()).toBe(401);
+  }
+  await asAdmin("");
+  await page.getByRole("link", { name: /Accounts with many failed sign-ins/ }).click();
+  const entries = page.getByRole("group", { name: "Entries" });
+  await expect(entries.getByRole("button", { name: "Account events" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByLabel("User", { exact: true }).fill(user.email);
+  // Attempts are split when the hour changes during the test.
+  await expect(page.getByRole("row", { name: /Failed sign-in/ }).first()).toContainText("attempts, latest");
+  await page.getByRole("link", { name: user.email }).first().click();
+
+  await page.getByRole("navigation", { name: "User" }).getByRole("link", { name: "History" }).click();
+  await expect(page.getByRole("region", { name: "Admin history" })).toBeVisible();
+  await page.getByRole("button", { name: "Account events" }).click();
+  const history = page.getByRole("region", { name: "Account events" });
+  await expect(history.getByRole("row", { name: /Failed sign-in/ }).first()).toBeVisible();
+  await expect(history.getByRole("row", { name: /Sign up/ })).toBeVisible();
+});

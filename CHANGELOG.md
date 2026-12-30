@@ -15,6 +15,7 @@
 - Confirmation before banning, deleting or signing out a user, removing a member and deleting an organization.
 - A way to stop impersonating a user from the dashboard.
 - Optional audit log of admin actions, with filters, CSV export, retention and a history on each user and organization. Turn it on with `auditLog: true`. It adds the `adminAuditLog` table.
+- Optional account events in the audit log: sign-ins, failed sign-ins, and changes to passwords, emails and other ways to sign in. Turn them on with `auditLog: { accountEvents: true }`.
 
 ### Changed
 

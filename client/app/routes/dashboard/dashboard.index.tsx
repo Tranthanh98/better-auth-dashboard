@@ -86,7 +86,9 @@ function OverviewPage() {
       />
       {error && <ErrorMessage onRetry={reload}>{error}</ErrorMessage>}
       {analytics.error && (
-        <ErrorMessage onRetry={analytics.reload}>{analytics.error}</ErrorMessage>
+        <ErrorMessage onRetry={analytics.reload}>
+          {analytics.error}
+        </ErrorMessage>
       )}
       {data ? (
         <div
@@ -262,7 +264,11 @@ function GrowthPanel({
       className="bg-card min-w-0 overflow-hidden rounded-lg border"
     >
       <div className="bg-muted flex flex-wrap items-center justify-between gap-x-3 border-b px-1.5">
-        <div role="group" aria-label="Metric" className="flex max-w-full overflow-x-auto">
+        <div
+          role="group"
+          aria-label="Metric"
+          className="flex max-w-full overflow-x-auto"
+        >
           {metrics.map((name) => (
             <button
               key={name}
@@ -294,6 +300,16 @@ function GrowthPanel({
   );
 }
 
+/** For a date field, in the viewer's time zone. */
+function getYesterday() {
+  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  return [
+    yesterday.getFullYear(),
+    String(yesterday.getMonth() + 1).padStart(2, "0"),
+    String(yesterday.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
 const ATTENTION: Record<
   AttentionItem["type"],
   { title: string; note: string; to: () => string }
@@ -306,15 +322,13 @@ const ATTENTION: Record<
   "failed-actions": {
     title: "Failed admin actions",
     note: "In the last 24 hours",
-    to: () => {
-      const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
-      const date = [
-        yesterday.getFullYear(),
-        String(yesterday.getMonth() + 1).padStart(2, "0"),
-        String(yesterday.getDate()).padStart(2, "0"),
-      ].join("-");
-      return `/audit-log?status=failed&from=${date}`;
-    },
+    to: () => `/audit-log?status=failed&from=${getYesterday()}`,
+  },
+  "failed-sign-ins": {
+    title: "Accounts with many failed sign-ins",
+    note: "At least 10 in the last 24 hours",
+    to: () =>
+      `/audit-log?category=account&status=failed&from=${getYesterday()}`,
   },
   "sign-up-spike": {
     title: "Unusual number of sign-ups",
@@ -362,7 +376,9 @@ function AttentionPanel() {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium">{title}</span>
-                    <span className="text-muted-foreground text-[13px]">{note}</span>
+                    <span className="text-muted-foreground text-[13px]">
+                      {note}
+                    </span>
                   </span>
                   <ArrowRight
                     aria-hidden
@@ -511,9 +527,14 @@ function ActivityPanel() {
       ) : (
         <ul className="divide-y">
           {data.entries.map((entry) => (
-            <li key={entry.id} className="flex min-h-12 items-center gap-3 px-4 py-2">
+            <li
+              key={entry.id}
+              className="flex min-h-12 items-center gap-3 px-4 py-2"
+            >
               <span className="min-w-0 flex-1 truncate">
-                <span className="font-medium">{getActionLabel(entry.action)}</span>{" "}
+                <span className="font-medium">
+                  {getActionLabel(entry.action)}
+                </span>{" "}
                 <span className="text-muted-foreground">
                   {entry.actorLabel || entry.actorId}
                   {entry.targetLabel && ` → ${entry.targetLabel}`}

@@ -148,6 +148,7 @@ export const adminAuditLog = pgTable(
   {
     id: text("id").primaryKey(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    category: text("category").notNull(),
     action: text("action").notNull(),
     status: text("status").notNull(),
     errorCode: text("error_code"),
@@ -159,6 +160,9 @@ export const adminAuditLog = pgTable(
     ipAddress: text("ip_address"),
     userAgent: text("user_agent"),
     details: text("details"),
+    attempts: integer("attempts").notNull(),
+    lastAt: timestamp("last_at", { withTimezone: true }).notNull(),
+    mergeKey: text("merge_key").notNull().unique(),
   },
   (table) => [
     index("admin_audit_log_created_at_idx").on(table.createdAt),

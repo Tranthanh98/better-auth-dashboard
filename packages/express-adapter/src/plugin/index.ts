@@ -10,10 +10,11 @@ import {
   getUserRoles,
   hasMorePower,
 } from "./access.js";
+import { createAccountEventListener } from "./account-events.js";
 import {
   analyticsSchema,
   createAnalyticsEndpoints,
-  createAnalyticsHooks,
+  createAnalyticsListener,
   hasCountrySource,
   resolveAnalyticsOptions,
   type AnalyticsOptions,
@@ -31,6 +32,7 @@ import { createFirstAdminEndpoints, SETUP_PATH } from "./first-admin.js";
 import { createOrganizationEndpoints } from "./organization-endpoints.js";
 import { getCreatorRole } from "./organization-store.js";
 import { createOverviewEndpoints } from "./overview.js";
+import { createRequestTracker } from "./request-tracker.js";
 import { createRoleGuard, guardedActions } from "./role-guard.js";
 import { validateTheme, type ThemeOptions } from "./theme.js";
 import { createUiEndpoints } from "./ui-endpoints.js";
@@ -138,6 +140,16 @@ export const adminDashboard = (
   const protectHigherRoles = options.protectHigherRoles ?? true;
   const recorder = auditLog && createAuditLogRecorder(auditLog);
 
+  const accountEvents =
+    recorder &&
+    auditLog?.accountEvents &&
+    createAccountEventListener(recorder, auditLog.accountEvents);
+  const listeners = [
+    ...(analytics ? [createAnalyticsListener(analytics)] : []),
+    ...(accountEvents ? [accountEvents.listener] : []),
+  ];
+  const tracker = listeners.length > 0 ? createRequestTracker(listeners) : null;
+
   const attached = new WeakSet<object>();
   const attachments = Object.fromEntries(
     Object.keys({ ...auditActions, ...guardedActions }).map((path) => [
@@ -177,9 +189,10 @@ export const adminDashboard = (
         attachments,
         attached
       );
-      if (!analytics) return;
+      if (!tracker) return;
+      tracker.install(context);
       return {
-        options: { databaseHooks: createAnalyticsHooks(analytics, context) },
+        options: { databaseHooks: tracker.createDatabaseHooks(context) },
       };
     },
     endpoints: {
@@ -216,6 +229,7 @@ export const adminDashboard = (
             canListUsers,
             isImpersonated,
             canViewAuditLog: auditLog !== null && canViewAuditLog,
+            hasAccountEvents: Boolean(accountEvents) && canViewAuditLog,
             analytics: analytics && {
               hasCountries: hasCountrySource(analytics),
             },
@@ -258,7 +272,10 @@ export const adminDashboard = (
         protectHigherRoles,
         roles,
       }),
-      ...createOverviewEndpoints(access, { hasAuditLog: auditLog !== null }),
+      ...createOverviewEndpoints(access, {
+        hasAuditLog: auditLog !== null,
+        hasAccountEvents: Boolean(accountEvents),
+      }),
       ...createOrganizationEndpoints(access),
       ...(auditLog && createAuditLogEndpoints(access, auditLog)),
       ...(analytics && createAnalyticsEndpoints(access, analytics)),
@@ -276,7 +293,9 @@ export const adminDashboard = (
         ...(analytics && analyticsSchema),
       },
     }),
-    ...(recorder && { hooks: recorder.hooks }),
+    ...(recorder && {
+      hooks: { ...recorder.hooks, ...accountEvents?.hooks },
+    }),
   } satisfies BetterAuthPlugin;
   return plugin;
 };

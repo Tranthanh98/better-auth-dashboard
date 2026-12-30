@@ -1,4 +1,4 @@
-import type { AuditLogEntry } from "./dashboard-api";
+import type { AuditCategory, AuditLogEntry } from "./dashboard-api";
 
 /**
  * Labels for the server's action names. They say what was attempted, because
@@ -25,7 +25,31 @@ export const ACTION_LABELS: Record<string, string> = {
   "organization.invite": "Invite member",
   "organization.cancel-invitation": "Cancel invitation",
   "audit-log.export": "Export audit log",
+  "account.sign-in": "Sign in",
+  "account.sign-in-failed": "Failed sign-in",
+  "account.sign-up": "Sign up",
+  "account.change-password": "Change password",
+  "account.reset-password": "Reset password",
+  "account.change-email": "Change email",
+  "account.link": "Link sign-in method",
+  "account.unlink": "Unlink sign-in method",
+  "account.enable-two-factor": "Turn on two-factor",
+  "account.disable-two-factor": "Turn off two-factor",
+  "account.add-passkey": "Add passkey",
+  "account.delete-passkey": "Delete passkey",
+  "account.delete": "Delete own account",
 };
+
+export const CATEGORIES: { value: AuditCategory; label: string }[] = [
+  { value: "admin", label: "Admin actions" },
+  { value: "account", label: "Account events" },
+];
+
+export function getCategoryActions(category: AuditCategory) {
+  return Object.entries(ACTION_LABELS).filter(
+    ([action]) => action.startsWith("account.") === (category === "account")
+  );
+}
 
 export const STATUS_LABELS: Record<AuditLogEntry["status"], string> = {
   success: "Success",
@@ -38,6 +62,8 @@ export function getActionLabel(action: string) {
 }
 
 const DETAIL_LABELS: Record<string, string> = {
+  fromEmail: "from",
+  toEmail: "to",
   expiresInSeconds: "expires in seconds",
   impersonatedBy: "impersonated by",
 };

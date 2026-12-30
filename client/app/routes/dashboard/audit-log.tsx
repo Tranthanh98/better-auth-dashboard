@@ -3,14 +3,19 @@ import { useSearchParams } from "react-router";
 import { AuditLogTable } from "@/components/audit-log-table";
 import { ErrorMessage, Loading, PageHeader } from "@/components/page";
 import { Pagination } from "@/components/pagination";
+import { Segmented } from "@/components/segmented";
 import { SetupNotice } from "@/components/setup-notice";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
 import { useAccess } from "../../contexts/auth-context";
-import { ACTION_LABELS, STATUS_LABELS } from "../../lib/audit-log";
-import { auditLog } from "../../lib/dashboard-api";
+import {
+  CATEGORIES,
+  getCategoryActions,
+  STATUS_LABELS,
+} from "../../lib/audit-log";
+import { auditLog, type AuditCategory } from "../../lib/dashboard-api";
 import { getErrorMessage, useDebounced, useQuery } from "../../lib/hooks";
 
 const PAGE_SIZE = 20;
@@ -49,8 +54,14 @@ npx auth@latest migrate`}
 }
 
 function AuditLog() {
+  const { hasAccountEvents } = useAccess();
   const [params, setParams] = useSearchParams();
   const targetId = params.get("targetId") ?? "";
+  const [category, setCategory] = useState<AuditCategory>(
+    hasAccountEvents && params.get("category") === "account"
+      ? "account"
+      : "admin"
+  );
   // The home page links to a filtered list.
   const [filters, setFilters] = useState({
     ...NO_FILTERS,
@@ -66,6 +77,7 @@ function AuditLog() {
     setPage(1);
   };
   const query = {
+    category,
     targetId,
     search: useDebounced(filters.search.trim()),
     action: filters.action,
@@ -116,13 +128,26 @@ function AuditLog() {
         }
       />
       {exportMessage && <ErrorMessage>{exportMessage}</ErrorMessage>}
+      {hasAccountEvents && (
+        <div className="flex">
+          <Segmented
+            label="Entries"
+            options={CATEGORIES}
+            value={category}
+            onChange={(value) => {
+              setCategory(value);
+              setFilter("action", "");
+            }}
+          />
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr_1fr]">
-        <Field label="Admin or target">
+        <Field label={category === "admin" ? "Admin or target" : "User"}>
           {(control) => (
             <Input
               {...control}
               type="search"
-              placeholder="Email or name"
+              placeholder={category === "admin" ? "Email or name" : "Email"}
               value={filters.search}
               onChange={(event) => setFilter("search", event.target.value)}
             />
@@ -136,7 +161,7 @@ function AuditLog() {
               onChange={(event) => setFilter("action", event.target.value)}
             >
               <option value="">All actions</option>
-              {Object.entries(ACTION_LABELS).map(([action, label]) => (
+              {getCategoryActions(category).map(([action, label]) => (
                 <option key={action} value={action}>
                   {label}
                 </option>
@@ -198,7 +223,11 @@ function AuditLog() {
       )}
       {error && <ErrorMessage onRetry={reload}>{error}</ErrorMessage>}
       <Card>
-        {data ? <AuditLogTable entries={data.entries} /> : !error && <Loading />}
+        {data ? (
+          <AuditLogTable entries={data.entries} category={category} />
+        ) : (
+          !error && <Loading />
+        )}
         <Pagination
           page={page}
           pageSize={PAGE_SIZE}

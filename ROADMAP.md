@@ -26,7 +26,7 @@ Every feature must keep these true:
 
 - [x] **Audit log** of admin actions, opt-in with `auditLog: true`, in your own database, with filters, CSV export and a retention setting
 - [x] **First admin without SQL:** open the dashboard and enter a code from your server's log
-- [ ] Sign-ins and other account events in the audit log
+- [x] Sign-ins and other account events in the audit log, opt-in, with a warning about accounts under attack
 - [x] **Dashboard roles**, such as a support role that can view users but not delete them or set passwords. The UI hides actions you cannot use, and nobody can act on a higher role
 - [x] Ask for confirmation before destructive actions, with an optional reason for bans
 

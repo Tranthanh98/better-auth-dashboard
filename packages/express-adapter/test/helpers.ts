@@ -19,7 +19,11 @@ interface SetupOptions {
   dashboard?: AdminDashboardOptions;
   session?: BetterAuthOptions["session"];
   plugins?: BetterAuthOptions["plugins"];
+  /** Plugins after the dashboard. */
+  lastPlugins?: BetterAuthOptions["plugins"];
   secondaryStorage?: BetterAuthOptions["secondaryStorage"];
+  /** Other options of Better Auth. */
+  auth?: Partial<BetterAuthOptions>;
 }
 
 export interface TestResponse {
@@ -132,13 +136,14 @@ export async function setup(options: SetupOptions = {}) {
   if (options.organization !== false) {
     plugins.push(organization(options.organization));
   }
-  plugins.push(...(options.plugins ?? []), adminDashboard(options.dashboard));
+  plugins.push(...(options.plugins ?? []), adminDashboard(options.dashboard), ...(options.lastPlugins ?? []));
 
   const config = {
     baseURL: ORIGIN,
     secret: "test-secret-3f9a1c7e5b2d8f6a4c0e9b7d",
     database,
-    emailAndPassword: { enabled: true },
+    ...options.auth,
+    emailAndPassword: { enabled: true, ...options.auth?.emailAndPassword },
     rateLimit: { enabled: false },
     session: options.session,
     secondaryStorage: options.secondaryStorage,

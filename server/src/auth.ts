@@ -34,7 +34,7 @@ export const auth = betterAuth({
     }),
     organization(),
     adminDashboard({
-      auditLog: true,
+      auditLog: { accountEvents: true },
       analytics: {
         // A real app uses a GeoIP database here, or `countryHeader` behind a CDN.
         getCountry: () => process.env.DEMO_COUNTRY,

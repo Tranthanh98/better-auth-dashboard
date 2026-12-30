@@ -1,13 +1,15 @@
 import {
   BetterAuthError,
   type AuthContext,
-  type BetterAuthOptions,
   type BetterAuthPlugin,
+  type Session,
 } from "better-auth";
 import { APIError, createAuthEndpoint, getIP } from "better-auth/api";
 import * as z from "zod";
 import { listUsersMiddleware, type createAccessMiddleware } from "./access.js";
+import { createUnless } from "./create-unless.js";
 import { countBetween, createBuckets } from "./overview.js";
+import type { RequestContext, RequestListener } from "./request-tracker.js";
 
 const METRIC = "adminMetric";
 const ACTIVITY = "adminUserActivity";
@@ -81,8 +83,11 @@ export function resolveAnalyticsOptions(
   options: boolean | AnalyticsOptions | undefined
 ): AnalyticsConfig | null {
   if (!options) return null;
-  const { enabled = true, countryHeader, getCountry } =
-    options === true ? {} : options;
+  const {
+    enabled = true,
+    countryHeader,
+    getCountry,
+  } = options === true ? {} : options;
   const fail = (message: string) => {
     throw new BetterAuthError(`adminDashboard: ${message}`);
   };
@@ -138,23 +143,6 @@ function increaseExisting(context: AuthContext, key: string, by: number) {
     where: [{ field: "key", value: key }],
     increment: { value: by },
   });
-}
-
-/** Creates a row. Returns false if a parallel request was faster. */
-async function createUnless<T extends Record<string, any>>(
-  context: AuthContext,
-  model: string,
-  data: T,
-  exists: () => Promise<unknown>
-) {
-  try {
-    await context.adapter.create<T>({ model, data });
-    return true;
-  } catch (error) {
-    // Adapters report duplicates in different ways, so look instead.
-    if (await exists()) return false;
-    throw error;
-  }
 }
 
 async function increase(context: AuthContext, key: string) {
@@ -238,7 +226,11 @@ async function recordActivity(
   if (country && country !== previous?.country) {
     await increase(context, keys.countryPrefix + country);
     if (previous?.country) {
-      await increaseExisting(context, keys.countryPrefix + previous.country, -1);
+      await increaseExisting(
+        context,
+        keys.countryPrefix + previous.country,
+        -1
+      );
     }
   }
   if (previous && previous.activeWeek >= week) return;
@@ -275,18 +267,12 @@ function toCountryCode(value: unknown) {
   return /^[A-Z]{2}$/.test(code) && code !== "XX" ? code : null;
 }
 
-interface RequestContext {
-  request?: Request;
-  headers?: Headers;
-  context: AuthContext;
-}
-
 async function findCountry(
   { countryHeader, getCountry }: AnalyticsConfig,
-  ctx: RequestContext | null
+  ctx: RequestContext
 ) {
-  const source = ctx?.request ?? ctx?.headers;
-  if (!ctx || !source) return null;
+  const source = ctx.request ?? ctx.headers;
+  if (!source) return null;
   if (countryHeader) {
     const headers = source instanceof Headers ? source : source.headers;
     return toCountryCode(headers.get(countryHeader));
@@ -314,15 +300,14 @@ async function findCountry(
 }
 
 /** Counts sign-ins and activity. A failure never affects the user's request. */
-export function createAnalyticsHooks(
-  config: AnalyticsConfig,
-  initContext: AuthContext
-) {
+export function createAnalyticsListener(
+  config: AnalyticsConfig
+): RequestListener {
   const run = async (
-    ctx: RequestContext | null,
+    ctx: RequestContext,
     task: (context: AuthContext) => Promise<unknown>
   ) => {
-    const context = ctx?.context ?? initContext;
+    const { context } = ctx;
     const promise = (async () => {
       try {
         await task(context);
@@ -335,32 +320,32 @@ export function createAnalyticsHooks(
     })();
     await context.runInBackgroundOrAwait(promise);
   };
-  const onSession = (isNew: boolean) => async (session: any, ctx: any) => {
-    // Updates of several sessions pass a number.
-    const userId: unknown = session?.userId;
-    if (!userId || session.impersonatedBy) return;
+  const recordSession = async (
+    ctx: RequestContext,
+    session: Session,
+    isSignIn: boolean
+  ) => {
+    if ((session as { impersonatedBy?: string | null }).impersonatedBy) return;
     await run(ctx, async (context) => {
       const country = await findCountry(config, ctx);
       await Promise.all([
-        isNew && increase(context, keys.signIn(getDay(Date.now()))),
-        recordActivity(context, String(userId), country),
+        isSignIn && increase(context, keys.signIn(getDay(Date.now()))),
+        recordActivity(context, String(session.userId), country),
       ]);
     });
   };
 
   return {
-    session: {
-      create: { after: onSession(true) },
-      update: { after: onSession(false) },
+    async onFinished(ctx, { signIn, newSessions }) {
+      const session = signIn ?? newSessions[0];
+      if (session) await recordSession(ctx, session, session === signIn);
     },
-    user: {
-      delete: {
-        after: async (user: any, ctx: any) => {
-          await run(ctx, (context) => removeUser(context, String(user.id)));
-        },
-      },
-    },
-  } satisfies BetterAuthOptions["databaseHooks"];
+    onSessionWithoutRequest: (ctx, session) =>
+      recordSession(ctx, session, true),
+    onSessionRefreshed: (ctx, session) => recordSession(ctx, session, false),
+    onUserDeleted: (ctx, user) =>
+      run(ctx, (context) => removeUser(context, String(user.id))),
+  };
 }
 
 /** When users were last active. Empty if that cannot be read. */
@@ -437,7 +422,9 @@ async function getActiveUsers(context: AuthContext, startedDay: number) {
     from: new Date(getWeekStart(week)).toISOString(),
     to: new Date(getWeekStart(week + 1) - DAY).toISOString(),
     count:
-      getWeekStart(week + 1) / DAY > startedDay ? read(keys.active(week)) : null,
+      getWeekStart(week + 1) / DAY > startedDay
+        ? read(keys.active(week))
+        : null,
   }));
 }
 
@@ -463,7 +450,12 @@ async function getRetention(context: AuthContext, startedDay: number) {
     ),
     Promise.all(
       weeks.map(({ week }) =>
-        countBetween(context, "user", getWeekStart(week), getWeekStart(week + 1))
+        countBetween(
+          context,
+          "user",
+          getWeekStart(week),
+          getWeekStart(week + 1)
+        )
       )
     ),
   ]);
