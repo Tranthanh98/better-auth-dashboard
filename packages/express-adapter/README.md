@@ -13,6 +13,13 @@
 </p>
 
 <p align="center">
+  <a href="https://better-auth-dash.bythanh.dev/"><b>Website</b></a> ·
+  <a href="https://better-auth-dash.bythanh.dev/install/">Install</a> ·
+  <a href="https://better-auth-dash.bythanh.dev/docs/">Docs</a> ·
+  <a href="https://better-auth-dash.bythanh.dev/customize/">Customize</a>
+</p>
+
+<p align="center">
   <a href="https://www.npmjs.com/package/better-auth-admin"><img alt="npm version" src="https://img.shields.io/npm/v/better-auth-admin"></a>
   <a href="https://github.com/Tranthanh98/better-auth-dashboard/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Tranthanh98/better-auth-dashboard/actions/workflows/ci.yml/badge.svg?branch=master"></a>
   <a href="https://github.com/Tranthanh98/better-auth-dashboard/blob/master/LICENSE"><img alt="MIT license" src="https://img.shields.io/npm/l/better-auth-admin"></a>
@@ -20,7 +27,7 @@
 
 ![Dashboard overview with user figures, a sign-up chart and a world map](https://raw.githubusercontent.com/Tranthanh98/better-auth-dashboard/master/packages/express-adapter/images/overview.png)
 
-> **Coming from 0.1?** Version 0.4 is a rewrite as a Better Auth plugin. Read the [upgrade guide](https://github.com/Tranthanh98/better-auth-dashboard/blob/master/docs/upgrade-from-0.1.md).
+> **Coming from 0.1?** Version 0.4 is a rewrite as a Better Auth plugin. Read the [upgrade guide](https://better-auth-dash.bythanh.dev/docs/upgrade/).
 
 ## Quick start
 
@@ -45,7 +52,7 @@ export const auth = betterAuth({
 });
 ```
 
-Open `/api/auth/dashboard` and sign in. The dashboard helps you [become the first admin](https://github.com/Tranthanh98/better-auth-dashboard/blob/master/docs/access.md#create-the-first-admin).
+Open `/api/auth/dashboard` and sign in. The dashboard helps you [become the first admin](https://better-auth-dash.bythanh.dev/docs/access/#create-the-first-admin).
 
 ## Features
 
@@ -65,10 +72,10 @@ Tested with Better Auth 1.7, on SQLite, PostgreSQL and MySQL, and in Next.js, Ho
 
 ## Documentation
 
-- [Configuration](https://github.com/Tranthanh98/better-auth-dashboard/blob/master/docs/configuration.md): options, theme and additional fields
-- [Access and security](https://github.com/Tranthanh98/better-auth-dashboard/blob/master/docs/access.md): first admin, limited roles and the security model
-- [Audit log](https://github.com/Tranthanh98/better-auth-dashboard/blob/master/docs/audit-log.md)
-- [Analytics](https://github.com/Tranthanh98/better-auth-dashboard/blob/master/docs/analytics.md)
+- [Configuration](https://better-auth-dash.bythanh.dev/docs/configuration/): options, theme and additional fields
+- [Access and security](https://better-auth-dash.bythanh.dev/docs/access/): first admin, limited roles and the security model
+- [Audit log](https://better-auth-dash.bythanh.dev/docs/audit-log/)
+- [Analytics](https://better-auth-dash.bythanh.dev/docs/analytics/)
 - [Changelog](https://github.com/Tranthanh98/better-auth-dashboard/blob/master/CHANGELOG.md) and [roadmap](https://github.com/Tranthanh98/better-auth-dashboard/blob/master/ROADMAP.md)
 
 ## Contributing
