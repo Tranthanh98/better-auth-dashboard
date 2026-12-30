@@ -70,13 +70,12 @@ describe("overview", () => {
 
   it("counts sign-in methods and active sessions", async () => {
     const app = await setup();
+    const user = await app.signUp("retired");
     await app.query(
-      `insert into account (id, "accountId", "providerId", "userId", "createdAt", "updatedAt") values (?, 'x', 'retired', ?, ?, ?)`,
-      randomUUID(),
-      app.owner.id,
-      new Date(),
-      new Date()
+      `update account set "providerId" = 'retired' where "userId" = ?`,
+      user.id
     );
+    await app.query('delete from session where "userId" = ?', user.id);
     await app.query('update session set "expiresAt" = ? where "userId" = ?', new Date(Date.now() - DAY), app.owner.id);
     const { body } = await app.get("/overview", app.admin);
     expect(body.signInMethods).toEqual([

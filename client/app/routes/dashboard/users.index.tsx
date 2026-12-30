@@ -232,7 +232,8 @@ export default function UsersListPage() {
           </>
         }
       />
-      <div className="flex flex-wrap gap-3">
+      {/* min-w-0 lets the filters scroll instead of widening the page. */}
+      <div className="flex min-w-0 flex-wrap gap-3">
         <Input
           type="search"
           aria-label="Search users"

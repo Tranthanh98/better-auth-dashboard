@@ -22,7 +22,7 @@ test("regular users are denied", async ({ page, createUser, signIn }) => {
 });
 
 test("every page fits a phone", async ({ page, asAdmin, createOrganization }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 360, height: 780 });
   const admin = await asAdmin("/users");
   const organization = await createOrganization("Globex", admin);
   await page.getByRole("link", { name: "Organizations" }).click();
@@ -41,6 +41,6 @@ test("every page fits a phone", async ({ page, asAdmin, createOrganization }) =>
     await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
     await page.waitForLoadState("networkidle");
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
-    expect(width, path).toBe(390);
+    expect(width, path).toBe(360);
   }
 });
