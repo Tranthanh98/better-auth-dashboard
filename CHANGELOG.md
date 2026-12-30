@@ -1,9 +1,16 @@
 # Changelog
 
-## 0.3.0 (not released yet)
+## 0.4.0-beta.0 (not released yet)
+
+The first release since 0.1. The dashboard is now a Better Auth plugin. See [Upgrade from 0.1](./packages/express-adapter/README.md#upgrade-from-01).
 
 ### Added
 
+- `adminDashboard()` plugin from `better-auth-admin/plugin`. It serves the dashboard at `/api/auth/dashboard` on any framework that Better Auth supports.
+- View and manage every organization, including those the admin does not belong to.
+- User search by name and email, status filters and statistics for all users.
+- `loginUrl` option to use your own login page.
+- `organizationManagerRoles` option to choose who can change organizations.
 - Redesigned interface with light and dark mode, a top menu and a layout for phones.
 - Overview page with user growth, sign-up times, sign-in methods, active sessions and a list of things that need attention.
 - Optional analytics: sign-ins, weekly active users, retention, last seen and a world map. Turn it on with `analytics`. It adds the `adminMetric` and `adminUserActivity` tables.
@@ -24,23 +31,10 @@
 
 ### Changed
 
-- **Stricter checks for limited admin roles.** Admins can no longer act on users who have permissions that they lack, or assign such a role. This also applies to the admin plugin's own endpoints. Admins with the same role are not affected, but only users in `adminUserIds` can act on each other. Set `protectHigherRoles: false` to turn it off.
-- Admins can ban and delete other admins in the dashboard without changing their role first.
-
-## 0.2.0-beta.0 (not released yet)
-
-### Added
-
-- `adminDashboard()` plugin from `better-auth-admin/plugin`. It serves the dashboard at `/api/auth/dashboard` on any framework that Better Auth supports.
-- View and manage every organization, including those the admin does not belong to.
-- User search by name and email, status filters and statistics for all users.
-- `loginUrl` option to use your own login page.
-- `organizationManagerRoles` option to choose who can change organizations.
-
-### Changed
-
 - Better Auth 1.7 or later is required.
 - Express is now optional.
+- **Stricter checks for limited admin roles.** Admins can no longer act on users who have permissions that they lack, or assign such a role. This also applies to the admin plugin's own endpoints. Admins with the same role are not affected, but only users in `adminUserIds` can act on each other. Set `protectHigherRoles: false` to turn it off.
+- Admins can ban and delete other admins in the dashboard without changing their role first.
 
 ### Deprecated
 

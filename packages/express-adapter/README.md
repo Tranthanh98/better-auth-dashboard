@@ -9,7 +9,7 @@ A self-hosted admin dashboard for [Better Auth](https://better-auth.com). Add on
 
 ![Overview with user figures, a sign-up chart and a list of things that need attention](https://raw.githubusercontent.com/Tranthanh98/better-auth-dashboard/master/packages/express-adapter/images/overview.png)
 
-> Version 0.2 is in beta. Install it with the `beta` tag.
+> Version 0.4 is in beta. Install it with the `beta` tag.
 
 ## Quick start
 
