@@ -48,6 +48,10 @@ To work on the UI with hot reload, run `pnpm client:dev` next to the server and 
 | `server` | Example app with Express, Drizzle and PostgreSQL |
 | `smoke` | Minimal apps that check the packed package |
 
+## Roadmap
+
+See [ROADMAP.md](./ROADMAP.md) for what is planned and what is not.
+
 ## Contributing
 
 Issues and pull requests are welcome on [GitHub](https://github.com/Tranthanh98/better-auth-dashboard/issues).
