@@ -2,10 +2,11 @@
 // organizations through /test/*, so they can run at the same time.
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
+import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
 import { toNodeHandler } from "better-auth/node";
-import { admin, organization } from "better-auth/plugins";
+import { admin, organization, twoFactor } from "better-auth/plugins";
 import { createAccessControl } from "better-auth/plugins/access";
 import { adminAc, defaultStatements, userAc } from "better-auth/plugins/admin/access";
 import { adminDashboard } from "better-auth-admin/plugin";
@@ -36,6 +37,8 @@ const config = {
   plugins: [
     admin({ ac, roles, adminRoles: ["admin", "support"] }),
     organization(),
+    twoFactor(),
+    passkey(),
     adminDashboard({ auditLog: { accountEvents: true }, analytics: { countryHeader: "x-test-country" } }),
   ],
 };

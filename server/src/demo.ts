@@ -80,6 +80,8 @@ function count(key: string) {
 const users: (typeof schema.user.$inferInsert)[] = [];
 const accounts: (typeof schema.account.$inferInsert)[] = [];
 const sessions: (typeof schema.session.$inferInsert)[] = [];
+const twoFactors: (typeof schema.twoFactor.$inferInsert)[] = [];
+const passkeys: (typeof schema.passkey.$inferInsert)[] = [];
 const activities: (typeof schema.adminUserActivity.$inferInsert)[] = [];
 
 const passwordHash = await (await auth.$context).password.hash(PASSWORD);
@@ -120,6 +122,31 @@ for (let index = 1; index <= USERS; index++) {
     createdAt,
     updatedAt: createdAt,
   });
+
+  if (index % 6 === 0) {
+    users[index - 1].twoFactorEnabled = true;
+    twoFactors.push({
+      id: `${PREFIX}two-factor-${index}`,
+      userId: id,
+      // Not real, so nobody can pass the second step.
+      secret: "demo",
+      backupCodes: "demo",
+      lockedUntil: index % 60 === 0 ? new Date(now + DAY) : null,
+    });
+  }
+  if (index % 5 === 0) {
+    passkeys.push({
+      id: `${PREFIX}passkey-${index}`,
+      userId: id,
+      name: pick(["iPhone", "MacBook", "Security key", null]),
+      publicKey: "demo",
+      credentialID: id,
+      counter: 0,
+      deviceType: "multiDevice",
+      backedUp: random() < 0.7,
+      createdAt,
+    });
+  }
 
   const signUpWeek = getWeek(signUpDay);
   let lastDay: number | null = null;
@@ -300,6 +327,8 @@ await db.transaction(async (tx) => {
   await insert(schema.user, users);
   await insert(schema.account, accounts);
   await insert(schema.session, sessions);
+  await insert(schema.twoFactor, twoFactors);
+  await insert(schema.passkey, passkeys);
   await insert(schema.organization, organizations);
   await insert(schema.member, members);
   await insert(schema.invitation, invitations);

@@ -102,7 +102,11 @@ export const auditActions: Record<string, AuditAction> = {
       details: { role: toRole(body.role) },
     }),
     describeResult: (result) => ({
-      target: { type: "user", id: result?.user?.id, label: result?.user?.email },
+      target: {
+        type: "user",
+        id: result?.user?.id,
+        label: result?.user?.email,
+      },
     }),
   },
   "/admin/update-user": {
@@ -183,6 +187,30 @@ export const auditActions: Record<string, AuditAction> = {
   "/admin/revoke-user-sessions": {
     name: "user.revoke-sessions",
     describe: describeUser,
+  },
+  "/admin-dashboard/user/disable-two-factor": {
+    name: "user.disable-two-factor",
+    describe: describeUser,
+  },
+  "/admin-dashboard/user/unlock-two-factor": {
+    name: "user.unlock-two-factor",
+    describe: describeUser,
+  },
+  "/admin-dashboard/user/delete-passkey": {
+    name: "user.delete-passkey",
+    describe: async (input) => {
+      const { context, body } = input;
+      const passkey = await find(context, "passkey", body.passkeyId);
+      return {
+        ...(await describeUser(input)),
+        details: {
+          passkey:
+            passkey?.userId === body.userId
+              ? toDetail(passkey?.name)
+              : undefined,
+        },
+      };
+    },
   },
   "/organization/create": {
     name: "organization.create",

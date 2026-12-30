@@ -49,7 +49,8 @@ describe("higher roles", () => {
     // These neither change a user nor return secrets.
     const reviewed = ["/admin/get-user", "/admin/list-users", "/admin/has-permission", "/admin/stop-impersonating"];
     const paths = Object.values(admin().endpoints).map((endpoint: any) => endpoint.path);
-    expect(paths.sort()).toEqual([...reviewed, ...Object.keys(guardedActions)].sort());
+    const guarded = Object.keys(guardedActions).filter((path) => path.startsWith("/admin/"));
+    expect(paths.sort()).toEqual([...reviewed, ...guarded].sort());
   });
 
   it("protects full admins from weaker ones", async () => {

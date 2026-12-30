@@ -1,8 +1,8 @@
-import { createHmac } from "node:crypto";
-import { createAuthEndpoint, sessionMiddleware } from "better-auth/api";
+import { passkey } from "@better-auth/passkey";
 import { bearer, emailOTP, twoFactor, username } from "better-auth/plugins";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { adminDashboard, type AuditLogOptions } from "../src/plugin/index.js";
+import { addPasskey, createTotp, readSecret, signInWithPasskey } from "./authenticators.js";
 import { setup, type TestUser } from "./helpers.js";
 
 type App = Awaited<ReturnType<typeof setup>>;
@@ -38,22 +38,6 @@ async function setupEvents(
     return entries[0];
   };
   return { ...app, post, signIn, getEvents, getActions, getEvent };
-}
-
-function createTotp(secret: string, time = Date.now()) {
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(time / 30_000)));
-  const digest = createHmac("sha1", secret).update(counter).digest();
-  const offset = digest[19] & 15;
-  return String((digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
-}
-
-function readSecret(uri: string) {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-  const bits = [...new URL(uri).searchParams.get("secret")!]
-    .map((letter) => alphabet.indexOf(letter).toString(2).padStart(5, "0"))
-    .join("");
-  return Buffer.from(bits.match(/.{8}/g)!.map((byte) => parseInt(byte, 2))).toString();
 }
 
 const google = {
@@ -326,24 +310,23 @@ describe("account changes", () => {
   });
 
   it("records passkeys", async () => {
-    // Stands in for @better-auth/passkey, with the same paths.
-    const endpoint = (path: string) =>
-      createAuthEndpoint(path, { method: "POST", use: [sessionMiddleware] }, async (ctx) => ctx.json({}));
+    const app = await setupEvents(true, { plugins: [passkey()] });
+    const key = await addPasskey(app, app.owner, "Phone");
+    expect((await signInWithPasskey(app, key)).status).toBe(200);
+    expect((await app.post("/passkey/delete-passkey", { id: "missing" }, app.owner)).status).not.toBe(200);
+    expect((await app.post("/passkey/delete-passkey", { id: key.rowId }, app.owner)).status).toBe(200);
+    expect(await app.getActions()).toEqual(["account.add-passkey", "account.delete-passkey", "account.sign-in"]);
+    expect(await app.getEvent("account.sign-in")).toMatchObject({ details: { method: "passkey" }, targetId: app.owner.id });
+  });
+
+  it("records a passkey that is added without a session", async () => {
+    let userId = "";
     const app = await setupEvents(true, {
-      plugins: [
-        {
-          id: "passkey",
-          endpoints: {
-            verifyPasskeyRegistration: endpoint("/passkey/verify-registration"),
-            deletePasskey: endpoint("/passkey/delete-passkey"),
-          },
-        },
-      ],
+      plugins: [passkey({ registration: { requireSession: false, resolveUser: async () => ({ id: userId, name: "Owner" }) } })],
     });
-    await app.post("/passkey/verify-registration", {}, app.owner);
-    await app.post("/passkey/delete-passkey", {}, app.owner);
-    await app.post("/passkey/delete-passkey");
-    expect(await app.getActions()).toEqual(["account.add-passkey", "account.delete-passkey"]);
+    userId = app.owner.id;
+    await addPasskey(app, { ...app.owner, cookie: "none=1" });
+    expect(await app.getEvent("account.add-passkey")).toMatchObject({ targetId: userId });
   });
 
   it("does not repeat admin actions, and marks impersonation", async () => {

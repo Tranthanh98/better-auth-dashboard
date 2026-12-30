@@ -54,6 +54,7 @@ UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
 
 - **Overview:** user growth, sign-in methods, active sessions and a short list of things that need your attention
 - **Users:** search, filter, create, edit, ban, delete, set a password, impersonate
+- **Sign-in security:** see who uses two-factor authentication and passkeys, and help users who lost their phone
 - **Sessions:** view and revoke
 - **Organizations:** view and manage every organization, including those you do not belong to
 - **Members and invitations:** change roles, remove members, invite, cancel
@@ -124,6 +125,21 @@ By itself, Better Auth checks what an admin may do, but mostly not to whom: a ro
 - Admins cannot assign a role with a permission that they lack, not even to themselves.
 
 Admins with equal permissions can manage each other. Users in `adminUserIds` rank above every role. Permissions that you add to your own access control count too, except those that every new user has. The rule does not cover server code that calls `auth.api` without a session, or your own endpoints. `protectHigherRoles: false` turns it off.
+
+## Sign-in security
+
+If your app uses the `twoFactor()` or `passkey()` plugin of Better Auth, the user page shows whether two-factor authentication is on and lists the user's passkeys. There is nothing to configure. Admins can:
+
+- **Turn off two-factor authentication** for a user who lost their phone. This deletes the secret and the backup codes. Make sure that the request really comes from the user.
+- **Unlock** a user who entered too many wrong codes.
+- **Delete a passkey**, for example of a lost device.
+
+Good to know:
+
+- These actions need the `set-password` permission for users, because they are equally powerful. Roles without it only see the status.
+- Admins cannot use them on their own account. They change it in your app, which asks for their password.
+- The user is not told. Send them an email if your policy requires it.
+- Turning off two-factor authentication also forgets the user's trusted devices. This is not possible if your app keeps verification values only in secondary storage or stores them hashed. If the user turns it on again, devices that they trusted before then skip the second step until that trust ends, after 30 days by default.
 
 ## Theme
 

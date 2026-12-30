@@ -55,6 +55,7 @@
     "express": "^4.18.0 || ^5.0.0"
   },
   "devDependencies": {
+    "@better-auth/passkey": "1.7.32",
     "@types/better-sqlite3": "^7.6.13",
     "@types/express": "^5.0.6",
     "@types/node": "^22.0.0",

@@ -1,6 +1,7 @@
+import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { admin, organization } from "better-auth/plugins";
+import { admin, organization, twoFactor } from "better-auth/plugins";
 import { createAccessControl } from "better-auth/plugins/access";
 import {
   adminAc,
@@ -33,6 +34,8 @@ export const auth = betterAuth({
       adminRoles: ["admin", "support"],
     }),
     organization(),
+    twoFactor(),
+    passkey(),
     adminDashboard({
       auditLog: { accountEvents: true },
       analytics: {

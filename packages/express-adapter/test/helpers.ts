@@ -8,7 +8,7 @@ import pg from "pg";
 import { onTestFinished } from "vitest";
 import { adminDashboard, type AdminDashboardOptions } from "../src/plugin/index.js";
 
-const ORIGIN = "http://localhost:3000";
+export const ORIGIN = "http://localhost:3000";
 
 type OrganizationConfig = NonNullable<Parameters<typeof organization>[0]>;
 type AdminConfig = NonNullable<Parameters<typeof admin>[0]>;

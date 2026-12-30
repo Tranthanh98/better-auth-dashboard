@@ -100,6 +100,7 @@ describe("overview", () => {
     expect(summary.body).toEqual({
       isProtected: false,
       canImpersonate: true,
+      security: { twoFactor: null, passkeys: null },
       activity: null,
       signInMethods: ["credential"],
       organizations: null,

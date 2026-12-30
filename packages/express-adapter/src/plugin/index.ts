@@ -34,6 +34,7 @@ import { getCreatorRole } from "./organization-store.js";
 import { createOverviewEndpoints } from "./overview.js";
 import { createRequestTracker } from "./request-tracker.js";
 import { createRoleGuard, guardedActions } from "./role-guard.js";
+import { createUserSecurityEndpoints } from "./user-security.js";
 import { validateTheme, type ThemeOptions } from "./theme.js";
 import { createUiEndpoints } from "./ui-endpoints.js";
 import { createUserEndpoints } from "./user-endpoints.js";
@@ -272,6 +273,7 @@ export const adminDashboard = (
         protectHigherRoles,
         roles,
       }),
+      ...createUserSecurityEndpoints(access),
       ...createOverviewEndpoints(access, {
         hasAuditLog: auditLog !== null,
         hasAccountEvents: Boolean(accountEvents),

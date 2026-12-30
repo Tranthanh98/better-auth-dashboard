@@ -33,7 +33,7 @@ Every feature must keep these true:
 ## 0.4: The full picture of a user
 
 - [x] Linked accounts (Google, GitHub and others) and organizations of a user
-- [ ] Two-factor status and passkeys
+- [x] Two-factor status and passkeys, with help for users who lost their phone
 - [ ] View and edit `additionalFields` of users, organizations and members
 - [x] Overview with sign-up charts and a list of things that need attention
 - [x] Sign-ins, active users, retention and a world map, opt-in

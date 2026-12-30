@@ -137,7 +137,19 @@ export interface Analytics {
   countries: { code: string; count: number }[] | null;
 }
 
+export interface Passkey {
+  id: string;
+  name: string | null;
+  createdAt: string | null;
+  isSynced: boolean;
+}
+
 export interface UserSummary {
+  /** Each is null when the app does not use the plugin. */
+  security: {
+    twoFactor: { isEnabled: boolean; lockedUntil: string | null } | null;
+    passkeys: Passkey[] | null;
+  };
   /** True when the user has permissions that this admin lacks. */
   isProtected: boolean;
   /** False for other admins, unless the app allows it. */
@@ -327,6 +339,15 @@ export const fetchAttention = () =>
 
 export const fetchUserSummary = (userId: string) =>
   get<UserSummary>("/user/summary", { userId });
+
+export const userSecurity = {
+  disableTwoFactor: (userId: string) =>
+    post("/user/disable-two-factor", { userId }),
+  unlockTwoFactor: (userId: string) =>
+    post("/user/unlock-two-factor", { userId }),
+  deletePasskey: (userId: string, passkeyId: string) =>
+    post("/user/delete-passkey", { userId, passkeyId }),
+};
 
 export async function fetchUser(userId: string) {
   const data = await unwrap(

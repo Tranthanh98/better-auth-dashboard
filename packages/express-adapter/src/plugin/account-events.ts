@@ -195,7 +195,12 @@ export function createAccountEventListener(
     ) {
       add("enable-two-factor", updatedUser);
     }
-    if (path === "/passkey/verify-registration") add("add-passkey", current);
+    if (path === "/passkey/verify-registration") {
+      // Apps can let people add a passkey before they have a session.
+      const { returned } = context as { returned?: { userId?: string } };
+      const userId = returned?.userId;
+      add("add-passkey", userId ? await findUser(userId) : current);
+    }
     if (path === "/passkey/delete-passkey") add("delete-passkey", current);
     return events;
   }

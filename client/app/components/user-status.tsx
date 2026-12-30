@@ -17,7 +17,7 @@ export function Status({
 }) {
   return (
     <span className="inline-flex items-center gap-2">
-      <span aria-hidden className={cn("size-2 rounded-sm", TONES[tone])} />
+      <span aria-hidden className={cn("size-2 shrink-0 rounded-sm", TONES[tone])} />
       {children}
     </span>
   );

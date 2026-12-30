@@ -12,6 +12,7 @@
 - Become the first admin in the dashboard, with a code from your server's log instead of SQL.
 - Limited roles, such as support: the dashboard only shows what a role allows.
 - Sign-in methods and organizations on the user page, and ban durations.
+- Two-factor status and passkeys on the user page. Admins can turn off or unlock two-factor authentication and delete passkeys, for example when a user lost their phone.
 - Confirmation before banning, deleting or signing out a user, removing a member and deleting an organization.
 - A way to stop impersonating a user from the dashboard.
 - Optional audit log of admin actions, with filters, CSV export, retention and a history on each user and organization. Turn it on with `auditLog: true`. It adds the `adminAuditLog` table.

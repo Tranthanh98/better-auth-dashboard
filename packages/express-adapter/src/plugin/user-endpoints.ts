@@ -10,6 +10,7 @@ import {
   type createAccessMiddleware,
 } from "./access.js";
 import { getLastActivity } from "./analytics.js";
+import { getUserSecurity } from "./user-security.js";
 import { createUserFilter, USER_STATUSES } from "./user-filter.js";
 
 const MAX_ORGANIZATIONS = 100;
@@ -100,30 +101,32 @@ export function createUserEndpoints(
         const where = [{ field: "userId", value: ctx.query.userId }];
         const hasOrganizations =
           getPluginOptions(ctx.context, "organization") !== null;
-        const [accounts, members, activity, restrictions] = await Promise.all([
-          adapter.findMany<{ providerId: string }>({
-            model: "account",
-            where,
-            select: ["providerId"],
-          }),
-          hasOrganizations
-            ? adapter.findMany<Member>({
-                model: "member",
-                where,
-                limit: MAX_ORGANIZATIONS,
-              })
-            : [],
-          hasAnalytics
-            ? getLastActivity(ctx.context, [ctx.query.userId])
-            : null,
-          getUserRestrictions(
-            ctx.context,
-            roles,
-            ctx.context.access,
-            ctx.query.userId,
-            protectHigherRoles
-          ),
-        ]);
+        const [accounts, members, activity, restrictions, security] =
+          await Promise.all([
+            adapter.findMany<{ providerId: string }>({
+              model: "account",
+              where,
+              select: ["providerId"],
+            }),
+            hasOrganizations
+              ? adapter.findMany<Member>({
+                  model: "member",
+                  where,
+                  limit: MAX_ORGANIZATIONS,
+                })
+              : [],
+            hasAnalytics
+              ? getLastActivity(ctx.context, [ctx.query.userId])
+              : null,
+            getUserRestrictions(
+              ctx.context,
+              roles,
+              ctx.context.access,
+              ctx.query.userId,
+              protectHigherRoles
+            ),
+            getUserSecurity(ctx.context, ctx.query.userId),
+          ]);
         const organizations = members.length
           ? await adapter.findMany<Organization>({
               model: "organization",
@@ -139,6 +142,8 @@ export function createUserEndpoints(
           : [];
         return ctx.json({
           ...restrictions,
+          /** Each is null when the app does not use the plugin. */
+          security,
           activity: activity && {
             lastSeenAt: activity.get(ctx.query.userId)?.lastSeenAt ?? null,
             country: activity.get(ctx.query.userId)?.country ?? null,

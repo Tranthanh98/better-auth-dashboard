@@ -28,7 +28,7 @@ interface GuardedAction {
 const getTarget: GuardedAction["getTarget"] = (context, body) =>
   context.internalAdapter.findUserById(body.userId);
 
-/** Endpoints of the admin plugin that act on a user, or assign a role. */
+/** Endpoints that act on a user, or assign a role. */
 export const guardedActions: Record<string, GuardedAction> = {
   "/admin/create-user": { getRole: (body) => body.role ?? body.data?.role },
   "/admin/update-user": { getTarget, getRole: (body) => body.data?.role },
@@ -38,6 +38,9 @@ export const guardedActions: Record<string, GuardedAction> = {
   "/admin/remove-user": { getTarget },
   "/admin/set-user-password": { getTarget },
   "/admin/impersonate-user": { getTarget },
+  "/admin-dashboard/user/disable-two-factor": { getTarget },
+  "/admin-dashboard/user/unlock-two-factor": { getTarget },
+  "/admin-dashboard/user/delete-passkey": { getTarget },
   // The response contains session tokens, which are enough to sign in as the
   // user in apps with the bearer plugin.
   "/admin/list-user-sessions": { getTarget },

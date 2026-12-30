@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, Panel } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
+import { UserSecurity } from "@/components/user-security";
 import { UserStatus } from "@/components/user-status";
 import { useAccess } from "../../contexts/auth-context";
 import { adminApi, type Session, type User } from "../../lib/auth-client";
@@ -203,7 +204,20 @@ function UserDetail({ userId }: { userId: string }) {
               : undefined
           }
         >
-          <Account user={user} summary={summary.data} />
+          <div className="grid gap-4">
+            <Account user={user} summary={summary.data} />
+            {summary.data && (
+              <UserSecurity
+                userId={userId}
+                name={name}
+                summary={summary.data}
+                canChange={canUser("set-password") && !isProtected && !isSelf}
+                isBusy={isBusy}
+                onRun={run}
+                onConfirm={confirm}
+              />
+            )}
+          </div>
           {hasDangerZone && (
             <Panel title="Danger zone">
               {canUser("ban") && (
