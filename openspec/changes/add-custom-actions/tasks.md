@@ -17,4 +17,4 @@
 - [x] 3.1 Tests on SQLite, PostgreSQL and MySQL, and an action in the smoke apps
 - [x] 3.2 Two actions in the example app, without outside services
 - [x] 3.3 `docs/actions.md`, configuration, access and audit log guides, changelog, roadmap
-- [ ] 3.4 Page on the website, and the Customize page
+- [x] 3.4 Page on the website, and the Customize page
