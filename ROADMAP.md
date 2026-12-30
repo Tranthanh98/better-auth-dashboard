@@ -43,7 +43,7 @@ Every feature must keep these true:
 ## 0.5: Make it yours
 
 - [x] Logo, colors and dark mode through options
-- [ ] Custom actions on users and organizations, such as "Refund" or "Resend welcome email"
+- [x] Custom actions on users and organizations, such as "Refund" or "Resend welcome email"
 - [ ] Custom pages and links in the menu
 - [ ] A command that copies the UI source into your project, while the server part stays an npm dependency
 - [ ] Guide for maintaining a fork

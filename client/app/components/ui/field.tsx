@@ -24,7 +24,7 @@ export function Field({
   const message = error || hint;
   return (
     <div className="grid gap-1.5">
-      <label htmlFor={id} className="font-medium">
+      <label htmlFor={id} className="font-medium break-words">
         {label}
         {required && (
           <span aria-hidden="true" className="text-destructive">
@@ -41,7 +41,11 @@ export function Field({
       {message && (
         <p
           id={`${id}-message`}
-          className={error ? "text-destructive" : "text-muted-foreground"}
+          className={
+            error
+              ? "text-destructive break-words"
+              : "text-muted-foreground break-words"
+          }
         >
           {message}
         </p>

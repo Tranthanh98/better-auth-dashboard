@@ -29,6 +29,24 @@ export interface CustomFieldDefinition {
   isEditable: boolean;
 }
 
+export interface CustomActionField {
+  name: string;
+  label: string;
+  description: string | null;
+  type: "string" | "number" | "boolean" | "date" | "select";
+  options: string[] | null;
+  isRequired: boolean;
+  isMultiline: boolean;
+}
+
+export interface CustomAction {
+  id: string;
+  label: string;
+  description: string | null;
+  isDestructive: boolean;
+  fields: CustomActionField[];
+}
+
 export interface Access {
   user: Pick<User, "id" | "name" | "email" | "image" | "role">;
   canListUsers: boolean;
@@ -56,6 +74,10 @@ export interface Access {
     organization: CustomFieldDefinition[];
     member: CustomFieldDefinition[];
     team: CustomFieldDefinition[];
+  };
+  actions: {
+    hasUser: boolean;
+    hasOrganization: boolean;
   };
   /**
    * False when the server lacks the adminDashboard() plugin. That only happens
@@ -306,7 +328,24 @@ export const bulkUserApi = {
     callAdmin((fetchOptions) => adminApi.removeUser({ userId }, fetchOptions)),
 };
 
-function get<T>(path: string, query: object = {}) {
+type FetchOptions = {
+  retry?: number;
+  jsonParser?: (text: string) => unknown;
+};
+
+/** Parses JSON without Better Auth's date reviver, so ISO strings stay text. */
+function parsePlainJson(text: string) {
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+const plainJson = { jsonParser: parsePlainJson };
+
+function get<T>(path: string, query: object = {}, options?: FetchOptions) {
   const defined = Object.fromEntries(
     Object.entries(query).filter(
       ([, value]) => value !== undefined && value !== ""
@@ -316,15 +355,17 @@ function get<T>(path: string, query: object = {}) {
     authClient.$fetch<T>(`/admin-dashboard${path}`, {
       method: "GET",
       query: defined,
+      ...options,
     }) as Promise<Result<T>>
   );
 }
 
-function post<T>(path: string, body: object) {
+function post<T>(path: string, body: object, options?: FetchOptions) {
   return unwrap<T>(
     authClient.$fetch<T>(`/admin-dashboard${path}`, {
       method: "POST",
       body,
+      ...options,
     }) as Promise<Result<T>>
   );
 }
@@ -332,8 +373,17 @@ function post<T>(path: string, body: object) {
 /** Returns null when nobody is signed in, and throws a 403 for non-admins. */
 export async function fetchAccess(): Promise<Access | null> {
   try {
+    const session = await get<
+      Omit<Access, "hasPlugin" | "actions"> & {
+        actions?: { hasUser?: boolean; hasOrganization?: boolean };
+      }
+    >("/session");
     return {
-      ...(await get<Omit<Access, "hasPlugin">>("/session")),
+      ...session,
+      actions: {
+        hasUser: Boolean(session.actions?.hasUser),
+        hasOrganization: Boolean(session.actions?.hasOrganization),
+      },
       hasPlugin: true,
     };
   } catch (error) {
@@ -361,6 +411,7 @@ export async function fetchAccess(): Promise<Access | null> {
     userRoles: ["user", "admin"],
     organizations: null,
     customFields: { user: [], organization: [], member: [], team: [] },
+    actions: { hasUser: false, hasOrganization: false },
     hasPlugin: false,
   };
 }
@@ -449,6 +500,43 @@ export const userCustomFields = {
     post<{ fields: Record<string, unknown> }>("/user/check-fields", {
       fields,
     }),
+};
+
+export const customActions = {
+  listForUser: (userId: string) =>
+    get<{ actions: CustomAction[] }>(
+      "/user/actions",
+      { userId },
+      plainJson
+    ).then(({ actions }) => actions),
+  runForUser: (
+    userId: string,
+    action: string,
+    input: Record<string, unknown>,
+    runId: string
+  ) =>
+    post<{ message: string | null }>(
+      "/user/run-action",
+      { userId, action, input, runId },
+      { retry: 0, ...plainJson }
+    ),
+  listForOrganization: (organizationId: string) =>
+    get<{ actions: CustomAction[] }>(
+      "/organization/actions",
+      { organizationId },
+      plainJson
+    ).then(({ actions }) => actions),
+  runForOrganization: (
+    organizationId: string,
+    action: string,
+    input: Record<string, unknown>,
+    runId: string
+  ) =>
+    post<{ message: string | null }>(
+      "/organization/run-action",
+      { organizationId, action, input, runId },
+      { retry: 0, ...plainJson }
+    ),
 };
 
 export async function fetchUser(userId: string) {

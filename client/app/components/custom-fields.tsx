@@ -5,11 +5,26 @@ import { Panel } from "@/components/ui/card";
 import { Dialog, DialogFooter } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
-import type { CustomFieldDefinition } from "../lib/dashboard-api";
+import type {
+  CustomFieldDefinition,
+  CustomFieldType,
+} from "../lib/dashboard-api";
 import { formatDateTime } from "../lib/format";
 import { getErrorMessage } from "../lib/hooks";
 
 export type CustomFieldDraft = Record<string, string | boolean>;
+
+export interface FormFieldDefinition {
+  name: string;
+  type: CustomFieldType;
+  options: string[] | null;
+  isRequired: boolean;
+  hasDefault?: boolean;
+  isEditable?: boolean;
+  label?: string;
+  description?: string | null;
+  isMultiline?: boolean;
+}
 
 /** Turns `companyName` or `first_name` into "Company name" or "First name". */
 export function formatFieldLabel(name: string) {
@@ -39,7 +54,7 @@ function toDateTimeLocal(value: unknown) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function usesCheckbox(field: CustomFieldDefinition, mode: "create" | "edit") {
+function usesCheckbox(field: FormFieldDefinition, mode: "create" | "edit") {
   return (
     field.type === "boolean" &&
     field.isRequired &&
@@ -48,7 +63,7 @@ function usesCheckbox(field: CustomFieldDefinition, mode: "create" | "edit") {
 }
 
 export function createCustomFieldsDraft(
-  fields: CustomFieldDefinition[],
+  fields: FormFieldDefinition[],
   values: Record<string, unknown>,
   mode: "create" | "edit"
 ): CustomFieldDraft {
@@ -80,11 +95,11 @@ export function createCustomFieldsDraft(
 }
 
 function parseFieldValue(
-  field: CustomFieldDefinition,
+  field: FormFieldDefinition,
   raw: string | boolean,
   mode: "create" | "edit"
 ): { empty?: boolean; value?: unknown; error?: string } {
-  const label = formatFieldLabel(field.name);
+  const label = field.label || formatFieldLabel(field.name);
   const needsValue =
     mode === "create"
       ? field.isRequired && !field.hasDefault
@@ -217,6 +232,25 @@ export function parseCustomFieldsDraft(
   return { values, errors };
 }
 
+export function parseActionFieldsDraft(
+  fields: FormFieldDefinition[],
+  draft: CustomFieldDraft
+) {
+  const values: Record<string, unknown> = {};
+  const errors: Record<string, string> = {};
+
+  for (const field of fields) {
+    const parsed = parseFieldValue(field, draft[field.name] ?? "", "edit");
+    if (parsed.error) {
+      errors[field.name] = parsed.error;
+      continue;
+    }
+    values[field.name] = parsed.empty ? null : parsed.value;
+  }
+
+  return { values, errors };
+}
+
 function CustomFieldValue({
   field,
   value,
@@ -298,26 +332,28 @@ export function CustomFieldsList({
   );
 }
 
-/** Inputs for editable custom fields, used in dialogs and create forms. */
+/** Inputs for editable custom fields and custom actions. */
 export function CustomFieldsInputs({
   fields,
   draft,
   errors,
   mode,
+  disabled = false,
   onChange,
 }: {
-  fields: CustomFieldDefinition[];
+  fields: FormFieldDefinition[];
   draft: CustomFieldDraft;
   errors: Record<string, string>;
   mode: "create" | "edit";
+  disabled?: boolean;
   onChange: (name: string, value: string | boolean) => void;
 }) {
   return (
     <>
       {fields
-        .filter((field) => field.isEditable)
+        .filter((field) => field.isEditable !== false)
         .map((field) => {
-          const label = formatFieldLabel(field.name);
+          const label = field.label || formatFieldLabel(field.name);
           const error = errors[field.name];
           const isRequired =
             mode === "create"
@@ -327,18 +363,26 @@ export function CustomFieldsInputs({
           if (usesCheckbox(field, mode)) {
             return (
               <div key={field.name} className="grid gap-1">
-                <label className="flex items-center gap-2 font-medium">
+                <label className="flex items-center gap-2 font-medium break-words">
                   <input
                     type="checkbox"
                     checked={Boolean(draft[field.name])}
+                    disabled={disabled}
                     onChange={(event) =>
                       onChange(field.name, event.target.checked)
                     }
-                    className="accent-brand size-4"
+                    className="accent-brand size-4 shrink-0"
                   />
-                  {label}
+                  <span className="min-w-0 break-words">{label}</span>
                 </label>
-                {error && <p className="text-destructive">{error}</p>}
+                {field.description && !error && (
+                  <p className="text-muted-foreground text-[13px] break-words">
+                    {field.description}
+                  </p>
+                )}
+                {error && (
+                  <p className="text-destructive break-words">{error}</p>
+                )}
               </div>
             );
           }
@@ -348,7 +392,8 @@ export function CustomFieldsInputs({
               ? (draft[field.name] as string)
               : "";
           const hintParts: string[] = [];
-          if (isRequired) hintParts.push("Required");
+          if (field.description) hintParts.push(field.description);
+          else if (isRequired) hintParts.push("Required");
           else if (mode === "create" && field.hasDefault)
             hintParts.push("Uses default if left empty");
           if (field.type === "string[]") hintParts.push("One item per line");
@@ -370,6 +415,7 @@ export function CustomFieldsInputs({
                   return (
                     <Select
                       {...control}
+                      disabled={disabled}
                       value={value}
                       onChange={(event) =>
                         onChange(field.name, event.target.value)
@@ -385,6 +431,7 @@ export function CustomFieldsInputs({
                   return (
                     <Select
                       {...control}
+                      disabled={disabled}
                       value={value}
                       onChange={(event) =>
                         onChange(field.name, event.target.value)
@@ -407,6 +454,7 @@ export function CustomFieldsInputs({
                       {...control}
                       type="number"
                       step="any"
+                      disabled={disabled}
                       value={value}
                       onChange={(event) =>
                         onChange(field.name, event.target.value)
@@ -419,6 +467,7 @@ export function CustomFieldsInputs({
                     <Input
                       {...control}
                       type="datetime-local"
+                      disabled={disabled}
                       value={value}
                       onChange={(event) =>
                         onChange(field.name, event.target.value)
@@ -427,6 +476,7 @@ export function CustomFieldsInputs({
                   );
                 }
                 if (
+                  field.isMultiline ||
                   field.type === "string[]" ||
                   field.type === "number[]" ||
                   field.type === "json"
@@ -434,6 +484,7 @@ export function CustomFieldsInputs({
                   return (
                     <Textarea
                       {...control}
+                      disabled={disabled}
                       value={value}
                       onChange={(event) =>
                         onChange(field.name, event.target.value)
@@ -450,6 +501,7 @@ export function CustomFieldsInputs({
                   <Input
                     {...control}
                     type="text"
+                    disabled={disabled}
                     value={value}
                     onChange={(event) =>
                       onChange(field.name, event.target.value)

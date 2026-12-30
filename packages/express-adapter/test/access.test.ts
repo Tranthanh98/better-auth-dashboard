@@ -21,7 +21,10 @@ const publicEndpoints = ["dashboardPage", "dashboardRoute"];
 const setupEndpoints = ["dashboardGetSetup", "dashboardCreateSetupCode", "dashboardCompleteSetup"];
 
 /** Valid input for every data endpoint. A new endpoint must be added here. */
-const endpoints: Record<string, { write: boolean; data: Record<string, any> }> = {
+const endpoints: Record<
+  string,
+  { write: boolean; supportStatus?: number; data: Record<string, any> }
+> = {
   // Reading the log needs a role that a limited admin does not have by default.
   dashboardListAuditLog: { write: true, data: {} },
   dashboardExportAuditLog: { write: true, data: {} },
@@ -34,6 +37,26 @@ const endpoints: Record<string, { write: boolean; data: Record<string, any> }> =
   dashboardDeleteUserPasskey: { write: true, data: { userId: "x", passkeyId: "x" } },
   dashboardUpdateUserFields: { write: true, data: { userId: "x", fields: {} } },
   dashboardCheckUserFields: { write: true, data: { fields: {} } },
+  dashboardListUserActions: { write: false, data: {} },
+  dashboardRunUserAction: {
+    write: true,
+    supportStatus: 404,
+    data: {
+      action: "refund",
+      input: {},
+      runId: "550e8400-e29b-41d4-a716-446655440000",
+    },
+  },
+  dashboardListOrganizationActions: { write: false, data: {} },
+  dashboardRunOrganizationAction: {
+    write: true,
+    supportStatus: 404,
+    data: {
+      action: "sync",
+      input: {},
+      runId: "550e8400-e29b-41d4-a716-446655440000",
+    },
+  },
   dashboardGetOverview: { write: false, data: {} },
   dashboardGetAttention: { write: false, data: {} },
   dashboardGetAnalytics: { write: false, data: {} },
@@ -121,7 +144,7 @@ describe("endpoint protection", () => {
   it("lets a limited admin role read but not write", async () => {
     const { app, support, memberId, teamId, snapshot } = await setupCallers();
     const before = await snapshot();
-    for (const [name, { write, data }] of Object.entries(endpoints)) {
+    for (const [name, { write, supportStatus, data }] of Object.entries(endpoints)) {
       const { path, options } = pluginEndpoints[name];
       const response = await app.request(options.method as "GET" | "POST", path, {
         user: support,
@@ -133,7 +156,7 @@ describe("endpoint protection", () => {
           ...data,
         },
       });
-      expect(response.status, name).toBe(write ? 403 : 200);
+      expect(response.status, name).toBe(supportStatus ?? (write ? 403 : 200));
     }
     expect(await snapshot()).toEqual(before);
   });
@@ -149,7 +172,7 @@ describe("endpoint protection", () => {
     const auditor = await app.signUp("auditor", "auditor");
     expect((await app.get("/session", auditor)).body.canListUsers).toBe(false);
     expect((await app.get("/organizations", auditor)).status).toBe(200);
-    for (const path of ["/users", "/users/export", "/user/summary?userId=x", "/overview", "/attention", "/analytics"]) {
+    for (const path of ["/users", "/users/export", "/user/summary?userId=x", "/user/actions?userId=x", "/overview", "/attention", "/analytics"]) {
       expect((await app.get(path, auditor)).status).toBe(403);
     }
   });

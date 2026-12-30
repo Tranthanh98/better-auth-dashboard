@@ -32,7 +32,7 @@ adminDashboard({
 
 Good to know:
 
-- Passwords, session tokens and the values of changed profile fields are never stored.
+- Passwords, session tokens and the values of changed profile fields are never stored. For [custom actions](./actions.md#audit-log), only the action ID and filled-in field names are stored unless a field sets `audit: true`.
 - Entries contain email addresses, IP addresses and ban reasons, and stay after a user is deleted. Set `retentionDays` if your privacy rules require it.
 - The IP address comes from the headers of your proxy, as in the rest of Better Auth. If it is missing, check [`advanced.ipAddress`](https://better-auth.com/docs/reference/options).
 - Not recorded: what an admin does in your app while impersonating a user, except for account events, and server code that calls `auth.api` without a session.

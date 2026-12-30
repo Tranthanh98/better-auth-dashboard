@@ -106,15 +106,21 @@ export async function findDashboardAdmin(context: AuthContext, userId: string) {
   return { user, roles, isAdminById, options };
 }
 
+export interface ActionPowerRule {
+  power: string;
+  roles: string[];
+}
+
 export interface AccessRoles {
   managerRoles: string[];
   viewerRoles: string[];
+  actionRoles: ActionPowerRule[];
 }
 
 /** Permissions of roles, and what they allow in the dashboard. */
 export function getRolePowers(
   context: AuthContext,
-  { managerRoles, viewerRoles }: AccessRoles,
+  { managerRoles, viewerRoles, actionRoles }: AccessRoles,
   roles: string[]
 ): Powers {
   const options = getPluginOptions<AdminPluginOptions>(context, "admin");
@@ -133,6 +139,9 @@ export function getRolePowers(
     powers.add("dashboard:open");
     if (hasRole(managerRoles)) powers.add("dashboard:manage-organizations");
     if (hasRole(viewerRoles)) powers.add("dashboard:view-audit-log");
+    for (const { power, roles: allowed } of actionRoles) {
+      if (hasRole(allowed)) powers.add(power);
+    }
   }
   return powers;
 }

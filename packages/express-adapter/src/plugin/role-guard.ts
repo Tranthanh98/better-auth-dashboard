@@ -42,6 +42,7 @@ export const guardedActions: Record<string, GuardedAction> = {
   "/admin-dashboard/user/unlock-two-factor": { getTarget },
   "/admin-dashboard/user/delete-passkey": { getTarget },
   "/admin-dashboard/user/update-fields": { getTarget },
+  "/admin-dashboard/user/run-action": { getTarget },
   // The response contains session tokens, which are enough to sign in as the
   // user in apps with the bearer plugin.
   "/admin/list-user-sessions": { getTarget },

@@ -111,8 +111,12 @@ async function check(origin, server) {
       password: "smoke-password",
     });
     assert.equal(response.status, 200, `sign up ${name}`);
+    const { user } = await response.json();
     const cookies = response.headers.getSetCookie();
-    return cookies.map((cookie) => cookie.split(";")[0]).join("; ");
+    return {
+      id: user.id,
+      cookie: cookies.map((cookie) => cookie.split(";")[0]).join("; "),
+    };
   };
 
   // The page and its assets are served, also for links to a page inside the UI.
@@ -126,12 +130,29 @@ async function check(origin, server) {
     assert((await asset.text()).length > 1000);
   }
 
-  const admin = await signUp("admin");
-  const owner = await signUp("owner");
+  const { cookie: admin } = await signUp("admin");
+  const { id: ownerId, cookie: owner } = await signUp("owner");
   assert.equal((await post("/admin-dashboard/setup/code", {}, admin)).status, 200);
   const code = await waitForCode(server);
   const setup = await post("/admin-dashboard/setup/complete", { code }, admin);
   assert.equal(setup.status, 200, "become the first admin");
+
+  const session = await (await get("/admin-dashboard/session", admin)).json();
+  assert.deepEqual(session.actions, { hasUser: true, hasOrganization: false });
+  const actionsRes = await (
+    await get(`/admin-dashboard/user/actions?userId=${encodeURIComponent(ownerId)}`, admin)
+  ).json();
+  assert.deepEqual(actionsRes.actions.map((a) => a.id), ["ping"]);
+  const actionBody = {
+    userId: ownerId,
+    action: "ping",
+    input: { note: "hello" },
+    runId: randomUUID(),
+  };
+  assert.equal((await post("/admin-dashboard/user/run-action", actionBody, owner)).status, 403);
+  const actionRun = await post("/admin-dashboard/user/run-action", actionBody, admin);
+  assert.equal(actionRun.status, 200);
+  assert.deepEqual(await actionRun.json(), { message: "owner@example.com: hello" });
 
   const created = await post("/organization/create", { name: "Acme", slug: "acme" }, owner);
   const { id } = await created.json();
@@ -162,6 +183,7 @@ async function check(origin, server) {
     [
       "organization.delete success",
       "organization.update success",
+      "user.run-action success",
       "user.become-first-admin success",
     ]
   );

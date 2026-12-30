@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Custom actions on users and organizations with the `actions` option and the `userAction()` and `organizationAction()` helpers: typed input fields, per-action `roles`, `isAvailable` checks, `runId` for idempotency, higher-role protection and audit log entries with opt-in `audit: true` field values.
+
 ## 0.4.1 (2026-12-30)
 
 No code changes. The npm page now links to the new website, https://better-auth-admin.bythanh.dev, and has sponsor links.

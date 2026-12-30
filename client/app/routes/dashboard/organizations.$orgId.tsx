@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { AuditHistory } from "@/components/audit-history";
 import { Avatar } from "@/components/avatar";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ActionsPanel } from "@/components/custom-actions";
 import {
   createCustomFieldsDraft,
   CustomFieldsDialog,
@@ -13,7 +14,12 @@ import {
   summarizeCustomFields,
   type CustomFieldDraft,
 } from "@/components/custom-fields";
-import { ErrorMessage, Loading, PageHeader } from "@/components/page";
+import {
+  ErrorMessage,
+  Loading,
+  PageHeader,
+  StatusMessage,
+} from "@/components/page";
 import { Pagination } from "@/components/pagination";
 import {
   RequireOrganizations,
@@ -36,6 +42,7 @@ import {
 import { useAccess } from "../../contexts/auth-context";
 import type { Member } from "../../lib/auth-client";
 import {
+  customActions,
   organizations,
   type CustomFieldDefinition,
 } from "../../lib/dashboard-api";
@@ -66,7 +73,13 @@ function OrganizationDetail({
   const location = useLocation();
   const initialWarning =
     (location.state as { warning?: string } | null)?.warning ?? null;
-  const { canListUsers, customFields } = useAccess();
+  const {
+    hasPlugin,
+    canListUsers,
+    customFields,
+    actions: sessionActions,
+  } = useAccess();
+  const shouldLoadActions = hasPlugin && sessionActions.hasOrganization;
   const memberFields = customFields.member;
   const hasMemberFields = memberFields.length > 0;
   const canEditMemberFields =
@@ -85,6 +98,7 @@ function OrganizationDetail({
   >(null);
   const [isBusy, setIsBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(initialWarning);
+  const [actionStatus, setActionStatus] = useState<string | null>(null);
   const [historyVersion, setHistoryVersion] = useState(0);
 
   useEffect(() => {
@@ -118,6 +132,11 @@ function OrganizationDetail({
       offset: (invitationsPage - 1) * PAGE_SIZE,
     })
   );
+  const orgActions = useQuery(
+    shouldLoadActions ? orgId : "disabled",
+    async () =>
+      shouldLoadActions ? customActions.listForOrganization(orgId) : null
+  );
 
   const lastMembersPage = members.data
     ? Math.max(Math.ceil(members.data.total / PAGE_SIZE), 1)
@@ -144,6 +163,7 @@ function OrganizationDetail({
       members.reload(),
       access.hasTeams ? teams.reload() : Promise.resolve(),
       invitations.reload(),
+      shouldLoadActions ? orgActions.reload() : Promise.resolve(),
     ]);
   };
   /** For dialogs: they show errors themselves. */
@@ -214,6 +234,11 @@ function OrganizationDetail({
         }
       />
       {actionError && <ErrorMessage>{actionError}</ErrorMessage>}
+      {actionStatus && (
+        <StatusMessage onDismiss={() => setActionStatus(null)}>
+          {actionStatus}
+        </StatusMessage>
+      )}
 
       <Card>
         <dl className="bg-border grid gap-px sm:grid-cols-3">
@@ -253,6 +278,25 @@ function OrganizationDetail({
           await refresh();
         }}
       />
+
+      {shouldLoadActions && (
+        <ActionsPanel
+          actions={orgActions.data}
+          isLoading={orgActions.isLoading}
+          error={orgActions.error}
+          isDisabled={isBusy}
+          onRetry={orgActions.reload}
+          onRun={(action, input, runId) =>
+            customActions.runForOrganization(orgId, action.id, input, runId)
+          }
+          onCloseAfterFailure={refresh}
+          onSuccess={async (message) => {
+            setActionError(null);
+            setActionStatus(message);
+            await refresh();
+          }}
+        />
+      )}
 
       <Panel title="Members">
         {members.error && (

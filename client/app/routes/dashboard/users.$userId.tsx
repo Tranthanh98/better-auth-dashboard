@@ -4,8 +4,14 @@ import { AuditHistory } from "@/components/audit-history";
 import { Avatar } from "@/components/avatar";
 import { BanFields, readBanForm } from "@/components/ban-fields";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ActionsPanel } from "@/components/custom-actions";
 import { CustomFieldsPanel } from "@/components/custom-fields";
-import { ErrorMessage, Loading, PageHeader } from "@/components/page";
+import {
+  ErrorMessage,
+  Loading,
+  PageHeader,
+  StatusMessage,
+} from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Card, Panel } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
@@ -16,6 +22,7 @@ import { useAccess } from "../../contexts/auth-context";
 import { adminApi, type Session, type User } from "../../lib/auth-client";
 import {
   can,
+  customActions,
   fetchUser,
   fetchUserSummary,
   unwrap,
@@ -51,8 +58,14 @@ function UserDetail({ userId }: { userId: string }) {
   const summary = useQuery(userId, async () =>
     access.hasPlugin ? fetchUserSummary(userId) : null
   );
+  const shouldLoadActions = access.hasPlugin && access.actions.hasUser;
+  const userActions = useQuery(
+    shouldLoadActions ? userId : "disabled",
+    async () => (shouldLoadActions ? customActions.listForUser(userId) : null)
+  );
   const [dialog, setDialog] = useState<DialogType | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionStatus, setActionStatus] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   /** Reloads the history and sessions after a change. */
   const [version, setVersion] = useState(0);
@@ -71,7 +84,11 @@ function UserDetail({ userId }: { userId: string }) {
   const refresh = async () => {
     setVersion((current) => current + 1);
     // A new role can change what is possible with this user.
-    await Promise.all([reload(), summary.reload()]);
+    await Promise.all([
+      reload(),
+      summary.reload(),
+      shouldLoadActions ? userActions.reload() : Promise.resolve(),
+    ]);
   };
   /** For dialogs: they show errors themselves. */
   const confirm =
@@ -118,6 +135,13 @@ function UserDetail({ userId }: { userId: string }) {
   const isLocked =
     isBusy || isProtected || (summary.isLoading && !summary.data);
   const hasDangerZone = canUser("ban") || canUser("delete") || canRevoke;
+  const showActionsPanel =
+    shouldLoadActions &&
+    !isProtected &&
+    (userActions.isLoading ||
+      Boolean(userActions.error) ||
+      (userActions.data?.length ?? 0) > 0);
+  const hasSideColumn = hasDangerZone || showActionsPanel;
   const tabs = [
     { id: "overview", label: "Overview" },
     ...(can(access, "session", "list") && !isProtected
@@ -178,6 +202,11 @@ function UserDetail({ userId }: { userId: string }) {
         }
       />
       {actionError && <ErrorMessage>{actionError}</ErrorMessage>}
+      {actionStatus && (
+        <StatusMessage onDismiss={() => setActionStatus(null)}>
+          {actionStatus}
+        </StatusMessage>
+      )}
       {isProtected && (
         <p className="bg-muted border px-4 py-3">
           You can only view this user, because they have permissions that you do
@@ -201,7 +230,7 @@ function UserDetail({ userId }: { userId: string }) {
       {tab === "overview" && (
         <div
           className={
-            hasDangerZone
+            hasSideColumn
               ? "grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]"
               : undefined
           }
@@ -238,46 +267,70 @@ function UserDetail({ userId }: { userId: string }) {
               />
             )}
           </div>
-          {hasDangerZone && (
-            <Panel title="Danger zone">
-              {canUser("ban") && (
-                <DangerAction
-                  title={user.banned ? "Unban user" : "Ban user"}
-                  note={
-                    user.banned
-                      ? "Lets them sign in again."
-                      : "Blocks sign-in and ends their sessions."
+          {hasSideColumn && (
+            <div className="grid gap-4">
+              {showActionsPanel && (
+                <ActionsPanel
+                  actions={userActions.data}
+                  isLoading={userActions.isLoading}
+                  error={userActions.error}
+                  isDisabled={isLocked}
+                  onRetry={userActions.reload}
+                  onRun={(action, input, runId) =>
+                    customActions.runForUser(userId, action.id, input, runId)
                   }
-                  disabled={isLocked || (isSelf && !user.banned)}
-                  onClick={() =>
-                    user.banned
-                      ? void run(() => unwrap(adminApi.unbanUser({ userId })))
-                      : setDialog("ban")
-                  }
+                  onCloseAfterFailure={refresh}
+                  onSuccess={async (message) => {
+                    setActionError(null);
+                    setActionStatus(message);
+                    await refresh();
+                  }}
                 />
               )}
-              {canRevoke && (
-                <DangerAction
-                  title="Sign out everywhere"
-                  note="Ends all their sessions."
-                  disabled={isLocked}
-                  onClick={() => setDialog("sessions")}
-                />
+              {hasDangerZone && (
+                <Panel title="Danger zone">
+                  {canUser("ban") && (
+                    <DangerAction
+                      title={user.banned ? "Unban user" : "Ban user"}
+                      note={
+                        user.banned
+                          ? "Lets them sign in again."
+                          : "Blocks sign-in and ends their sessions."
+                      }
+                      disabled={isLocked || (isSelf && !user.banned)}
+                      onClick={() =>
+                        user.banned
+                          ? void run(() =>
+                              unwrap(adminApi.unbanUser({ userId }))
+                            )
+                          : setDialog("ban")
+                      }
+                    />
+                  )}
+                  {canRevoke && (
+                    <DangerAction
+                      title="Sign out everywhere"
+                      note="Ends all their sessions."
+                      disabled={isLocked}
+                      onClick={() => setDialog("sessions")}
+                    />
+                  )}
+                  {canUser("delete") && (
+                    <DangerAction
+                      title="Delete user"
+                      note="Removes the account. This cannot be undone."
+                      disabled={isLocked || isSelf}
+                      onClick={() => setDialog("delete")}
+                    />
+                  )}
+                  {isSelf && (canUser("ban") || canUser("delete")) && (
+                    <p className="text-muted-foreground px-4 py-3 text-[13px]">
+                      You cannot ban or delete your own account.
+                    </p>
+                  )}
+                </Panel>
               )}
-              {canUser("delete") && (
-                <DangerAction
-                  title="Delete user"
-                  note="Removes the account. This cannot be undone."
-                  disabled={isLocked || isSelf}
-                  onClick={() => setDialog("delete")}
-                />
-              )}
-              {isSelf && (canUser("ban") || canUser("delete")) && (
-                <p className="text-muted-foreground px-4 py-3 text-[13px]">
-                  You cannot ban or delete your own account.
-                </p>
-              )}
-            </Panel>
+            </div>
           )}
         </div>
       )}

@@ -53,8 +53,37 @@ export function ErrorMessage({
     >
       <span className="min-w-0 break-words">{children}</span>
       {onRetry && (
-        <Button variant="outline" size="sm" onClick={onRetry} className="text-foreground">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onRetry}
+          className="text-foreground"
+        >
           Try again
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** An accessible status message after an action completes. */
+export function StatusMessage({
+  children,
+  onDismiss,
+}: {
+  children: ReactNode;
+  onDismiss?: () => void;
+}) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="bg-muted flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-2.5"
+    >
+      <span className="min-w-0 break-words">{children}</span>
+      {onDismiss && (
+        <Button variant="outline" size="sm" onClick={onDismiss}>
+          Dismiss
         </Button>
       )}
     </div>

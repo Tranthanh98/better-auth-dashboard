@@ -1,4 +1,11 @@
 import type { AuthContext, User } from "better-auth";
+import {
+  RESERVED_AUDIT_FIELD_NAMES,
+  type ActionRegistry,
+  type ActionTarget,
+  type ResolvedActionField,
+} from "./actions.js";
+import { parseDateValue } from "./field-validation.js";
 
 export interface AuditDescription {
   target?: { type: "user" | "organization"; id: unknown; label?: unknown };
@@ -11,6 +18,7 @@ interface AuditInput {
   body: Record<string, unknown>;
   query: Record<string, unknown>;
   sessionUser: User;
+  actions?: ActionRegistry;
 }
 
 interface AuditAction {
@@ -117,6 +125,68 @@ const describeOrganization = async (input: AuditInput) => {
   const { target } = await getOrganization(input);
   return { target };
 };
+
+function toAuditFieldValue(
+  field: ResolvedActionField,
+  raw: unknown
+): string | number | boolean | undefined {
+  switch (field.fieldType) {
+    case "string":
+      return typeof raw === "string"
+        ? raw.slice(0, MAX_DETAIL_LENGTH)
+        : undefined;
+    case "select":
+      return typeof raw === "string" && field.options?.includes(raw)
+        ? raw.slice(0, MAX_DETAIL_LENGTH)
+        : undefined;
+    case "number":
+      return typeof raw === "number" && Number.isFinite(raw) ? raw : undefined;
+    case "boolean":
+      return typeof raw === "boolean" ? raw : undefined;
+    case "date": {
+      const date = parseDateValue(raw);
+      return date ? date.toISOString() : undefined;
+    }
+  }
+}
+
+function describeActionRun(
+  target: ActionTarget,
+  body: Record<string, unknown>,
+  actions: ActionRegistry | undefined
+) {
+  const actionId = typeof body.action === "string" ? body.action : undefined;
+  const details: Record<string, unknown> = {
+    action: toDetail(actionId),
+  };
+  const definition = actionId ? actions?.get(target, actionId) : undefined;
+  const rawInput = body.input;
+  if (
+    !definition ||
+    !rawInput ||
+    typeof rawInput !== "object" ||
+    Array.isArray(rawInput)
+  ) {
+    return details;
+  }
+  const input = rawInput as Row;
+  const fields: string[] = [];
+  for (const [name, field] of definition.fields) {
+    if (!Object.hasOwn(input, name)) continue;
+    const raw = input[name];
+    if (raw === undefined || raw === null || raw === "") continue;
+    if (field.audit && !RESERVED_AUDIT_FIELD_NAMES.has(name)) {
+      const value = toAuditFieldValue(field, raw);
+      if (value !== undefined) {
+        details[name] = value;
+        continue;
+      }
+    }
+    fields.push(name);
+  }
+  if (fields.length > 0) details.fields = fields;
+  return details;
+}
 
 /** Every endpoint that is recorded, by path. */
 export const auditActions: Record<string, AuditAction> = {
@@ -247,6 +317,13 @@ export const auditActions: Record<string, AuditAction> = {
       };
     },
   },
+  "/admin-dashboard/user/run-action": {
+    name: "user.run-action",
+    describe: async (input) => ({
+      ...(await describeUser(input)),
+      details: describeActionRun("user", input.body, input.actions),
+    }),
+  },
   "/organization/create": {
     name: "organization.create",
     describe: ({ body }) => ({
@@ -287,6 +364,13 @@ export const auditActions: Record<string, AuditAction> = {
   "/admin-dashboard/organization/delete": {
     name: "organization.delete",
     describe: describeOrganization,
+  },
+  "/admin-dashboard/organization/run-action": {
+    name: "organization.run-action",
+    describe: async (input) => ({
+      ...(await describeOrganization(input)),
+      details: describeActionRun("organization", input.body, input.actions),
+    }),
   },
   "/admin-dashboard/organization/update-member-role": {
     name: "organization.update-member-role",

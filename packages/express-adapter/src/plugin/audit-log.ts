@@ -22,6 +22,7 @@ import {
 import { createUnless } from "./create-unless.js";
 import { exportLimits, toCsv } from "./csv.js";
 import { auditActions, type AuditDescription } from "./audit-actions.js";
+import type { ActionRegistry } from "./actions.js";
 
 const MODEL = "adminAuditLog";
 const DAY = 24 * 60 * 60 * 1000;
@@ -269,7 +270,10 @@ interface EntryContext {
  * an interrupted action still leaves a trace. Only actions by dashboard admins
  * are recorded: otherwise any visitor could fill the table.
  */
-export function createAuditLogRecorder(config: AuditLogConfig) {
+export function createAuditLogRecorder(
+  config: AuditLogConfig,
+  actions?: ActionRegistry
+) {
   /**
    * Entries of running requests, by their headers. Better Auth copies these for
    * each request, while the organization plugin replaces the context.
@@ -422,6 +426,7 @@ export function createAuditLogRecorder(config: AuditLogConfig) {
           body: ctx.body && typeof ctx.body === "object" ? ctx.body : {},
           query: ctx.query ?? {},
           sessionUser: session.user,
+          actions,
         });
         if (impersonatedBy && !isByImpersonator) {
           description.details = { ...description.details, impersonatedBy };

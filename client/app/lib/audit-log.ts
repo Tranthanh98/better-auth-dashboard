@@ -21,9 +21,11 @@ export const ACTION_LABELS: Record<string, string> = {
   "user.revoke-session": "Revoke a session",
   "user.revoke-sessions": "Revoke all sessions",
   "user.export": "Export users",
+  "user.run-action": "Run action",
   "organization.create": "Create organization",
   "organization.update": "Update organization",
   "organization.delete": "Delete organization",
+  "organization.run-action": "Run action",
   "organization.update-member": "Update member",
   "organization.update-member-role": "Change member role",
   "organization.remove-member": "Remove member",
@@ -55,10 +57,20 @@ export const CATEGORIES: { value: AuditCategory; label: string }[] = [
   { value: "account", label: "Account events" },
 ];
 
+const FILTER_ACTION_LABELS: Record<string, string> = {
+  "user.run-action": "Run action (user)",
+  "organization.run-action": "Run action (organization)",
+};
+
 export function getCategoryActions(category: AuditCategory) {
-  return Object.entries(ACTION_LABELS).filter(
-    ([action]) => action.startsWith("account.") === (category === "account")
-  );
+  return Object.entries(ACTION_LABELS)
+    .filter(
+      ([action]) => action.startsWith("account.") === (category === "account")
+    )
+    .map(
+      ([action, label]) =>
+        [action, FILTER_ACTION_LABELS[action] ?? label] as const
+    );
 }
 
 export const STATUS_LABELS: Record<AuditLogEntry["status"], string> = {

@@ -10,6 +10,28 @@ import {
   getUserRoles,
   hasMorePower,
 } from "./access.js";
+import {
+  createActionEndpoints,
+  createActionRegistry,
+  organizationAction,
+  userAction,
+  validateActionsContext,
+  type ActionAdmin,
+  type ActionDefinition,
+  type ActionField,
+  type ActionFields,
+  type ActionFieldValidator,
+  type ActionOrganization,
+  type ActionResult,
+  type ActionUser,
+  type InferActionInput,
+  type OrganizationActionAvailabilityContext,
+  type OrganizationActionContext,
+  type OrganizationActionOptions,
+  type UserActionAvailabilityContext,
+  type UserActionContext,
+  type UserActionOptions,
+} from "./actions.js";
 import { createAccountEventListener } from "./account-events.js";
 import {
   analyticsSchema,
@@ -99,13 +121,34 @@ export interface AdminDashboardOptions {
    * dashboard, grouped by `user`, `organization`, `member` and `team`.
    */
   editableFields?: EditableFieldsOptions;
+  /**
+   * Custom actions shown on the user and organization pages. Create them with
+   * `userAction()` and `organizationAction()`.
+   */
+  actions?: ActionDefinition[];
 }
 
+export { organizationAction, userAction };
 export type {
+  ActionAdmin,
+  ActionDefinition,
+  ActionField,
+  ActionFields,
+  ActionFieldValidator,
+  ActionOrganization,
+  ActionResult,
+  ActionUser,
   AnalyticsOptions,
   AuditLogOptions,
   EditableFieldsOptions,
+  InferActionInput,
+  OrganizationActionAvailabilityContext,
+  OrganizationActionContext,
+  OrganizationActionOptions,
   ThemeOptions,
+  UserActionAvailabilityContext,
+  UserActionContext,
+  UserActionOptions,
 };
 
 /**
@@ -150,16 +193,18 @@ export const adminDashboard = (
   validateTheme(options.theme);
   validateEditableFieldsOption(options.editableFields);
   const editableFields = options.editableFields;
+  const actionRegistry = createActionRegistry(options.actions);
   const managerRoles = options.organizationManagerRoles ?? ["admin"];
   const auditLog = resolveAuditLogOptions(options.auditLog);
   const analytics = resolveAnalyticsOptions(options.analytics);
   const roles = {
     managerRoles: managerRoles.map((role) => role.trim()),
     viewerRoles: auditLog?.viewerRoles ?? [],
+    actionRoles: actionRegistry.getPowerRules(),
   };
   const access = createAccessMiddleware(roles);
   const protectHigherRoles = options.protectHigherRoles ?? true;
-  const recorder = auditLog && createAuditLogRecorder(auditLog);
+  const recorder = auditLog && createAuditLogRecorder(auditLog, actionRegistry);
 
   const accountEvents =
     recorder &&
@@ -205,6 +250,7 @@ export const adminDashboard = (
         );
       }
       validateEditableFields(context, editableFields);
+      validateActionsContext(context, actionRegistry);
       attachMiddleware(
         context,
         ["admin", "organization", "admin-dashboard"],
@@ -287,9 +333,20 @@ export const adminDashboard = (
               ctx.context,
               editableFields
             ),
+            actions: {
+              hasUser:
+                canListUsers && actionRegistry.hasAllowed(powers, "user"),
+              hasOrganization:
+                Boolean(organization) &&
+                actionRegistry.hasAllowed(powers, "organization"),
+            },
           });
         }
       ),
+      ...createActionEndpoints(access, actionRegistry, {
+        protectHigherRoles,
+        roles,
+      }),
       ...createFirstAdminEndpoints({
         isEnabled: options.firstAdminSetup ?? true,
         recorder,

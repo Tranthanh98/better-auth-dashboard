@@ -86,7 +86,7 @@ The type checks in `custom-fields.ts` are split from the code that reads Better 
 - The history shows "Run action", with `action: refund, amount: 20`.
 
 ### 8. What admins see
-- User and organization page: a panel "Actions", above "Danger zone" on the user page. Each row has the label, the description and a button. No panel when there is nothing to run.
+- User and organization page: a panel "Actions", above "Danger zone" on the user page. Each row has the description and a button with the label, like "Danger zone". No panel when there is nothing to run.
 - Every action opens a dialog with the description, the inputs and one button named after the action. This also prevents a wrong click.
 - Success: the dialog closes, the message is shown and the page loads its data again. Error: the dialog stays open with the message and what was typed.
 

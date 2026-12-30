@@ -50,7 +50,7 @@ By itself, Better Auth checks what an admin may do, but mostly not to whom: a ro
 - Admins cannot act on a user who has a permission that they lack, or see that user's sessions.
 - Admins cannot assign a role with a permission that they lack, not even to themselves.
 
-Admins with equal permissions can manage each other. Users in `adminUserIds` rank above every role. Permissions that you add to your own access control count too, except those that every new user has. The rule does not cover server code that calls `auth.api` without a session, or your own endpoints. `protectHigherRoles: false` turns it off.
+Admins with equal permissions can manage each other. Users in `adminUserIds` rank above every role. Permissions that you add to your own access control count too, except those that every new user has, and so do [custom actions](./actions.md#permissions). The rule does not cover server code that calls `auth.api` without a session, or your own endpoints. `protectHigherRoles: false` turns it off.
 
 ## Sign-in security
 
@@ -74,7 +74,7 @@ Good to know:
 - The server checks the user's current role in the database on every dashboard request. Removing a role takes effect immediately.
 - The user list also needs the `user: ["list"]` permission from the admin plugin. Without it, organization pages show members by ID and hide invited emails.
 - Admins cannot act on users who can do more than they can. See [Limited roles](#limited-roles).
-- Organization changes need a role in `organizationManagerRoles`, or an ID in `adminUserIds`.
+- Organization changes need a role in `organizationManagerRoles`, or an ID in `adminUserIds`. [Custom actions](./actions.md#permissions) on organizations use their own `roles` option instead.
 - Your `organizationHooks` and organization limits still apply. If the admin is not a member, hooks that expect a `member` receive a temporary one with the owner role.
 - The overview, including analytics, also needs the `user: ["list"]` permission.
 - The last owner of an organization cannot be removed or demoted.

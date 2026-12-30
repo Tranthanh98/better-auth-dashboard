@@ -1,6 +1,6 @@
 import { betterAuth } from "better-auth";
 import { admin, organization } from "better-auth/plugins";
-import { adminDashboard } from "better-auth-admin/plugin";
+import { adminDashboard, userAction } from "better-auth-admin/plugin";
 import pg from "pg";
 
 export default {
@@ -12,7 +12,24 @@ export default {
       baseURL: env.BETTER_AUTH_URL,
       secret: env.BETTER_AUTH_SECRET,
       emailAndPassword: { enabled: true },
-      plugins: [admin(), organization(), adminDashboard({ auditLog: true, analytics: { countryHeader: "cf-ipcountry" } })],
+      plugins: [
+        admin(),
+        organization(),
+        adminDashboard({
+          auditLog: true,
+          analytics: { countryHeader: "cf-ipcountry" },
+          actions: [
+            userAction({
+              id: "ping",
+              label: "Ping",
+              fields: { note: { type: "string", audit: true } },
+              run: async ({ user, input }) => ({
+                message: `${user.email}: ${input.note}`,
+              }),
+            }),
+          ],
+        }),
+      ],
     });
     const response = await auth.handler(request);
     ctx.waitUntil(database.end());
