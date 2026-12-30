@@ -56,6 +56,10 @@ Every feature must keep these true:
 - [ ] Documentation site and a public demo that resets itself
 - [ ] Remove the deprecated `betterAuthAdmin()` Express adapter
 
+## After 1.0: Mobile app
+
+- [ ] A phone app for everyday admin work, connected directly to your own app. Not designed yet: [tell us what you would use it for](https://github.com/Tranthanh98/better-auth-dashboard/issues)
+
 ## Ideas
 
 Built when enough people ask for them:
