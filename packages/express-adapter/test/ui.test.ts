@@ -75,6 +75,24 @@ describe("plugin UI", () => {
     expect(readConfig(html).title).toBe(title);
   });
 
+  it("passes the theme to the page", async () => {
+    const theme = { accent: "#7c3aed", logo: "/logo.svg", radius: 8, defaultMode: "dark" } as const;
+    const html = await (await createApp({ theme })("/api/auth/dashboard")).text();
+    expect(readConfig(html).theme).toEqual(theme);
+  });
+
+  it.each([
+    ["accent", "red"],
+    ["accent", "#fff;background:url(x)"],
+    ["logo", "javascript:alert(1)"],
+    ["logo", "//example.com/logo.svg"],
+    ["radius", 40],
+    ["radius", "4"],
+    ["defaultMode", "sepia"],
+  ])("rejects an invalid theme.%s: %s", (name, value) => {
+    expect(() => adminDashboard({ theme: { [name]: value } })).toThrow(`theme.${name}`);
+  });
+
   it("does not load anything from other sites", () => {
     expect(ui.style.content).not.toMatch(/@import|url\(["']?(https?:)?\/\//);
     expect(ui.script.content).not.toMatch(/fonts\.googleapis|cdn\.jsdelivr|unpkg\.com/);

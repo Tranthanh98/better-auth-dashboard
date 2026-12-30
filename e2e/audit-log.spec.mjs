@@ -7,26 +7,30 @@ test("admin actions appear in the history and the audit log", async ({
   createUser,
 }) => {
   const user = await createUser("Marco");
-  const admin = await asAdmin(`/users/${user.id}`);
-  const history = page.getByRole("region", { name: "Admin History" });
+  const admin = await asAdmin(`/users/${user.id}?tab=history`);
+  const history = page.getByRole("region", { name: "Admin history" });
   await expect(history.getByText("No entries found")).toBeVisible();
 
-  await page.getByRole("button", { name: "Ban User" }).click();
-  const dialog = page.getByRole("dialog", { name: "Ban user" });
-  await dialog.getByLabel(/Ban Reason/).fill("Spam");
-  await dialog.getByRole("button", { name: "Ban User" }).click();
+  const tabs = page.getByRole("navigation", { name: "User" });
+  await tabs.getByRole("link", { name: "Overview" }).click();
+  await page.getByRole("button", { name: "Ban user" }).click();
+  const dialog = page.getByRole("dialog", { name: `Ban ${user.name}?` });
+  await dialog.getByLabel("Reason").fill("Spam");
+  await dialog.getByRole("button", { name: "Ban user" }).click();
+  await page.getByRole("button", { name: "Unban user" }).click();
+  await expect(page.getByRole("button", { name: "Ban user", exact: true })).toBeVisible();
+  await tabs.getByRole("link", { name: "History" }).click();
   await expect(history.getByRole("row", { name: /Ban user/ })).toContainText("reason: Spam");
-  await page.getByRole("button", { name: "Unban User" }).click();
   await expect(history.getByRole("row", { name: /Unban user/ })).toBeVisible();
 
-  await page.getByRole("link", { name: "Audit Log" }).click();
+  await page.getByRole("link", { name: "Audit log" }).click();
   await expect(page).toHaveURL(`${DASHBOARD}/audit-log`);
   await page.getByLabel("Admin or target").fill(admin.email);
-  await expect(page.getByText("2 entries found")).toBeVisible();
+  await expect(page.getByText("2 entries")).toBeVisible();
   await page.getByLabel("Action").selectOption("Ban user");
-  await expect(page.getByText("1 entry found")).toBeVisible();
+  await expect(page.getByText("1 entry")).toBeVisible();
   await page.getByLabel("To", { exact: true }).fill("2020-01-01");
-  await expect(page.getByText("0 entries found")).toBeVisible();
+  await expect(page.getByText("0 entries")).toBeVisible();
   await page.getByLabel("To", { exact: true }).fill("");
   await expect(page.getByRole("link", { name: user.email })).toBeVisible();
 

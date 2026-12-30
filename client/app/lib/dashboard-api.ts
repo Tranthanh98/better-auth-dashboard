@@ -11,6 +11,7 @@ export interface Access {
   user: Pick<User, "id" | "name" | "email" | "image" | "role">;
   canListUsers: boolean;
   canViewAuditLog: boolean;
+  isImpersonated: boolean;
   userRoles: string[];
   organizations: {
     canManage: boolean;
@@ -25,7 +26,13 @@ export interface Access {
   hasPlugin: boolean;
 }
 
-export type UserStatus = "active" | "banned" | "unverified";
+export type UserStatus =
+  | "active"
+  | "banned"
+  | "unverified"
+  | "admins"
+  | "admins-without-two-factor"
+  | "bans-ending";
 export type SortDirection = "asc" | "desc";
 
 export interface Page {
@@ -40,12 +47,51 @@ interface UserQuery extends Page {
   sortDirection: SortDirection;
 }
 
-export interface Stats {
-  total: number;
-  banned: number;
-  unverified: number;
-  /** Unknown without the plugin. */
-  active?: number;
+/** Records created in the range and in the same number of days before it. */
+export interface Created {
+  current: number;
+  previous: number;
+  /** Days, or weeks in a long range. Dates are UTC and `to` is included. */
+  points: { from: string; to: string; count: number }[];
+}
+
+export interface Overview {
+  days: number;
+  users: {
+    total: number;
+    active: number;
+    banned: number;
+    unverified: number;
+    created: Created;
+  };
+  organizations: { total: number; created: Created } | null;
+  /** Null when sessions are only kept in secondary storage. */
+  sessions: {
+    total: number;
+    isSample: boolean;
+    browsers: { name: string; count: number }[];
+  } | null;
+  signInMethods: { id: string; count: number }[];
+  /** Sign-ups by weekday and hour in UTC, or null when there are too many. */
+  heatmap: number[][] | null;
+}
+
+export interface AttentionItem {
+  type:
+    | "admins-without-two-factor"
+    | "failed-actions"
+    | "sign-up-spike"
+    | "invitations-expiring"
+    | "bans-ending";
+  count: number;
+}
+
+export interface UserSummary {
+  signInMethods: string[];
+  /** Null without the organization plugin. */
+  organizations:
+    | { id: string; name: string; slug: string; role: string; joinedAt: string }[]
+    | null;
 }
 
 export interface AuditLogEntry {
@@ -142,6 +188,7 @@ export async function fetchAccess(): Promise<Access | null> {
     user,
     canListUsers: true,
     canViewAuditLog: false,
+    isImpersonated: false,
     userRoles: ["user", "admin"],
     organizations: null,
     hasPlugin: false,
@@ -174,25 +221,14 @@ export async function fetchUsers(access: Access, query: UserQuery) {
   return { users: data.users as unknown as User[], total: data.total };
 }
 
-export async function fetchStats(access: Access): Promise<Stats> {
-  if (access.hasPlugin) return get<Stats>("/stats");
-  const count = async (status?: UserStatus) =>
-    (
-      await fetchUsers(access, {
-        status,
-        limit: 1,
-        offset: 0,
-        sortBy: "createdAt",
-        sortDirection: "desc",
-      })
-    ).total;
-  const [total, banned, unverified] = await Promise.all([
-    count(),
-    count("banned"),
-    count("unverified"),
-  ]);
-  return { total, banned, unverified };
-}
+export const fetchOverview = (days: number) =>
+  get<Overview>("/overview", { days });
+
+export const fetchAttention = () =>
+  get<{ items: AttentionItem[] }>("/attention");
+
+export const fetchUserSummary = (userId: string) =>
+  get<UserSummary>("/user/summary", { userId });
 
 export async function fetchUser(userId: string) {
   const data = await unwrap(
@@ -214,6 +250,7 @@ export const organizations = {
   list: (
     query: Page & {
       search?: string;
+      invitations?: "expiring";
       sortBy: "name" | "slug" | "createdAt";
       sortDirection: SortDirection;
     }

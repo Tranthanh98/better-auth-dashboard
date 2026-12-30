@@ -7,11 +7,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { authClient } from "../lib/auth-client";
-import { ApiError, fetchAccess, type Access } from "../lib/dashboard-api";
+import { adminApi, authClient } from "../lib/auth-client";
+import { ApiError, fetchAccess, unwrap, type Access } from "../lib/dashboard-api";
 
 type AuthState =
-  | { status: "loading" | "signed-out" | "denied" }
+  | { status: "loading" | "signed-out" }
+  | { status: "denied"; impersonated: string | null }
   | { status: "error"; message: string }
   | { status: "ready"; access: Access };
 
@@ -21,6 +22,15 @@ interface AuthContextType {
   /** Resolves to an error message, or null on success. */
   login: (email: string, password: string) => Promise<string | null>;
   logout: () => Promise<void>;
+  /** Returns to the admin's own session. Throws when that fails. */
+  stopImpersonating: () => Promise<void>;
+}
+
+/** The email of the impersonated user, if this is an impersonation. */
+async function getImpersonated() {
+  const { data } = await authClient.getSession().catch(() => ({ data: null }));
+  const session = data?.session as { impersonatedBy?: string | null } | undefined;
+  return session?.impersonatedBy ? data!.user.email : null;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -34,7 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setState(access ? { status: "ready", access } : { status: "signed-out" });
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) {
-        setState({ status: "denied" });
+        setState({ status: "denied", impersonated: await getImpersonated() });
       } else {
         setState({
           status: "error",
@@ -74,9 +84,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await refresh();
   }, [refresh]);
 
+  const stopImpersonating = useCallback(async () => {
+    await unwrap(adminApi.stopImpersonating());
+    await refresh();
+  }, [refresh]);
+
   const value = useMemo(
-    () => ({ state, refresh, login, logout }),
-    [state, refresh, login, logout]
+    () => ({ state, refresh, login, logout, stopImpersonating }),
+    [state, refresh, login, logout, stopImpersonating]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

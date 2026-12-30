@@ -1,19 +1,23 @@
-import type { AuthContext, Where } from "better-auth";
 import { APIError, createAuthEndpoint, createAuthMiddleware } from "better-auth/api";
+import type { Member, Organization } from "better-auth/plugins/organization";
 import * as z from "zod";
-import type { AdminUser, createAccessMiddleware, DashboardAccess } from "./access.js";
-import { badRequest } from "./organization-store.js";
+import {
+  getPluginOptions,
+  type AdminUser,
+  type createAccessMiddleware,
+  type DashboardAccess,
+} from "./access.js";
+import { createUserFilter, USER_STATUSES } from "./user-filter.js";
 
-const MAX_EXCLUDED_USERS = 1000;
+const MAX_ORGANIZATIONS = 100;
 
 type UserRow = AdminUser & { banReason?: string | null };
-type UserStatus = "active" | "banned" | "unverified";
 
 /**
  * Apps can give an admin role limited permissions in the admin plugin. These
  * endpoints return the same data as its user list, so they follow that rule.
  */
-const listUsersMiddleware = createAuthMiddleware(async (ctx) => {
+export const listUsersMiddleware = createAuthMiddleware(async (ctx) => {
   const { access } = ctx.context as unknown as { access?: DashboardAccess };
   if (!access?.canListUsers) {
     throw new APIError("FORBIDDEN", {
@@ -39,61 +43,6 @@ function toUser(user: UserRow) {
   };
 }
 
-/**
- * `banned` is NULL for users created before the admin plugin was added, and SQL
- * comparisons skip NULL. Adapters allow a single OR group, which the search may
- * already use, so in that case matching banned users are excluded by ID.
- */
-async function createUserFilter(
-  context: AuthContext,
-  search?: string,
-  status?: UserStatus
-) {
-  const searchFilter: Where[] = search
-    ? (["name", "email"] as const).map((field) => ({
-        field,
-        value: search,
-        operator: "contains",
-        connector: "OR",
-        mode: "insensitive",
-      }))
-    : [];
-  if (status === "banned") {
-    return [...searchFilter, { field: "banned", value: true }];
-  }
-  if (status === "unverified") {
-    return [...searchFilter, { field: "emailVerified", value: false }];
-  }
-  if (status !== "active") return searchFilter;
-
-  const verified: Where = { field: "emailVerified", value: true };
-  if (!search) {
-    return [
-      verified,
-      { field: "banned", value: false, connector: "OR" },
-      { field: "banned", value: null, connector: "OR" },
-    ] satisfies Where[];
-  }
-  const banned = await context.adapter.findMany<{ id: string }>({
-    model: "user",
-    where: [...searchFilter, verified, { field: "banned", value: true }],
-    limit: MAX_EXCLUDED_USERS + 1,
-    select: ["id"],
-  });
-  if (banned.length > MAX_EXCLUDED_USERS) {
-    throw badRequest("SEARCH_TOO_BROAD", "Use a more specific search");
-  }
-  const filter: Where[] = [...searchFilter, verified];
-  if (banned.length > 0) {
-    filter.push({
-      field: "id",
-      operator: "not_in",
-      value: banned.map((user) => user.id),
-    });
-  }
-  return filter;
-}
-
 export function createUserEndpoints(
   access: ReturnType<typeof createAccessMiddleware>
 ) {
@@ -109,7 +58,7 @@ export function createUserEndpoints(
           limit: z.coerce.number().int().min(1).max(100).default(20),
           offset: z.coerce.number().int().min(0).default(0),
           search: z.string().trim().max(200).optional(),
-          status: z.enum(["active", "banned", "unverified"]).optional(),
+          status: z.enum(USER_STATUSES).optional(),
           sortBy: z.enum(["name", "email", "createdAt"]).default("createdAt"),
           sortDirection: z.enum(["asc", "desc"]).default("desc"),
         }),
@@ -118,6 +67,7 @@ export function createUserEndpoints(
         const { limit, offset, search, status, sortBy, sortDirection } =
           ctx.query;
         const where = await createUserFilter(ctx.context, search, status);
+        if (!where) return ctx.json({ users: [], total: 0, limit, offset });
         const [users, total] = await Promise.all([
           ctx.context.adapter.findMany<UserRow>({
             model: "user",
@@ -132,26 +82,61 @@ export function createUserEndpoints(
       }
     ),
 
-    dashboardGetStats: createAuthEndpoint(
-      "/admin-dashboard/stats",
-      { method: "GET", use },
+    dashboardGetUserSummary: createAuthEndpoint(
+      "/admin-dashboard/user/summary",
+      { method: "GET", use, query: z.object({ userId: z.string().min(1) }) },
       async (ctx) => {
-        const count = (where?: Where[]) =>
-          ctx.context.adapter.count({ model: "user", where });
-        const [total, banned, verified, verifiedAndBanned] = await Promise.all([
-          count(),
-          count([{ field: "banned", value: true }]),
-          count([{ field: "emailVerified", value: true }]),
-          count([
-            { field: "emailVerified", value: true },
-            { field: "banned", value: true },
-          ]),
+        const { adapter } = ctx.context;
+        const where = [{ field: "userId", value: ctx.query.userId }];
+        const hasOrganizations =
+          getPluginOptions(ctx.context, "organization") !== null;
+        const [accounts, members] = await Promise.all([
+          adapter.findMany<{ providerId: string }>({
+            model: "account",
+            where,
+            select: ["providerId"],
+          }),
+          hasOrganizations
+            ? adapter.findMany<Member>({
+                model: "member",
+                where,
+                limit: MAX_ORGANIZATIONS,
+              })
+            : [],
         ]);
+        const organizations = members.length
+          ? await adapter.findMany<Organization>({
+              model: "organization",
+              where: [
+                {
+                  field: "id",
+                  operator: "in",
+                  value: members.map((member) => member.organizationId),
+                },
+              ],
+              limit: MAX_ORGANIZATIONS,
+            })
+          : [];
         return ctx.json({
-          total,
-          banned,
-          unverified: total - verified,
-          active: verified - verifiedAndBanned,
+          signInMethods: [
+            ...new Set(accounts.map((account) => account.providerId)),
+          ],
+          organizations: hasOrganizations
+            ? members.flatMap((member) => {
+                const organization = organizations.find(
+                  (item) => item.id === member.organizationId
+                );
+                return organization
+                  ? {
+                      id: organization.id,
+                      name: organization.name,
+                      slug: organization.slug,
+                      role: member.role,
+                      joinedAt: member.createdAt,
+                    }
+                  : [];
+              })
+            : null,
         });
       }
     ),

@@ -4,6 +4,13 @@
 
 ### Added
 
+- Redesigned interface with light and dark mode, a top menu and a layout for phones.
+- Overview page with user growth, sign-up times, sign-in methods, active sessions and a list of things that need attention.
+- `theme` option for the accent color, logo, corner radius and default color mode.
+- Quick search for users, organizations and pages with `⌘K` or `Ctrl K`.
+- Sign-in methods and organizations on the user page, and ban durations.
+- Confirmation before banning, deleting or signing out a user, removing a member and deleting an organization.
+- A way to stop impersonating a user from the dashboard.
 - Optional audit log of admin actions, with filters, CSV export, retention and a history on each user and organization. Turn it on with `auditLog: true`. It adds the `adminAuditLog` table.
 
 ## 0.2.0-beta.0 (not released yet)

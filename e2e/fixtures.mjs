@@ -48,9 +48,15 @@ export const test = base.extend({
   signIn: async ({ page }, use) =>
     use(async (email, password = PASSWORD, path = "") => {
       await page.goto(DASHBOARD + path);
-      await page.getByLabel("Email Address").fill(email);
+      await page.getByLabel("Email address").fill(email);
       await page.getByLabel("Password").fill(password);
-      await page.getByRole("button", { name: "Sign In" }).click();
+      await page.getByRole("button", { name: "Sign in" }).click();
+    }),
+  signOut: async ({ page }, use) =>
+    use(async () => {
+      await page.getByRole("button", { name: "Account menu" }).click();
+      await page.getByRole("menuitem", { name: "Sign out" }).click();
+      await expect(page).toHaveURL(`${DASHBOARD}/login`);
     }),
   /** Signs in as a new admin and opens a dashboard page. */
   asAdmin: async ({ createUser, signIn, page }, use) =>

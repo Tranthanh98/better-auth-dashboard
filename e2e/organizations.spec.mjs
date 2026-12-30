@@ -2,18 +2,21 @@ import { DASHBOARD, expect, test } from "./fixtures.mjs";
 
 test("create, edit and delete an organization", async ({ page, id, asAdmin }) => {
   await asAdmin("/organizations/new");
-  await page.getByLabel("Organization Name").fill(`Acme ${id}`);
+  await page.getByLabel("Name").fill(`Acme ${id}`);
   await expect(page.getByLabel("Slug")).toHaveValue(`acme-${id}`);
-  await page.getByRole("button", { name: "Create Organization" }).click();
+  await page.getByRole("button", { name: "Create organization" }).click();
   await expect(page.getByRole("heading", { name: `Acme ${id}` })).toBeVisible();
 
   await page.getByRole("link", { name: "Edit" }).click();
-  await page.getByLabel("Organization Name").fill(`Renamed ${id}`);
-  await page.getByRole("button", { name: "Save Changes" }).click();
+  await page.getByLabel("Name").fill(`Renamed ${id}`);
+  await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("heading", { name: `Renamed ${id}` })).toBeVisible();
 
-  await page.getByRole("button", { name: "Delete" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Delete organization" }).click();
+  await page
+    .getByRole("dialog", { name: `Delete Renamed ${id}?` })
+    .getByRole("button", { name: "Delete organization" })
+    .click();
   await expect(page).toHaveURL(`${DASHBOARD}/organizations`);
   await expect(page.getByText(`Renamed ${id}`)).toBeHidden();
 });
@@ -29,7 +32,7 @@ test("manage an organization the admin does not belong to", async ({
   const member = await createUser("Marco");
   const organization = await createOrganization("Globex", owner, [member]);
   await asAdmin("/organizations");
-  await page.getByPlaceholder("Search by name or slug...").fill(id);
+  await page.getByLabel("Search organizations").fill(id);
   await page.getByRole("link", { name: organization.name }).click();
 
   // The last owner is protected until there is another one.
@@ -50,7 +53,7 @@ test("manage an organization the admin does not belong to", async ({
   await expect(page.getByLabel(`Role of ${owner.name}`)).toBeHidden();
 
   const email = `invited-${id}@example.com`;
-  await page.getByRole("button", { name: "Invite Member" }).click();
+  await page.getByRole("button", { name: "Invite member" }).click();
   await page.getByRole("dialog").getByLabel("Email address").fill(email);
   await page.getByRole("button", { name: "Send invitation" }).click();
   await expect(page.getByText(email, { exact: true })).toBeVisible();

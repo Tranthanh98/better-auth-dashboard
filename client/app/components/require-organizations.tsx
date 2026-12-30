@@ -39,7 +39,7 @@ plugins: [admin(), organization(), adminDashboard()]`}
   }
   if (manage && !access.organizations.canManage) {
     return (
-      <p className="text-gray-600">Your role cannot change organizations.</p>
+      <p className="text-muted-foreground">Your role cannot change organizations.</p>
     );
   }
   return children(access.organizations);

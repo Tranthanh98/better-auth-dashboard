@@ -10,6 +10,9 @@ import { defaultRoles } from "better-auth/plugins/organization/access";
 import { getPluginOptions, parseRoleList, type AdminUser } from "./access.js";
 
 const BATCH_SIZE = 100;
+const MAX_INVITATIONS = 1000;
+/** Better Auth's invitations last 48 hours by default. */
+const EXPIRES_WITHIN = 24 * 60 * 60 * 1000;
 
 type StoredOrganization = Omit<Organization, "metadata"> & {
   metadata?: string | Record<string, unknown> | null;
@@ -273,4 +276,35 @@ export async function deleteOrganization(context: AuthContext, id: string) {
       where: [{ field: "id", value: id }],
     });
   });
+}
+
+function createExpiringFilter(): Where[] {
+  return [
+    { field: "status", value: "pending" },
+    { field: "expiresAt", operator: "gt", value: new Date() },
+    {
+      field: "expiresAt",
+      operator: "lt",
+      value: new Date(Date.now() + EXPIRES_WITHIN),
+    },
+  ];
+}
+
+export function countExpiringInvitations(context: AuthContext) {
+  return context.adapter.count({
+    model: "invitation",
+    where: createExpiringFilter(),
+  });
+}
+
+/** IDs of organizations with a pending invitation that expires within a day. */
+export async function findOrganizationsWithExpiringInvitations(
+  context: AuthContext
+) {
+  const invitations = await context.adapter.findMany<Invitation>({
+    model: "invitation",
+    where: createExpiringFilter(),
+    limit: MAX_INVITATIONS,
+  });
+  return [...new Set(invitations.map((item) => item.organizationId))];
 }

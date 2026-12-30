@@ -5,6 +5,7 @@ import { RouterProvider } from "react-router/dom";
 import "./app.css";
 import { AuthProvider } from "./contexts/auth-context";
 import { config } from "./lib/config";
+import { applyTheme } from "./lib/theme";
 import DashboardLayout from "./routes/dashboard";
 import AuditLogPage from "./routes/dashboard/audit-log";
 import DashboardHome from "./routes/dashboard/dashboard.index";
@@ -26,13 +27,13 @@ function ErrorPage() {
   return (
     <main className="p-8">
       <h1 className="text-xl font-semibold">Something went wrong</h1>
-      <p className="mt-2 text-gray-600">Reload the page to try again.</p>
+      <p className="text-muted-foreground mt-2">Reload the page to try again.</p>
     </main>
   );
 }
 
 function NotFoundPage() {
-  return <p className="text-gray-600">This page does not exist.</p>;
+  return <p className="text-muted-foreground">This page does not exist.</p>;
 }
 
 const router = createBrowserRouter(
@@ -67,6 +68,7 @@ const router = createBrowserRouter(
   { basename: config.basePath || "/" }
 );
 
+applyTheme();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AuthProvider>

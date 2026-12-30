@@ -14,9 +14,13 @@ plugins: [admin(), organization(), adminDashboard()];
 
 **[Setup, options and security](./packages/express-adapter/README.md)**
 
-![Organizations](./packages/express-adapter/images/organizations.jpg)
+![Overview](./packages/express-adapter/images/overview.png)
 
-![Users](./packages/express-adapter/images/users.jpg)
+![Users](./packages/express-adapter/images/users.png)
+
+Light and dark mode, with your own logo, color and corners:
+
+![Overview in dark mode with a custom color](./packages/express-adapter/images/overview-dark.png)
 
 ## Development
 

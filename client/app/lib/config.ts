@@ -3,6 +3,12 @@ interface RuntimeConfig {
   authUrl: string;
   title: string;
   loginUrl?: string;
+  theme?: {
+    accent?: string;
+    logo?: string;
+    radius?: number;
+    defaultMode?: "light" | "dark" | "system";
+  };
 }
 
 /** The server injects the configuration; a standalone build uses env variables. */

@@ -1,7 +1,10 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router";
+import { ErrorMessage } from "@/components/page";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "../contexts/auth-context";
 import { getLoginRedirect } from "../lib/config";
+import { getErrorMessage } from "../lib/hooks";
 
 function Notice({
   title,
@@ -15,28 +18,46 @@ function Notice({
   onAction: () => void;
 }) {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
-      <div className="bg-white p-8 rounded-lg shadow-md max-w-md text-center">
-        <h1 className="text-xl font-semibold text-gray-900 mb-2">{title}</h1>
-        <p className="text-gray-600 mb-6">{message}</p>
-        <button
-          onClick={onAction}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-        >
-          {action}
-        </button>
+    <main className="grid min-h-screen place-items-center p-4">
+      <div className="grid max-w-md justify-items-center gap-2 text-center">
+        <h1 className="text-xl font-semibold">{title}</h1>
+        <p className="text-muted-foreground mb-3">{message}</p>
+        <Button onClick={onAction}>{action}</Button>
       </div>
-    </div>
+    </main>
+  );
+}
+
+/** A regular user cannot open the dashboard, but the admin can go back. */
+function ImpersonationNotice({ email }: { email: string }) {
+  const { stopImpersonating } = useAuth();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <Notice
+        title="You are impersonating a user"
+        message={`You are signed in as ${email}, who cannot open this dashboard.`}
+        action="Stop impersonating"
+        onAction={() =>
+          void stopImpersonating().catch((err) => setError(getErrorMessage(err)))
+        }
+      />
+      {error && (
+        <div className="fixed inset-x-4 bottom-4">
+          <ErrorMessage>{error}</ErrorMessage>
+        </div>
+      )}
+    </>
   );
 }
 
 export function FullPageSpinner() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
+    <div className="grid min-h-screen place-items-center">
       <div
         role="status"
         aria-label="Loading"
-        className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"
+        className="border-foreground size-6 animate-spin rounded-full border-2 border-t-transparent"
       />
     </div>
   );
@@ -60,7 +81,9 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
       return <Navigate to="/login" state={{ from: location }} replace />;
     }
     case "denied":
-      return (
+      return state.impersonated ? (
+        <ImpersonationNotice email={state.impersonated} />
+      ) : (
         <Notice
           title="Access denied"
           message="Your account does not have access to this dashboard."

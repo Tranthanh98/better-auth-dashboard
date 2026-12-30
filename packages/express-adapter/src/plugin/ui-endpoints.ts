@@ -1,11 +1,13 @@
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { getAsset, renderPage } from "../ui/page.js";
+import type { ThemeOptions } from "./theme.js";
 
 const UI_PATH = "/dashboard";
 const ASSET_PREFIX = "assets/";
 
 export interface UiOptions {
   title?: string;
+  theme?: ThemeOptions;
   loginUrl?: string;
 }
 

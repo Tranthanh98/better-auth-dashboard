@@ -27,20 +27,21 @@ Every feature must keep these true:
 - [x] **Audit log** of admin actions, opt-in with `auditLog: true`, in your own database, with filters, CSV export and a retention setting
 - [ ] Sign-ins and other account events in the audit log
 - [ ] **Dashboard roles**, such as a support role that can view users but not delete them or set passwords. The UI hides actions you cannot use
-- [ ] Ask for confirmation, and optionally a reason, before destructive actions
+- [x] Ask for confirmation before destructive actions, with an optional reason for bans
 
 ## 0.4: The full picture of a user
 
-- [ ] Linked accounts (Google, GitHub and others), two-factor status and passkeys
-- [ ] Organizations that a user belongs to
+- [x] Linked accounts (Google, GitHub and others) and organizations of a user
+- [ ] Two-factor status and passkeys
 - [ ] View and edit `additionalFields` of users, organizations and members
-- [ ] Sign-up chart. Active users and last seen, opt-in
+- [x] Overview with sign-up charts and a list of things that need attention
+- [ ] Sign-ins, active users, retention and a world map, opt-in
 - [ ] Bulk actions and CSV export for users
 - [ ] Teams inside organizations
 
 ## 0.5: Make it yours
 
-- [ ] Logo, colors and dark mode through options
+- [x] Logo, colors and dark mode through options
 - [ ] Custom actions on users and organizations, such as "Refund" or "Resend welcome email"
 - [ ] Custom pages and links in the menu
 - [ ] A command that copies the UI source into your project, while the server part stays an npm dependency

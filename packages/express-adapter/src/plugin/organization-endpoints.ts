@@ -13,6 +13,7 @@ import {
   badRequest,
   deleteMember,
   deleteOrganization,
+  findOrganizationsWithExpiringInvitations,
   getActingMember,
   getCreatorRole,
   getOrganizationOptions,
@@ -49,14 +50,16 @@ export function createOrganizationEndpoints(
         query: z.object({
           ...page,
           search: z.string().trim().max(200).optional(),
+          invitations: z.literal("expiring").optional(),
           sortBy: z.enum(["name", "slug", "createdAt"]).default("createdAt"),
           sortDirection: z.enum(["asc", "desc"]).default("desc"),
         }),
       },
       async (ctx) => {
         getOrganizationOptions(ctx.context);
-        const { limit, offset, search, sortBy, sortDirection } = ctx.query;
-        const where: Where[] | undefined = search
+        const { limit, offset, search, invitations, sortBy, sortDirection } =
+          ctx.query;
+        const where: Where[] = search
           ? (["name", "slug"] as const).map((field) => ({
               field,
               value: search,
@@ -64,7 +67,16 @@ export function createOrganizationEndpoints(
               connector: "OR",
               mode: "insensitive",
             }))
-          : undefined;
+          : [];
+        if (invitations) {
+          const ids = await findOrganizationsWithExpiringInvitations(
+            ctx.context
+          );
+          if (ids.length === 0) {
+            return ctx.json({ organizations: [], total: 0, limit, offset });
+          }
+          where.push({ field: "id", operator: "in", value: ids });
+        }
 
         const [rows, total] = await Promise.all([
           ctx.context.adapter.findMany<Organization>({

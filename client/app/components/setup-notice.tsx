@@ -9,14 +9,14 @@ export function SetupNotice({
   code: string;
 }) {
   return (
-    <div className="flex justify-center py-8">
-      <div className="bg-blue-50 border border-blue-200 rounded-2xl p-8 max-w-xl w-full">
-        <h2 className="text-xl font-bold text-gray-900 mb-2">{title}</h2>
-        <p className="text-gray-600 mb-6">{message}</p>
-        <pre className="bg-white border border-blue-200 rounded-xl p-4 text-sm overflow-x-auto">
-          <code>{code}</code>
-        </pre>
+    <div className="mx-auto my-8 grid max-w-xl gap-4">
+      <div>
+        <h1 className="text-xl font-semibold">{title}</h1>
+        <p className="text-muted-foreground mt-1.5">{message}</p>
       </div>
+      <pre className="bg-muted overflow-x-auto rounded-md border p-4 font-mono text-[13px]">
+        <code>{code}</code>
+      </pre>
     </div>
   );
 }

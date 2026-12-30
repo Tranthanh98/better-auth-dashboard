@@ -38,7 +38,8 @@ Better Auth's database adapter has `count` and `findMany`, but no grouping, and 
 - Above that limit, the server counts each day or week separately and leaves out the heatmap.
 - Sign-in methods are counted per provider configured in the app. Browsers come from active sessions, up to 10,000, and the panel says when it is a sample.
 - Apps that keep sessions only in secondary storage do not see session figures.
-- Results are cached in memory for 5 minutes per process and per role.
+- A result is cached in memory for 5 minutes per process only if its query took longer than 500 ms, so small apps always see current figures. All admins who can open the overview see the same data. Failed admin actions depend on the audit log permission and are never cached.
+- An app can also have linked accounts from providers that it no longer uses. They are shown together as "Other".
 
 ### 6. "Needs attention" stays short
 An item appears only if it is above zero, can be acted on and links to the matching list. With none, the panel says that all is clear.
@@ -47,17 +48,23 @@ An item appears only if it is above zero, can be acted on and links to the match
 | --- | --- |
 | Admins without two-factor | two-factor plugin |
 | Failed admin actions, 24 hours | `auditLog`, and permission to read it |
-| Sign-ups at least 3 times the usual daily number, and at least 20 | |
-| Invitations that expire within 48 hours | organization plugin |
+| Sign-ups at least 3 times the daily average of the 4 weeks before, and at least 20. Not shown below 28 sign-ups in those weeks | |
+| Invitations that expire within 24 hours (Better Auth's default lifetime is 48 hours) | organization plugin |
 | Bans that end within 7 days | |
 
 Unverified emails are left out: in most apps that number is always large, so people learn to ignore the panel. It stays a filter on the Users page.
+
+### 7. Components that respect the content security policy
+The page allows no inline style sheets. Radix adds one to lock scrolling behind its dialog overlay and modal menus, so the dialog uses a plain overlay with a CSS rule, menus are not modal, and selects are the browser's own.
+
+### 8. New endpoints
+`/overview` and `/attention` replace `/stats`. `/user/summary` returns the sign-in methods and organizations of a user. All three need the `user: ["list"]` permission.
 
 ## Risks / Trade-offs
 
 - **Large change to working screens** → move page by page; browser tests must pass after each page
 - **Bundle size** → the 250 KB limit stays and is checked in every build
-- **Overview queries on large databases** → row limits and a cache; measured with 100,000 users before release
+- **Overview queries on large databases** → row limits and a cache; measured with 100,000 users on PostgreSQL: about 0.45 seconds, without a cache
 
 ## Open Questions
 

@@ -24,7 +24,9 @@ const endpoints: Record<string, { write: boolean; data: Record<string, any> }> =
   dashboardExportAuditLog: { write: true, data: {} },
   dashboardGetSession: { write: false, data: {} },
   dashboardListUsers: { write: false, data: {} },
-  dashboardGetStats: { write: false, data: {} },
+  dashboardGetUserSummary: { write: false, data: { userId: "x" } },
+  dashboardGetOverview: { write: false, data: {} },
+  dashboardGetAttention: { write: false, data: {} },
   dashboardListOrganizations: { write: false, data: {} },
   dashboardGetOrganization: { write: false, data: {} },
   dashboardListMembers: { write: false, data: {} },
@@ -108,7 +110,7 @@ describe("endpoint protection", () => {
     const auditor = await app.signUp("auditor", "auditor");
     expect((await app.get("/session", auditor)).body.canListUsers).toBe(false);
     expect((await app.get("/organizations", auditor)).status).toBe(200);
-    for (const path of ["/users", "/stats"]) {
+    for (const path of ["/users", "/user/summary?userId=x", "/overview", "/attention"]) {
       expect((await app.get(path, auditor)).status).toBe(403);
     }
   });
@@ -220,5 +222,16 @@ describe("configuration", () => {
     const response = await app.get("/organizations", app.admin);
     expect(response.status).toBe(404);
     expect(response.body.code).toBe("ORGANIZATION_PLUGIN_DISABLED");
+  });
+
+  it("tells an impersonated session from a normal one", async () => {
+    const app = await setup();
+    expect((await app.get("/session", app.admin)).body.isImpersonated).toBe(false);
+    await app.query(
+      'update session set "impersonatedBy" = ? where "userId" = ?',
+      app.owner.id,
+      app.admin.id
+    );
+    expect((await app.get("/session", app.admin)).body.isImpersonated).toBe(true);
   });
 });

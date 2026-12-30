@@ -7,7 +7,7 @@ A self-hosted admin dashboard for [Better Auth](https://better-auth.com). Add on
 - **No migration.** It uses the tables you already have. Only the optional audit log adds one.
 - **Free and open source** under the MIT license.
 
-![Organization details](https://raw.githubusercontent.com/Tranthanh98/better-auth-dashboard/master/packages/express-adapter/images/organization.jpg)
+![Overview with user figures, a sign-up chart and a list of things that need attention](https://raw.githubusercontent.com/Tranthanh98/better-auth-dashboard/master/packages/express-adapter/images/overview.png)
 
 > Version 0.2 is in beta. Install it with the `beta` tag.
 
@@ -46,11 +46,14 @@ UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
 
 ## Features
 
+- **Overview:** user growth, sign-in methods, active sessions and a short list of things that need your attention
 - **Users:** search, filter, create, edit, ban, delete, set a password, impersonate
 - **Sessions:** view and revoke
 - **Organizations:** view and manage every organization, including those you do not belong to
 - **Members and invitations:** change roles, remove members, invite, cancel
 - **Audit log (optional):** see which admin did what, and when
+- **Quick search:** press `⌘K` or `Ctrl K` to find a user, organization or page
+- **Your look:** light and dark mode, your logo, color and corner radius
 
 Better Auth's own endpoints only return organizations that the caller belongs to. This plugin adds admin endpoints for all of them.
 
@@ -67,11 +70,35 @@ adminDashboard({
 | Option | Default | Description |
 | --- | --- | --- |
 | `title` | `"Better Auth Admin"` | Name shown in the dashboard. |
+| `theme` | none | Logo, colors and shape. See [Theme](#theme). |
 | `loginUrl` | none | Your login page. Visitors without a session go there with a `callbackURL` query parameter. By default, the dashboard shows an email and password form. |
 | `organizationManagerRoles` | `["admin"]` | Roles that can change any organization. Other dashboard admins can only view them. |
 | `auditLog` | `false` | Records what admins do. See [Audit log](#audit-log). |
 
 Set `loginUrl` if your admins use social login, passkeys or two-factor authentication. The built-in form only supports email and password.
+
+## Theme
+
+```ts
+adminDashboard({
+  title: "Acme Admin",
+  theme: {
+    accent: "#7c3aed",
+    logo: "/logo.svg",
+    radius: 8,
+    defaultMode: "system",
+  },
+});
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `accent` | `"#2563eb"` | Hex color of charts, active menu items and focus outlines. If you set it, primary buttons use it too. It is made darker or lighter where it would be hard to see. |
+| `logo` | none | Image next to the title: a path in your app or an `https` URL. |
+| `radius` | `0` | Corner radius in pixels, from 0 to 12. |
+| `defaultMode` | `"system"` | `"light"`, `"dark"` or `"system"`. Each admin can switch it. |
+
+For deeper changes, fork the repository. The UI uses [shadcn/ui](https://ui.shadcn.com) conventions, and all colors are CSS variables in `client/app/app.css`.
 
 ## Audit log
 
@@ -119,6 +146,7 @@ Good to know:
 - The user list also needs the `user: ["list"]` permission from the admin plugin.
 - Organization changes need a role in `organizationManagerRoles`, or an ID in `adminUserIds`.
 - Your `organizationHooks` and organization limits still apply. If the admin is not a member, hooks that expect a `member` receive a temporary one with the owner role.
+- The overview, including its figures, also needs the `user: ["list"]` permission.
 - The last owner of an organization cannot be removed or demoted.
 - The page is public, but contains no user data. It cannot be embedded in a frame and only runs its own scripts.
 

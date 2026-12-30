@@ -1,4 +1,5 @@
 import { ui } from "../generated/ui.js";
+import type { ThemeOptions } from "../plugin/theme.js";
 
 export interface PageOptions {
   /** Path the UI is served from, without a trailing slash. */
@@ -6,6 +7,7 @@ export interface PageOptions {
   /** Better Auth URL: a path on the same origin, or an absolute URL. */
   authUrl: string;
   title?: string;
+  theme?: ThemeOptions;
   loginUrl?: string;
 }
 

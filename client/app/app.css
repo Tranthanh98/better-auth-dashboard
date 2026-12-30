@@ -1,15 +1,118 @@
 @import "tailwindcss";
 
-@theme {
-  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
-    "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+/*
+ * Every color, border and corner comes from these variables. Apps set the
+ * accent and radius with the `theme` option; forks can change anything here.
+ * The browser picks the light or dark value from `color-scheme`.
+ */
+:root {
+  color-scheme: light dark;
+
+  --radius: 0px;
+  --background: light-dark(#ffffff, #0a0a0a);
+  --foreground: light-dark(#171717, #ededed);
+  --card: var(--background);
+  --card-foreground: var(--foreground);
+  --popover: light-dark(#ffffff, #111111);
+  --popover-foreground: var(--foreground);
+  --muted: light-dark(#fafafa, #141414);
+  --muted-foreground: light-dark(#666666, #a1a1a1);
+  /* Hover and empty tracks. */
+  --accent: light-dark(#f2f2f2, #1f1f1f);
+  --accent-foreground: var(--foreground);
+  --secondary: var(--accent);
+  --secondary-foreground: var(--foreground);
+  --border: light-dark(#e5e5e5, #2a2a2a);
+  --input: light-dark(#d4d4d4, #3a3a3a);
+  --destructive: light-dark(#c81e1e, #ff8a80);
+  --success: light-dark(#15803d, #4ade80);
+  --warning: light-dark(#a16207, #facc15);
+
+  /* Charts, active items and focus. lib/theme.ts sets these from the option. */
+  --brand-light: #2563eb;
+  --brand-dark: #3b82f6;
+  --brand: light-dark(var(--brand-light), var(--brand-dark));
+  --ring: var(--brand);
+  /* Neutral until the app sets an accent. */
+  --primary: var(--foreground);
+  --primary-foreground: var(--background);
 }
 
-/* The dashboard only has a light theme. */
-html {
+:root[data-mode="light"] {
   color-scheme: light;
 }
 
-body {
-  @apply bg-gray-100 text-gray-900;
+:root[data-mode="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-accent] {
+  --primary: var(--brand);
+  --primary-foreground: light-dark(var(--on-brand-light), var(--on-brand-dark));
+}
+
+@theme inline {
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: var(--radius);
+  --radius-lg: var(--radius);
+  --radius-xl: var(--radius);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground text-sm antialiased;
+  }
+
+  button:not(:disabled),
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-ring outline-offset-1;
+  }
+
+  /*
+   * Radix usually locks scrolling with an inline style sheet, which the
+   * content security policy blocks.
+   */
+  html:has([data-slot="dialog-content"]) {
+    overflow: hidden;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
 }

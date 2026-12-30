@@ -1,17 +1,19 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router";
-import { AuditLogTable } from "../../components/audit-log-table";
-import { DataFetchError } from "../../components/data-fetch-error";
-import { Pagination } from "../../components/pagination";
-import { SetupNotice } from "../../components/setup-notice";
+import { AuditLogTable } from "@/components/audit-log-table";
+import { ErrorMessage, Loading, PageHeader } from "@/components/page";
+import { Pagination } from "@/components/pagination";
+import { SetupNotice } from "@/components/setup-notice";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Field } from "@/components/ui/field";
+import { Input, Select } from "@/components/ui/input";
 import { useAccess } from "../../contexts/auth-context";
 import { ACTION_LABELS, STATUS_LABELS } from "../../lib/audit-log";
 import { auditLog } from "../../lib/dashboard-api";
 import { getErrorMessage, useDebounced, useQuery } from "../../lib/hooks";
 
 const PAGE_SIZE = 20;
-const INPUT_CLASS =
-  "w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none";
 const NO_FILTERS = { search: "", action: "", status: "", from: "", to: "" };
 
 /** Start or end of a day in the viewer's time zone. */
@@ -49,7 +51,12 @@ npx auth@latest migrate`}
 function AuditLog() {
   const [params, setParams] = useSearchParams();
   const targetId = params.get("targetId") ?? "";
-  const [filters, setFilters] = useState(NO_FILTERS);
+  // The home page links to a filtered list.
+  const [filters, setFilters] = useState({
+    ...NO_FILTERS,
+    status: params.get("status") ?? "",
+    from: params.get("from") ?? "",
+  });
   const [page, setPage] = useState(1);
   const [isExporting, setIsExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
@@ -95,127 +102,112 @@ function AuditLog() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Audit Log</h1>
-          <p className="text-gray-500 mt-1">
-            {data
-              ? `${data.total} ${data.total === 1 ? "entry" : "entries"} found`
-              : "What admins did"}
-          </p>
-        </div>
-        <button
-          onClick={handleExport}
-          disabled={isExporting || !data?.total}
-          className="px-4 py-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
-        >
-          {isExporting ? "Exporting..." : "Export CSV"}
-        </button>
+    <div className="grid gap-4">
+      <PageHeader
+        title="Audit log"
+        actions={
+          <Button
+            variant="outline"
+            onClick={handleExport}
+            disabled={isExporting || !data?.total}
+          >
+            {isExporting ? "Exporting…" : "Export CSV"}
+          </Button>
+        }
+      />
+      {exportMessage && <ErrorMessage>{exportMessage}</ErrorMessage>}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr_1fr]">
+        <Field label="Admin or target">
+          {(control) => (
+            <Input
+              {...control}
+              type="search"
+              placeholder="Email or name"
+              value={filters.search}
+              onChange={(event) => setFilter("search", event.target.value)}
+            />
+          )}
+        </Field>
+        <Field label="Action">
+          {(control) => (
+            <Select
+              {...control}
+              value={filters.action}
+              onChange={(event) => setFilter("action", event.target.value)}
+            >
+              <option value="">All actions</option>
+              {Object.entries(ACTION_LABELS).map(([action, label]) => (
+                <option key={action} value={action}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Field label="Result">
+          {(control) => (
+            <Select
+              {...control}
+              value={filters.status}
+              onChange={(event) => setFilter("status", event.target.value)}
+            >
+              <option value="">All results</option>
+              {Object.entries(STATUS_LABELS).map(([status, label]) => (
+                <option key={status} value={status}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Field label="From">
+          {(control) => (
+            <Input
+              {...control}
+              type="date"
+              value={filters.from}
+              onChange={(event) => setFilter("from", event.target.value)}
+            />
+          )}
+        </Field>
+        <Field label="To">
+          {(control) => (
+            <Input
+              {...control}
+              type="date"
+              value={filters.to}
+              onChange={(event) => setFilter("to", event.target.value)}
+            />
+          )}
+        </Field>
       </div>
-
-      {exportMessage && (
-        <p
-          role="alert"
-          className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg text-yellow-800"
-        >
-          {exportMessage}
+      {targetId && (
+        <p>
+          Showing one user or organization only.{" "}
+          <Button
+            variant="link"
+            size="inline"
+            onClick={() => {
+              setParams({});
+              setPage(1);
+            }}
+          >
+            Show all
+          </Button>
         </p>
       )}
-
-      <div className="bg-white rounded-xl shadow-sm p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4 text-sm text-gray-700">
-        <label>
-          Admin or target
-          <input
-            type="search"
-            placeholder="Email or name"
-            value={filters.search}
-            onChange={(e) => setFilter("search", e.target.value)}
-            className={INPUT_CLASS}
-          />
-        </label>
-        <label>
-          Action
-          <select
-            value={filters.action}
-            onChange={(e) => setFilter("action", e.target.value)}
-            className={INPUT_CLASS}
-          >
-            <option value="">All actions</option>
-            {Object.entries(ACTION_LABELS).map(([action, label]) => (
-              <option key={action} value={action}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Result
-          <select
-            value={filters.status}
-            onChange={(e) => setFilter("status", e.target.value)}
-            className={INPUT_CLASS}
-          >
-            <option value="">All results</option>
-            {Object.entries(STATUS_LABELS).map(([status, label]) => (
-              <option key={status} value={status}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          From
-          <input
-            type="date"
-            value={filters.from}
-            onChange={(e) => setFilter("from", e.target.value)}
-            className={INPUT_CLASS}
-          />
-        </label>
-        <label>
-          To
-          <input
-            type="date"
-            value={filters.to}
-            onChange={(e) => setFilter("to", e.target.value)}
-            className={INPUT_CLASS}
-          />
-        </label>
-        {targetId && (
-          <p className="sm:col-span-2 xl:col-span-5">
-            Showing one user or organization only.{" "}
-            <button
-              onClick={() => {
-                setParams({});
-                setPage(1);
-              }}
-              className="font-medium text-blue-600 hover:text-blue-800"
-            >
-              Show all
-            </button>
-          </p>
-        )}
-      </div>
-
-      {error ? (
-        <DataFetchError title="Audit Log" error={error} onRetry={reload} />
-      ) : (
-        <div className="bg-white rounded-xl shadow-sm">
-          {data ? (
-            <AuditLogTable entries={data.entries} />
-          ) : (
-            <p className="p-6 text-gray-500">Loading...</p>
-          )}
-          <Pagination
-            page={page}
-            pageSize={PAGE_SIZE}
-            total={data?.total ?? 0}
-            itemName="entries"
-            onPageChange={setPage}
-          />
-        </div>
-      )}
+      {error && <ErrorMessage onRetry={reload}>{error}</ErrorMessage>}
+      <Card>
+        {data ? <AuditLogTable entries={data.entries} /> : !error && <Loading />}
+        <Pagination
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={data?.total ?? 0}
+          itemName="entry"
+          itemsName="entries"
+          onPageChange={setPage}
+        />
+      </Card>
     </div>
   );
 }

@@ -417,3 +417,19 @@ export function createAuditLogEndpoints(
     ),
   };
 }
+
+export function countFailedActions(context: AuthContext, since: Date) {
+  return context.adapter
+    .count({
+      model: MODEL,
+      where: [
+        { field: "status", value: "failed" },
+        { field: "createdAt", operator: "gte", value: since },
+      ],
+    })
+    .catch((error) => {
+      // The Audit Log page reports a missing table; the home page still works.
+      context.logger.error("adminDashboard: could not read the audit log", error);
+      return 0;
+    });
+}

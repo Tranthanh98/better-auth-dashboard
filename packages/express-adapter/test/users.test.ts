@@ -33,7 +33,7 @@ describe("users", () => {
   it("counts all users in the database", async () => {
     const { app, expected } = await setupManyUsers();
     expect(expected.total).toBe(1500);
-    expect((await app.get("/stats", app.admin)).body).toEqual(expected);
+    expect((await app.get("/overview", app.admin)).body.users).toMatchObject(expected);
   });
 
   it("reaches every user through pagination", async () => {

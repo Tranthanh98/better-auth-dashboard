@@ -1,8 +1,12 @@
 import { Link } from "react-router";
+import { ErrorMessage, Loading } from "@/components/page";
+import { Panel } from "@/components/ui/card";
 import { useAccess } from "../contexts/auth-context";
 import { auditLog } from "../lib/dashboard-api";
 import { useQuery } from "../lib/hooks";
 import { AuditLogTable } from "./audit-log-table";
+
+const LIMIT = 10;
 
 interface AuditHistoryProps {
   targetId: string;
@@ -16,37 +20,26 @@ export function AuditHistory(props: AuditHistoryProps) {
 }
 
 function History({ targetId, version }: AuditHistoryProps) {
-  const { data, error } = useQuery(`${targetId}:${version}`, () =>
-    auditLog.list({ targetId, limit: 5, offset: 0 })
+  const { data, error, reload } = useQuery(`${targetId}:${version}`, () =>
+    auditLog.list({ targetId, limit: LIMIT, offset: 0 })
   );
-
+  if (error) return <ErrorMessage onRetry={reload}>{error}</ErrorMessage>;
   return (
-    <section
-      aria-labelledby="audit-history"
-      className="bg-white rounded-xl shadow-sm p-6"
-    >
-      <div className="flex items-center justify-between mb-4">
-        <h2 id="audit-history" className="text-lg font-semibold text-gray-900">
-          Admin History
-        </h2>
-        {data && data.total > data.entries.length && (
+    <Panel
+      title="Admin history"
+      aside={
+        data &&
+        data.total > data.entries.length && (
           <Link
             to={`/audit-log?targetId=${encodeURIComponent(targetId)}`}
-            className="text-sm font-medium text-blue-600 hover:text-blue-800"
+            className="hover:text-foreground"
           >
             View all {data.total}
           </Link>
-        )}
-      </div>
-      {error ? (
-        <p role="alert" className="text-red-700">
-          {error}
-        </p>
-      ) : data ? (
-        <AuditLogTable entries={data.entries} hideTarget />
-      ) : (
-        <p className="text-gray-500">Loading...</p>
-      )}
-    </section>
+        )
+      }
+    >
+      {data ? <AuditLogTable entries={data.entries} hideTarget /> : <Loading />}
+    </Panel>
   );
 }

@@ -1,224 +1,105 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
+import { ErrorMessage, PageHeader } from "@/components/page";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Field } from "@/components/ui/field";
+import { Input, Select } from "@/components/ui/input";
 import { useAccess } from "../../contexts/auth-context";
 import { adminApi } from "../../lib/auth-client";
+import { unwrap } from "../../lib/dashboard-api";
+import { getErrorMessage } from "../../lib/hooks";
 
 export default function CreateUserPage() {
   const navigate = useNavigate();
   const { userRoles } = useAccess();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState<{
-    name: string;
-    email: string;
-    password: string;
-    confirmPassword: string;
-    role: string;
-  }>({
-    name: "",
-    email: "",
-    password: "",
-    confirmPassword: "",
-    role: "user",
-  });
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-
-    // Validation
-    if (!form.email || !form.password) {
-      setError("Email and password are required");
-      return;
-    }
-
-    if (form.password !== form.confirmPassword) {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const password = String(form.get("password"));
+    if (password !== form.get("confirmPassword")) {
       setError("Passwords do not match");
       return;
     }
-
-    if (form.password.length < 8) {
-      setError("Password must be at least 8 characters");
-      return;
-    }
-
+    setIsSubmitting(true);
+    setError(null);
     try {
-      setIsSubmitting(true);
-      const { data, error: createError } = await adminApi.createUser({
-        email: form.email,
-        password: form.password,
-        name: form.name,
-        role: form.role as "user" | "admin",
-      });
-
-      if (createError) {
-        throw new Error(createError.message || "Failed to create user");
-      }
-
-      navigate("/users");
+      const { user } = await unwrap(
+        adminApi.createUser({
+          email: String(form.get("email")),
+          password,
+          name: String(form.get("name")),
+          role: String(form.get("role")) as "user" | "admin",
+        })
+      );
+      navigate(`/users/${encodeURIComponent(user.id)}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create user");
-    } finally {
+      setError(getErrorMessage(err));
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center gap-4">
-        <Link
-          to="/users"
-          className="text-gray-500 hover:text-gray-700"
-        >
-          <svg
-            className="w-5 h-5"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M15 19l-7-7 7-7"
-            />
-          </svg>
-        </Link>
-        <h1 className="text-2xl font-bold text-gray-900">Create User</h1>
-      </div>
-
-      {/* Form Card */}
-      <div className="bg-white rounded-xl shadow-sm p-6 max-w-2xl">
-        {error && (
-          <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">
-            <p className="text-red-700">{error}</p>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="md:col-span-2">
-              <label
-                htmlFor="name"
-                className="block text-sm font-medium text-gray-700 mb-1"
-              >
-                Full Name
-              </label>
-              <input
-                id="name"
-                type="text"
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                placeholder="John Doe"
-              />
-            </div>
-
-            <div className="md:col-span-2">
-              <label
-                htmlFor="email"
-                className="block text-sm font-medium text-gray-700 mb-1"
-              >
-                Email Address <span className="text-red-500">*</span>
-              </label>
-              <input
-                id="email"
-                type="email"
-                value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
-                required
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                placeholder="user@example.com"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="password"
-                className="block text-sm font-medium text-gray-700 mb-1"
-              >
-                Password <span className="text-red-500">*</span>
-              </label>
-              <input
-                id="password"
+    <div className="grid max-w-xl gap-4">
+      <PageHeader title="Create user" back={{ to: "/users", label: "Users" }} />
+      {error && <ErrorMessage>{error}</ErrorMessage>}
+      <Card>
+        <form onSubmit={handleSubmit} className="grid gap-4 p-5">
+          <Field label="Name">
+            {(control) => <Input {...control} name="name" autoFocus />}
+          </Field>
+          <Field label="Email address">
+            {(control) => <Input {...control} name="email" type="email" required />}
+          </Field>
+          <Field label="Password" hint="At least 8 characters">
+            {(control) => (
+              <Input
+                {...control}
+                name="password"
                 type="password"
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                required
+                autoComplete="new-password"
                 minLength={8}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                placeholder="••••••••"
-              />
-              <p className="mt-1 text-xs text-gray-500">Minimum 8 characters</p>
-            </div>
-
-            <div>
-              <label
-                htmlFor="confirmPassword"
-                className="block text-sm font-medium text-gray-700 mb-1"
-              >
-                Confirm Password <span className="text-red-500">*</span>
-              </label>
-              <input
-                id="confirmPassword"
-                type="password"
-                value={form.confirmPassword}
-                onChange={(e) =>
-                  setForm({ ...form, confirmPassword: e.target.value })
-                }
                 required
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                placeholder="••••••••"
               />
-            </div>
-
-            <div className="md:col-span-2">
-              <label
-                htmlFor="role"
-                className="block text-sm font-medium text-gray-700 mb-1"
-              >
-                Role
-              </label>
-              <select
-                id="role"
-                value={form.role}
-                onChange={(e) =>
-                  setForm({ ...form, role: e.target.value })
-                }
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+            )}
+          </Field>
+          <Field label="Confirm password">
+            {(control) => (
+              <Input
+                {...control}
+                name="confirmPassword"
+                type="password"
+                autoComplete="new-password"
+                required
+              />
+            )}
+          </Field>
+          <Field label="Role">
+            {(control) => (
+              <Select
+                {...control}
+                name="role"
+                defaultValue={userRoles.includes("user") ? "user" : userRoles[0]}
               >
                 {userRoles.map((role) => (
                   <option key={role}>{role}</option>
                 ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-200">
-            <Link
-              to="/users"
-              className="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors text-gray-700"
-            >
-              Cancel
-            </Link>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors disabled:opacity-50 flex items-center gap-2"
-            >
-              {isSubmitting ? (
-                <>
-                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  Creating...
-                </>
-              ) : (
-                "Create User"
-              )}
-            </button>
+              </Select>
+            )}
+          </Field>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button variant="outline" asChild>
+              <Link to="/users">Cancel</Link>
+            </Button>
+            <Button type="submit" disabled={isSubmitting}>
+              Create user
+            </Button>
           </div>
         </form>
-      </div>
+      </Card>
     </div>
   );
 }

@@ -16,6 +16,8 @@ import {
 } from "./audit-log.js";
 import { createOrganizationEndpoints } from "./organization-endpoints.js";
 import { getCreatorRole } from "./organization-store.js";
+import { createOverviewEndpoints } from "./overview.js";
+import { validateTheme, type ThemeOptions } from "./theme.js";
 import { createUiEndpoints } from "./ui-endpoints.js";
 import { createUserEndpoints } from "./user-endpoints.js";
 
@@ -25,6 +27,8 @@ export interface AdminDashboardOptions {
    * @default "Better Auth Admin"
    */
   title?: string;
+  /** Logo, colors and shape of the dashboard. */
+  theme?: ThemeOptions;
   /**
    * Your app's login page: a path such as `/login`, or an absolute URL. Visitors
    * without a session are sent there with a `callbackURL` query parameter. By
@@ -46,7 +50,7 @@ export interface AdminDashboardOptions {
   auditLog?: boolean | AuditLogOptions;
 }
 
-export type { AuditLogOptions };
+export type { AuditLogOptions, ThemeOptions };
 
 /**
  * The endpoints only serve the dashboard, so they are left out of the type.
@@ -87,6 +91,7 @@ export const adminDashboard = (
   options: AdminDashboardOptions = {}
 ): AdminDashboardPlugin => {
   validateOptions(options);
+  validateTheme(options.theme);
   const managerRoles = options.organizationManagerRoles ?? ["admin"];
   const auditLog = resolveAuditLogOptions(options.auditLog);
   const access = createAccessMiddleware({
@@ -104,7 +109,11 @@ export const adminDashboard = (
       }
     },
     endpoints: {
-      ...createUiEndpoints({ title: options.title, loginUrl: options.loginUrl }),
+      ...createUiEndpoints({
+        title: options.title,
+        loginUrl: options.loginUrl,
+        theme: options.theme,
+      }),
       dashboardGetSession: createAuthEndpoint(
         "/admin-dashboard/session",
         { method: "GET", use: [access] },
@@ -114,6 +123,7 @@ export const adminDashboard = (
             canManageOrganizations,
             canListUsers,
             canViewAuditLog,
+            isImpersonated,
           } = ctx.context.access;
           const organization = getPluginOptions<OrganizationOptions>(
             ctx.context,
@@ -128,6 +138,7 @@ export const adminDashboard = (
               role: user.role ?? null,
             },
             canListUsers,
+            isImpersonated,
             canViewAuditLog: auditLog !== null && canViewAuditLog,
             userRoles: getUserRoles(ctx.context),
             organizations: organization && {
@@ -147,6 +158,7 @@ export const adminDashboard = (
         }
       ),
       ...createUserEndpoints(access),
+      ...createOverviewEndpoints(access, { hasAuditLog: auditLog !== null }),
       ...createOrganizationEndpoints(access),
       ...(auditLog && createAuditLogEndpoints(access, auditLog)),
     },

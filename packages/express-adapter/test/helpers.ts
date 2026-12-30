@@ -18,6 +18,7 @@ interface SetupOptions {
   organization?: OrganizationConfig | false;
   dashboard?: AdminDashboardOptions;
   session?: BetterAuthOptions["session"];
+  plugins?: BetterAuthOptions["plugins"];
 }
 
 export interface TestResponse {
@@ -130,7 +131,7 @@ export async function setup(options: SetupOptions = {}) {
   if (options.organization !== false) {
     plugins.push(organization(options.organization));
   }
-  plugins.push(adminDashboard(options.dashboard));
+  plugins.push(...(options.plugins ?? []), adminDashboard(options.dashboard));
 
   const config = {
     baseURL: ORIGIN,

@@ -11,6 +11,7 @@ export interface AdminUser extends User {
 export interface DashboardAccess {
   user: AdminUser;
   sessionToken: string;
+  isImpersonated: boolean;
   activeOrganizationId: string | null;
   canManageOrganizations: boolean;
   canListUsers: boolean;
@@ -41,6 +42,16 @@ export function parseRoleList(roles: string | string[] | null | undefined) {
     .filter(Boolean);
 }
 
+/** Who can open the dashboard, with the admin plugin's defaults. */
+export function getAdminOptions(context: AuthContext) {
+  const options = getPluginOptions<AdminPluginOptions>(context, "admin");
+  return {
+    adminRoles: parseRoleList(options?.adminRoles ?? "admin"),
+    adminUserIds: options?.adminUserIds ?? [],
+    defaultRole: options?.defaultRole || "user",
+  };
+}
+
 export function getPluginOptions<T>(context: AuthContext, id: string) {
   const plugin = context.options.plugins?.find((item) => item.id === id);
   return plugin ? ((plugin.options ?? {}) as T) : null;
@@ -63,9 +74,9 @@ export async function findDashboardAdmin(context: AuthContext, userId: string) {
   )) as AdminUser | null;
   if (!options || !user || isBanned(user)) return null;
 
-  const roles = parseRoleList(user.role || options.defaultRole || "user");
-  const adminRoles = parseRoleList(options.adminRoles ?? "admin");
-  const isAdminById = options.adminUserIds?.includes(user.id) ?? false;
+  const { adminRoles, adminUserIds, defaultRole } = getAdminOptions(context);
+  const roles = parseRoleList(user.role || defaultRole);
+  const isAdminById = adminUserIds.includes(user.id);
   if (!isAdminById && !roles.some((role) => adminRoles.includes(role))) {
     return null;
   }
@@ -102,6 +113,9 @@ export function createAccessMiddleware({
     const access: DashboardAccess = {
       user,
       sessionToken: session.session.token,
+      isImpersonated: Boolean(
+        (session.session as { impersonatedBy?: string | null }).impersonatedBy
+      ),
       activeOrganizationId:
         (session.session as { activeOrganizationId?: string | null })
           .activeOrganizationId ?? null,

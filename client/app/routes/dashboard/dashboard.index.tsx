@@ -1,226 +1,497 @@
+import { ArrowRight } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router";
+import { Avatar } from "@/components/avatar";
+import { BarList } from "@/components/charts/bar-list";
+import { Heatmap } from "@/components/charts/heatmap";
+import { TimeChart, type Point } from "@/components/charts/time-chart";
+import { ErrorMessage, Loading, PageHeader } from "@/components/page";
+import { Segmented } from "@/components/segmented";
+import { SetupNotice } from "@/components/setup-notice";
+import { Button } from "@/components/ui/button";
+import { Card, Panel } from "@/components/ui/card";
 import { useAccess } from "../../contexts/auth-context";
-import { fetchStats } from "../../lib/dashboard-api";
+import { getActionLabel, STATUS_LABELS } from "../../lib/audit-log";
+import {
+  auditLog,
+  fetchAttention,
+  fetchOverview,
+  fetchUsers,
+  type AttentionItem,
+  type Created,
+  type Overview,
+} from "../../lib/dashboard-api";
+import {
+  formatNumber,
+  formatRelative,
+  getProviderName,
+} from "../../lib/format";
 import { useQuery } from "../../lib/hooks";
+import { cn } from "../../lib/utils";
+
+const RANGES = [7, 30, 90];
 
 export default function DashboardHome() {
   const access = useAccess();
-  const { data: stats, error } = useQuery("stats", () => fetchStats(access));
-
-  const statCards = [
-    {
-      name: "Total Users",
-      value: stats?.total,
-      icon: (
-        <svg
-          className="w-6 h-6"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
-          />
-        </svg>
-      ),
-      color: "bg-blue-500",
-      bgColor: "bg-blue-100",
-      textColor: "text-blue-600",
-    },
-    {
-      name: "Active Users",
-      value: stats?.active,
-      icon: (
-        <svg
-          className="w-6 h-6"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-          />
-        </svg>
-      ),
-      color: "bg-green-500",
-      bgColor: "bg-green-100",
-      textColor: "text-green-600",
-    },
-    {
-      name: "Banned Users",
-      value: stats?.banned,
-      icon: (
-        <svg
-          className="w-6 h-6"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"
-          />
-        </svg>
-      ),
-      color: "bg-red-500",
-      bgColor: "bg-red-100",
-      textColor: "text-red-600",
-    },
-    {
-      name: "Unverified Users",
-      value: stats?.unverified,
-      icon: (
-        <svg
-          className="w-6 h-6"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-          />
-        </svg>
-      ),
-      color: "bg-yellow-500",
-      bgColor: "bg-yellow-100",
-      textColor: "text-yellow-600",
-    },
-  ];
-
-  const quickActions = [
-    {
-      name: "View All Users",
-      href: "/users",
-      icon: (
-        <svg
-          className="w-5 h-5"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
-          />
-        </svg>
-      ),
-    },
-    {
-      name: "Add New User",
-      href: "/users/new",
-      icon: (
-        <svg
-          className="w-5 h-5"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"
-          />
-        </svg>
-      ),
-    },
-  ];
-
-  if (!stats && !error) {
+  if (!access.hasPlugin) {
     return (
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
-          <p className="text-gray-500 mt-1">Welcome to the admin dashboard</p>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {[...Array(4)].map((_, i) => (
-            <div
-              key={i}
-              className="bg-white rounded-xl p-6 shadow-sm animate-pulse"
-            >
-              <div className="h-10 w-10 bg-gray-200 rounded-lg mb-4" />
-              <div className="h-4 bg-gray-200 rounded w-24 mb-2" />
-              <div className="h-8 bg-gray-200 rounded w-16" />
-            </div>
-          ))}
-        </div>
-      </div>
+      <SetupNotice
+        title="Add the dashboard plugin"
+        message="The overview needs the dashboard plugin on your Better Auth server. You can still manage users without it."
+        code={`import { adminDashboard } from "better-auth-admin/plugin";
+
+plugins: [admin(), adminDashboard()]`}
+      />
     );
   }
-
-  if (error) {
+  if (!access.canListUsers) {
     return (
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
-          <p className="text-gray-500 mt-1">Welcome to the admin dashboard</p>
-        </div>
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-          <p className="text-red-700">{error}</p>
-        </div>
-      </div>
+      <>
+        <PageHeader title="Overview" />
+        <p className="text-muted-foreground mt-2">
+          Your role cannot view users, so there are no figures to show.
+        </p>
+      </>
     );
   }
+  return <OverviewPage />;
+}
+
+function OverviewPage() {
+  const { canViewAuditLog } = useAccess();
+  const [days, setDays] = useState(30);
+  const { data, error, isLoading, reload } = useQuery(String(days), () =>
+    fetchOverview(days)
+  );
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
-        <p className="text-gray-500 mt-1">Welcome to the admin dashboard</p>
-      </div>
-
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {statCards
-          .filter((stat) => stat.value !== undefined)
-          .map((stat) => (
-          <div key={stat.name} className="bg-white rounded-xl p-6 shadow-sm">
-            <div
-              className={`w-10 h-10 ${stat.bgColor} rounded-lg flex items-center justify-center ${stat.textColor} mb-4`}
-            >
-              {stat.icon}
-            </div>
-            <p className="text-sm text-gray-500">{stat.name}</p>
-            <p className="text-2xl font-bold text-gray-900 mt-1">
-              {stat.value}
-            </p>
+    <div className="grid gap-4">
+      <PageHeader
+        title="Overview"
+        actions={
+          <Segmented
+            label="Date range"
+            options={RANGES.map((value) => ({ value, label: `${value} days` }))}
+            value={days}
+            onChange={setDays}
+          />
+        }
+      />
+      {error && <ErrorMessage onRetry={reload}>{error}</ErrorMessage>}
+      {data ? (
+        <div
+          aria-busy={isLoading}
+          className={cn("grid gap-4", isLoading && "opacity-60")}
+        >
+          <KeyFigures data={data} />
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_21rem]">
+            <GrowthPanel data={data} />
+            <AttentionPanel />
           </div>
-        ))}
-      </div>
-
-      {/* Quick Actions */}
-      <div className="bg-white rounded-xl p-6 shadow-sm">
-        <h2 className="text-lg font-semibold text-gray-900 mb-4">
-          Quick Actions
-        </h2>
-        <div className="flex flex-wrap gap-3">
-          {quickActions.map((action) => (
-            <Link
-              key={action.href}
-              to={action.href}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors text-gray-700"
-            >
-              {action.icon}
-              <span>{action.name}</span>
-            </Link>
-          ))}
+          <Breakdowns data={data} />
         </div>
+      ) : (
+        !error && <Loading />
+      )}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <NewUsersPanel />
+        {canViewAuditLog && <ActivityPanel />}
       </div>
     </div>
+  );
+}
+
+function KeyFigures({ data }: { data: Overview }) {
+  const { users, organizations, sessions, days } = data;
+  const { current, previous } = users.created;
+  const change = previous > 0 ? Math.round((current / previous - 1) * 100) : null;
+  const inRange = `in ${days} days`;
+  const figures = [
+    {
+      label: "Total users",
+      value: users.total,
+      delta: `+${formatNumber(current)}`,
+      note: inRange,
+    },
+    {
+      label: "New users",
+      value: current,
+      delta: change === null ? null : `${change < 0 ? "" : "+"}${change}%`,
+      isDown: change !== null && change < 0,
+      note: change === null ? inRange : `vs previous ${days} days`,
+    },
+    ...(organizations
+      ? [
+          {
+            label: "Organizations",
+            value: organizations.total,
+            delta: `+${formatNumber(organizations.created.current)}`,
+            note: inRange,
+          },
+        ]
+      : []),
+    ...(sessions
+      ? [{ label: "Active sessions", value: sessions.total, note: "Right now" }]
+      : []),
+  ];
+  return (
+    <Card>
+      <dl className="bg-border grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-px">
+        {figures.map((figure) => (
+          <div key={figure.label} className="bg-card px-4 py-3.5 sm:px-5">
+            <dt className="text-muted-foreground">{figure.label}</dt>
+            <dd>
+              <span className="block text-3xl leading-10 font-medium tracking-tight">
+                {formatNumber(figure.value)}
+              </span>
+              <span className="text-[13px]">
+                {figure.delta && (
+                  <span
+                    className={cn(
+                      "font-medium",
+                      figure.isDown ? "text-destructive" : "text-success"
+                    )}
+                  >
+                    {figure.delta}{" "}
+                  </span>
+                )}
+                <span className="text-muted-foreground">{figure.note}</span>
+              </span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
+  );
+}
+
+function formatDay(date: string) {
+  return new Date(date).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function toPoints(created: Created): Point[] {
+  return created.points.map(({ from, to, count }) => {
+    const [start, end] = [formatDay(from), formatDay(to)];
+    return {
+      date: start,
+      label: start === end ? start : `${start} to ${end}`,
+      value: count,
+    };
+  });
+}
+
+/** The total at the end of each period, counted back from today's total. */
+function toTotals(created: Created, total: number): Point[] {
+  let rest = total;
+  return toPoints(created)
+    .reverse()
+    .map((point) => {
+      const value = rest;
+      rest -= point.value;
+      return { ...point, value };
+    })
+    .reverse();
+}
+
+const METRICS = {
+  users: "New users",
+  total: "Total users",
+  organizations: "New organizations",
+};
+
+function GrowthPanel({ data }: { data: Overview }) {
+  const [metric, setMetric] = useState<keyof typeof METRICS>("users");
+  const [view, setView] = useState<"chart" | "table">("chart");
+  const { users, organizations } = data;
+  const points =
+    metric === "organizations" && organizations
+      ? toPoints(organizations.created)
+      : metric === "total"
+        ? toTotals(users.created, users.total)
+        : toPoints(users.created);
+  const metrics = (Object.keys(METRICS) as (keyof typeof METRICS)[]).filter(
+    (name) => name !== "organizations" || organizations
+  );
+
+  return (
+    <section
+      aria-label="Growth"
+      className="bg-card min-w-0 overflow-hidden rounded-lg border"
+    >
+      <div className="bg-muted flex flex-wrap items-center justify-between gap-x-3 border-b px-1.5">
+        <div role="group" aria-label="Metric" className="flex flex-wrap">
+          {metrics.map((name) => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={metric === name}
+              onClick={() => setMetric(name)}
+              className="text-muted-foreground hover:text-foreground aria-pressed:border-brand aria-pressed:text-foreground -mb-px h-12 border-b-2 border-transparent px-2.5 focus-visible:-outline-offset-2 aria-pressed:font-medium"
+            >
+              {METRICS[name]}
+            </button>
+          ))}
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setView(view === "chart" ? "table" : "chart")}
+          className="text-muted-foreground font-normal"
+        >
+          {view === "chart" ? "Show table" : "Show chart"}
+        </Button>
+      </div>
+      <TimeChart
+        name={METRICS[metric]}
+        points={points}
+        type={metric === "total" ? "line" : "bar"}
+        view={view}
+      />
+    </section>
+  );
+}
+
+const ATTENTION: Record<
+  AttentionItem["type"],
+  { title: string; note: string; to: () => string }
+> = {
+  "admins-without-two-factor": {
+    title: "Admins without two-factor",
+    note: "Their accounts can change any user",
+    to: () => "/users?status=admins-without-two-factor",
+  },
+  "failed-actions": {
+    title: "Failed admin actions",
+    note: "In the last 24 hours",
+    to: () => {
+      const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const date = [
+        yesterday.getFullYear(),
+        String(yesterday.getMonth() + 1).padStart(2, "0"),
+        String(yesterday.getDate()).padStart(2, "0"),
+      ].join("-");
+      return `/audit-log?status=failed&from=${date}`;
+    },
+  },
+  "sign-up-spike": {
+    title: "Unusual number of sign-ups",
+    note: "In 24 hours, at least 3 times the usual",
+    to: () => "/users",
+  },
+  "invitations-expiring": {
+    title: "Invitations expiring",
+    note: "Within 24 hours",
+    to: () => "/organizations?invitations=expiring",
+  },
+  "bans-ending": {
+    title: "Bans ending",
+    note: "Within 7 days",
+    to: () => "/users?status=bans-ending",
+  },
+};
+
+function AttentionPanel() {
+  const { data, error } = useQuery("attention", fetchAttention);
+  return (
+    <Panel title="Needs attention">
+      {error ? (
+        <p role="alert" className="text-destructive p-4">
+          {error}
+        </p>
+      ) : !data ? (
+        <Loading />
+      ) : data.items.length === 0 ? (
+        <p className="text-muted-foreground m-auto p-6 text-center">
+          Nothing needs your attention.
+        </p>
+      ) : (
+        <ul className="divide-y">
+          {data.items.map(({ type, count }) => {
+            const { title, note, to } = ATTENTION[type];
+            return (
+              <li key={type}>
+                <Link
+                  to={to()}
+                  className="hover:bg-muted flex items-center gap-3 px-4 py-3 focus-visible:-outline-offset-2"
+                >
+                  <span className="min-w-14 text-xl font-medium">
+                    {formatNumber(count)}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">{title}</span>
+                    <span className="text-muted-foreground text-[13px]">{note}</span>
+                  </span>
+                  <ArrowRight
+                    aria-hidden
+                    className="text-muted-foreground size-4 shrink-0"
+                  />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+const MAX_BARS = 5;
+
+/** Keeps the longest bars and adds up the rest. */
+function limitBars(items: { name: string; count: number }[]) {
+  if (items.length <= MAX_BARS) return items;
+  const rest = items.slice(MAX_BARS - 1);
+  return [
+    ...items.slice(0, MAX_BARS - 1),
+    {
+      name: "All others",
+      count: rest.reduce((sum, item) => sum + item.count, 0),
+    },
+  ];
+}
+
+function Breakdowns({ data }: { data: Overview }) {
+  const { users, heatmap, signInMethods, sessions } = data;
+  return (
+    <div className="grid gap-4 md:grid-cols-2 md:[&>:last-child:nth-child(odd)]:col-span-2">
+      {heatmap && (
+        <Panel title="When people sign up" aside="Last 90 days, UTC">
+          <Heatmap values={heatmap} />
+        </Panel>
+      )}
+      <Panel title="Users by status" aside="All users">
+        <BarList
+          items={[
+            { name: "Active", count: users.active },
+            { name: "Unverified", count: users.unverified },
+            { name: "Banned", count: users.banned },
+          ]}
+        />
+      </Panel>
+      {signInMethods.length > 0 && (
+        <Panel title="Sign-in methods" aside="Linked accounts">
+          <BarList
+            items={limitBars(
+              signInMethods.map(({ id, count }) => ({
+                name: getProviderName(id),
+                count,
+              }))
+            )}
+          />
+        </Panel>
+      )}
+      {sessions && (
+        <Panel
+          title="Active sessions"
+          aside={sessions.isSample ? "By browser, from a sample" : "By browser"}
+        >
+          <BarList items={limitBars(sessions.browsers)} />
+        </Panel>
+      )}
+    </div>
+  );
+}
+
+function NewUsersPanel() {
+  const access = useAccess();
+  const { data, error } = useQuery("new-users", () =>
+    fetchUsers(access, {
+      limit: 5,
+      offset: 0,
+      sortBy: "createdAt",
+      sortDirection: "desc",
+    })
+  );
+  return (
+    <Panel
+      title="New users"
+      aside={
+        <Link to="/users" className="hover:text-foreground">
+          View all
+        </Link>
+      }
+    >
+      {error ? (
+        <p role="alert" className="text-destructive p-4">
+          {error}
+        </p>
+      ) : !data ? (
+        <Loading />
+      ) : (
+        <ul className="divide-y">
+          {data.users.map((user) => (
+            <li key={user.id}>
+              <Link
+                to={`/users/${encodeURIComponent(user.id)}`}
+                className="hover:bg-muted flex items-center gap-3 px-4 py-2.5 focus-visible:-outline-offset-2"
+              >
+                <Avatar name={user.name || user.email} image={user.image} />
+                <span className="min-w-0 flex-1 truncate">
+                  {user.name}{" "}
+                  <span className="text-muted-foreground">{user.email}</span>
+                </span>
+                <span className="text-muted-foreground text-[13px] whitespace-nowrap">
+                  {formatRelative(user.createdAt)}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+function ActivityPanel() {
+  const { data, error } = useQuery("activity", () =>
+    auditLog.list({ limit: 5, offset: 0 })
+  );
+  return (
+    <Panel
+      title="Admin activity"
+      aside={
+        <Link to="/audit-log" className="hover:text-foreground">
+          View all
+        </Link>
+      }
+    >
+      {error ? (
+        <p role="alert" className="text-destructive p-4">
+          {error}
+        </p>
+      ) : !data ? (
+        <Loading />
+      ) : data.entries.length === 0 ? (
+        <p className="text-muted-foreground p-6 text-center">
+          No admin actions yet
+        </p>
+      ) : (
+        <ul className="divide-y">
+          {data.entries.map((entry) => (
+            <li key={entry.id} className="flex min-h-12 items-center gap-3 px-4 py-2">
+              <span className="min-w-0 flex-1 truncate">
+                <span className="font-medium">{getActionLabel(entry.action)}</span>{" "}
+                <span className="text-muted-foreground">
+                  {entry.actorLabel || entry.actorId}
+                  {entry.targetLabel && ` → ${entry.targetLabel}`}
+                </span>
+              </span>
+              {entry.status !== "success" && (
+                <span className="text-destructive text-[13px] whitespace-nowrap">
+                  {STATUS_LABELS[entry.status]}
+                </span>
+              )}
+              <span className="text-muted-foreground text-[13px] whitespace-nowrap">
+                {formatRelative(entry.createdAt)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   );
 }
