@@ -4,6 +4,8 @@ on:
   push:
     branches: [master]
   pull_request:
+  # Used by publish-npm.yml.
+  workflow_call:
 
 permissions:
   contents: read

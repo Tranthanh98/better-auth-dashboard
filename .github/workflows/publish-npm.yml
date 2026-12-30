@@ -1,0 +1,53 @@
+# Publishes `better-auth-admin` to npm when a version tag is pushed. The tag is the version:
+#
+#   git tag v0.4.0 && git push origin v0.4.0                 # npm tag "latest"
+#   git tag v0.4.0-beta.0 && git push origin v0.4.0-beta.0   # prerelease, npm tag "beta"
+#
+# Authenticates with npm Trusted Publishing (OIDC), so no npm token is stored in GitHub.
+# One-time setup on npmjs.com: package better-auth-admin → Settings → Trusted Publisher → GitHub Actions,
+# repository Tranthanh98/better-auth-dashboard, workflow file publish-npm.yml, environment npm.
+name: Publish to npm
+
+on:
+  push:
+    tags: ["v[0-9]*.[0-9]*.[0-9]*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # OIDC token for npm Trusted Publishing and provenance
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      # Trusted Publishing needs npm 11.5.1 or newer.
+      - run: npm install -g npm@latest
+      - run: pnpm install --frozen-lockfile
+      - name: Version from the tag
+        working-directory: packages/express-adapter
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME isn't a version like v1.2.3 or v1.2.3-beta.1"
+            exit 1
+          fi
+          npm pkg set version="$version"
+          # Prereleases keep the stable version as the default install.
+          if [[ "$version" == *-* ]]; then echo "DIST_TAG=beta" >> "$GITHUB_ENV"; else echo "DIST_TAG=latest" >> "$GITHUB_ENV"; fi
+      # Builds the package first, through prepublishOnly.
+      - name: Publish
+        working-directory: packages/express-adapter
+        run: npm publish --tag "$DIST_TAG" --provenance --access public
