@@ -6,6 +6,7 @@ import "./app.css";
 import { AuthProvider } from "./contexts/auth-context";
 import { config } from "./lib/config";
 import DashboardLayout from "./routes/dashboard";
+import AuditLogPage from "./routes/dashboard/audit-log";
 import DashboardHome from "./routes/dashboard/dashboard.index";
 import OrganizationDetailPage from "./routes/dashboard/organizations.$orgId";
 import EditOrganizationPage from "./routes/dashboard/organizations.$orgId.edit";
@@ -56,6 +57,7 @@ const router = createBrowserRouter(
               path: "organizations/:orgId/edit",
               element: <EditOrganizationPage />,
             },
+            { path: "audit-log", element: <AuditLogPage /> },
             { path: "*", element: <NotFoundPage /> },
           ],
         },

@@ -53,7 +53,7 @@ test("manage an organization the admin does not belong to", async ({
   await page.getByRole("button", { name: "Invite Member" }).click();
   await page.getByRole("dialog").getByLabel("Email address").fill(email);
   await page.getByRole("button", { name: "Send invitation" }).click();
-  await expect(page.getByText(email)).toBeVisible();
+  await expect(page.getByText(email, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Cancel invitation" }).click();
   await expect(page.getByText("No pending invitations")).toBeVisible();
 });

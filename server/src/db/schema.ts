@@ -1,4 +1,4 @@
-import { boolean, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 // User table - extended with admin fields
 export const user = pgTable("user", {
@@ -125,3 +125,28 @@ export const invitation = pgTable("invitation", {
     .notNull()
     .$defaultFn(() => new Date()),
 });
+
+// Audit log of the dashboard plugin
+export const adminAuditLog = pgTable(
+  "admin_audit_log",
+  {
+    id: text("id").primaryKey(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    action: text("action").notNull(),
+    status: text("status").notNull(),
+    errorCode: text("error_code"),
+    actorId: text("actor_id"),
+    actorLabel: text("actor_label"),
+    targetType: text("target_type"),
+    targetId: text("target_id"),
+    targetLabel: text("target_label"),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    details: text("details"),
+  },
+  (table) => [
+    index("admin_audit_log_created_at_idx").on(table.createdAt),
+    index("admin_audit_log_actor_id_idx").on(table.actorId),
+    index("admin_audit_log_target_id_idx").on(table.targetId),
+  ]
+);

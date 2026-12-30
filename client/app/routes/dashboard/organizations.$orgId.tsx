@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { AuditHistory } from "../../components/audit-history";
 import { DataFetchError } from "../../components/data-fetch-error";
 import { Pagination } from "../../components/pagination";
 import {
@@ -66,6 +67,7 @@ function OrganizationDetail({
   >(null);
   const [isBusy, setIsBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [historyVersion, setHistoryVersion] = useState(0);
 
   const organization = useQuery(orgId, () => organizations.get(orgId));
   const members = useQuery(`${orgId}:${membersPage}`, () =>
@@ -103,6 +105,7 @@ function OrganizationDetail({
       setActionError(getErrorMessage(error));
     } finally {
       setIsBusy(false);
+      setHistoryVersion((version) => version + 1);
     }
   };
 
@@ -356,6 +359,8 @@ function OrganizationDetail({
           onPageChange={setInvitationsPage}
         />
       </section>
+
+      <AuditHistory targetId={org.id} version={historyVersion} />
 
       {(dialog?.type === "delete" || dialog?.type === "remove") && (
         <Modal

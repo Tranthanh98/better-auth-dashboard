@@ -4,7 +4,7 @@ A self-hosted admin dashboard for [Better Auth](https://better-auth.com). Add on
 
 - **Your data stays with you.** No hosted service, API key or telemetry.
 - **Works where Better Auth works.** Next.js, Hono, Express, Cloudflare Workers and others need no adapter.
-- **No migration.** It uses the tables you already have.
+- **No migration.** It uses the tables you already have. Only the optional audit log adds one.
 - **Free and open source** under the MIT license.
 
 ![Organization details](https://raw.githubusercontent.com/Tranthanh98/better-auth-dashboard/master/packages/express-adapter/images/organization.jpg)
@@ -50,6 +50,7 @@ UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
 - **Sessions:** view and revoke
 - **Organizations:** view and manage every organization, including those you do not belong to
 - **Members and invitations:** change roles, remove members, invite, cancel
+- **Audit log (optional):** see which admin did what, and when
 
 Better Auth's own endpoints only return organizations that the caller belongs to. This plugin adds admin endpoints for all of them.
 
@@ -68,8 +69,48 @@ adminDashboard({
 | `title` | `"Better Auth Admin"` | Name shown in the dashboard. |
 | `loginUrl` | none | Your login page. Visitors without a session go there with a `callbackURL` query parameter. By default, the dashboard shows an email and password form. |
 | `organizationManagerRoles` | `["admin"]` | Roles that can change any organization. Other dashboard admins can only view them. |
+| `auditLog` | `false` | Records what admins do. See [Audit log](#audit-log). |
 
 Set `loginUrl` if your admins use social login, passkeys or two-factor authentication. The built-in form only supports email and password.
+
+## Audit log
+
+```ts
+adminDashboard({ auditLog: true });
+```
+
+This adds one table, `adminAuditLog`. Create it before you deploy:
+
+```bash
+npx auth@latest migrate    # built-in database adapter
+npx auth@latest generate   # Drizzle and Prisma: then run your own migration
+```
+
+Every change that a dashboard admin makes through the admin plugin or this dashboard is recorded: who, what, to whom, when, from which IP address, and whether it worked. Admins see it on the Audit Log page and on each user and organization, and can export it as CSV.
+
+```ts
+adminDashboard({
+  auditLog: {
+    retentionDays: 365,
+    viewerRoles: ["admin", "auditor"],
+  },
+});
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `enabled` | `true` | Turn the log on or off, for example per environment. |
+| `ignoreErrors` | `true` | If an entry cannot be written, log an error on the server and let the action continue. Set to `false` to reject the action instead. |
+| `retentionDays` | none | Hide older entries and delete them over time. By default, entries are kept forever. |
+| `viewerRoles` | `["admin"]` | Roles that can read and export the log. They also need dashboard access. |
+
+Good to know:
+
+- Passwords, session tokens and the values of changed profile fields are never stored.
+- Entries contain email addresses, IP addresses and ban reasons, and stay after a user is deleted. Set `retentionDays` if your privacy rules require it.
+- The IP address comes from the headers of your proxy, as in the rest of Better Auth. If it is missing, check [`advanced.ipAddress`](https://better-auth.com/docs/reference/options).
+- Not recorded: sign-ins, what an admin does while impersonating a user, and server code that calls `auth.api` without a session.
+- Anyone with direct access to your database can change entries.
 
 ## Security
 
@@ -80,8 +121,6 @@ Set `loginUrl` if your admins use social login, passkeys or two-factor authentic
 - Your `organizationHooks` and organization limits still apply. If the admin is not a member, hooks that expect a `member` receive a temporary one with the owner role.
 - The last owner of an organization cannot be removed or demoted.
 - The page is public, but contains no user data. It cannot be embedded in a frame and only runs its own scripts.
-
-There is no audit log yet. It is planned for 0.3.
 
 ## Upgrade from 0.1
 

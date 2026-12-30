@@ -12,7 +12,7 @@ export default {
       baseURL: env.BETTER_AUTH_URL,
       secret: env.BETTER_AUTH_SECRET,
       emailAndPassword: { enabled: true },
-      plugins: [admin(), organization(), adminDashboard()],
+      plugins: [admin(), organization(), adminDashboard({ auditLog: true })],
     });
     const response = await auth.handler(request);
     ctx.waitUntil(database.end());

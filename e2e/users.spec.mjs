@@ -16,7 +16,7 @@ test("find, ban and unban a user", async ({ page, id, asAdmin, createUser }) => 
   await dialog.getByLabel(/Ban Reason/).fill("Spam");
   await dialog.getByRole("button", { name: "Ban User" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText("Spam")).toBeVisible();
+  await expect(page.getByText("Spam", { exact: true })).toBeVisible();
 
   await page.goto(`${DASHBOARD}/users`);
   await page.getByLabel("Search users").fill(id);

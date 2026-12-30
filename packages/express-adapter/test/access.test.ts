@@ -19,6 +19,9 @@ const publicEndpoints = ["dashboardPage", "dashboardRoute"];
 
 /** Valid input for every data endpoint. A new endpoint must be added here. */
 const endpoints: Record<string, { write: boolean; data: Record<string, any> }> = {
+  // Reading the log needs a role that a limited admin does not have by default.
+  dashboardListAuditLog: { write: true, data: {} },
+  dashboardExportAuditLog: { write: true, data: {} },
   dashboardGetSession: { write: false, data: {} },
   dashboardListUsers: { write: false, data: {} },
   dashboardGetStats: { write: false, data: {} },
@@ -33,13 +36,16 @@ const endpoints: Record<string, { write: boolean; data: Record<string, any> }> =
   dashboardInviteMember: { write: true, data: { email: "new@example.com", role: "member" } },
   dashboardCancelInvitation: { write: true, data: { invitationId: "invitation-1" } },
 };
-const { endpoints: pluginEndpoints } = adminDashboard() as unknown as {
+const { endpoints: pluginEndpoints } = adminDashboard({
+  auditLog: true,
+}) as unknown as {
   endpoints: Record<string, { path: string; options: { method: string } }>;
 };
 
 async function setupCallers() {
   const app = await setup({
     admin: { roles, adminRoles: ["admin", "superadmin", "support"] },
+    dashboard: { auditLog: true },
   });
   const user = await app.signUp("user");
   const support = await app.signUp("support", "support");

@@ -43,9 +43,10 @@ async function createTables(dir, databaseUrl) {
   const load = (id) => import(pathToFileURL(require.resolve(id)).href);
   const { getMigrations } = await load("better-auth/db/migration");
   const { admin, organization } = await load("better-auth/plugins");
+  const { adminDashboard } = await load("better-auth-admin/plugin");
   const database = new pg.Pool({ connectionString: databaseUrl });
   try {
-    const plugins = [admin(), organization()];
+    const plugins = [admin(), organization(), adminDashboard({ auditLog: true })];
     await (await getMigrations({ database, plugins })).runMigrations();
   } finally {
     await database.end();
@@ -141,6 +142,12 @@ async function check(origin, databaseUrl) {
   assert.deepEqual((await list()).map((o) => o.name), ["New"]);
   assert.equal((await post(`${path}/delete`, { organizationId: id }, admin)).status, 200);
   assert.deepEqual(await list(), []);
+
+  const log = await (await get("/admin-dashboard/audit-log", admin)).json();
+  assert.deepEqual(
+    log.entries.map((entry) => `${entry.action} ${entry.status}`),
+    ["organization.delete success", "organization.update success"]
+  );
 }
 
 async function testApp(name, workDir, tarball) {

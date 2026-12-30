@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 (not released yet)
+
+### Added
+
+- Optional audit log of admin actions, with filters, CSV export, retention and a history on each user and organization. Turn it on with `auditLog: true`. It adds the `adminAuditLog` table.
+
 ## 0.2.0-beta.0 (not released yet)
 
 ### Added

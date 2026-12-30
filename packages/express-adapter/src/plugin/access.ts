@@ -14,6 +14,7 @@ export interface DashboardAccess {
   activeOrganizationId: string | null;
   canManageOrganizations: boolean;
   canListUsers: boolean;
+  canViewAuditLog: boolean;
 }
 
 interface AdminPluginOptions {
@@ -51,50 +52,67 @@ function isBanned(user: AdminUser) {
 }
 
 /**
- * The only gate in front of dashboard data. The user is read from the database
- * on every request, so removing a role takes effect immediately even if the
- * session is cached in a cookie or in secondary storage.
+ * Returns null unless the user may use the dashboard. The user is read from the
+ * database, so removing a role takes effect immediately even if the session is
+ * cached in a cookie or in secondary storage.
  */
-export function createAccessMiddleware(managerRoles: string[]) {
+export async function findDashboardAdmin(context: AuthContext, userId: string) {
+  const options = getPluginOptions<AdminPluginOptions>(context, "admin");
+  const user = (await context.internalAdapter.findUserById(
+    userId
+  )) as AdminUser | null;
+  if (!options || !user || isBanned(user)) return null;
+
+  const roles = parseRoleList(user.role || options.defaultRole || "user");
+  const adminRoles = parseRoleList(options.adminRoles ?? "admin");
+  const isAdminById = options.adminUserIds?.includes(user.id) ?? false;
+  if (!isAdminById && !roles.some((role) => adminRoles.includes(role))) {
+    return null;
+  }
+  return { user, roles, isAdminById, options };
+}
+
+interface AccessRoles {
+  managerRoles: string[];
+  viewerRoles: string[];
+}
+
+/** The only gate in front of dashboard data. */
+export function createAccessMiddleware({
+  managerRoles,
+  viewerRoles,
+}: AccessRoles) {
   return createAuthMiddleware(async (ctx) => {
     const session = await getSessionFromCtx(ctx, { disableCookieCache: true });
     if (!session) throw new APIError("UNAUTHORIZED");
 
-    const user = (await ctx.context.internalAdapter.findUserById(
-      session.user.id
-    )) as AdminUser | null;
-    if (!user) throw new APIError("UNAUTHORIZED");
-
-    const admin = getPluginOptions<AdminPluginOptions>(ctx.context, "admin");
-    const roles = parseRoleList(user.role || admin?.defaultRole || "user");
-    const adminRoles = parseRoleList(admin?.adminRoles ?? "admin");
-    const isAdminById = admin?.adminUserIds?.includes(user.id) ?? false;
-    const isAdmin =
-      isAdminById || roles.some((role) => adminRoles.includes(role));
-
-    if (!admin || !isAdmin || isBanned(user)) {
+    const admin = await findDashboardAdmin(ctx.context, session.user.id);
+    if (!admin) {
       throw new APIError("FORBIDDEN", {
         code: "DASHBOARD_ACCESS_DENIED",
         message: "Admin access is required",
       });
     }
 
+    const { user, roles, isAdminById, options } = admin;
+    const rolePermissions =
+      options.roles ?? (defaultRoles as AdminPluginOptions["roles"]);
+    const hasRole = (allowed: string[]) =>
+      isAdminById || roles.some((role) => allowed.includes(role));
     const access: DashboardAccess = {
       user,
       sessionToken: session.session.token,
       activeOrganizationId:
         (session.session as { activeOrganizationId?: string | null })
           .activeOrganizationId ?? null,
-      canManageOrganizations:
-        isAdminById || roles.some((role) => managerRoles.includes(role)),
+      canManageOrganizations: hasRole(managerRoles),
       canListUsers:
         isAdminById ||
         roles.some(
           (role) =>
-            (admin.roles ?? (defaultRoles as AdminPluginOptions["roles"]))?.[
-              role
-            ]?.authorize({ user: ["list"] }).success
+            rolePermissions?.[role]?.authorize({ user: ["list"] }).success
         ),
+      canViewAuditLog: hasRole(viewerRoles),
     };
     return { access };
   });

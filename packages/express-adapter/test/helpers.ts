@@ -109,6 +109,20 @@ async function openDatabase() {
   };
 }
 
+/** Like a browser: the last value of a cookie wins, and an empty one deletes it. */
+function toCookieHeader(setCookies: string[]) {
+  const cookies = new Map<string, string>();
+  for (const setCookie of setCookies) {
+    const pair = setCookie.split(";")[0];
+    const separator = pair.indexOf("=");
+    cookies.set(pair.slice(0, separator), pair.slice(separator + 1));
+  }
+  return [...cookies]
+    .filter(([, value]) => value)
+    .map((cookie) => cookie.join("="))
+    .join("; ");
+}
+
 /** An app with a system admin and an organization the admin does not belong to. */
 export async function setup(options: SetupOptions = {}) {
   const { database, query } = await openDatabase();
@@ -158,10 +172,7 @@ export async function setup(options: SetupOptions = {}) {
     return {
       status: response.status,
       body: text ? JSON.parse(text) : null,
-      cookie: response.headers
-        .getSetCookie()
-        .map((value) => value.split(";")[0])
-        .join("; "),
+      cookie: toCookieHeader(response.headers.getSetCookie()),
     };
   }
 

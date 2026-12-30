@@ -1,0 +1,265 @@
+import type { AuthContext, User } from "better-auth";
+
+export interface AuditDescription {
+  target?: { type: "user" | "organization"; id: unknown; label?: unknown };
+  /** Never copy whole requests: they contain passwords and session tokens. */
+  details?: Record<string, unknown>;
+}
+
+interface AuditInput {
+  context: AuthContext;
+  /** Not validated yet. */
+  body: Record<string, unknown>;
+  query: Record<string, unknown>;
+  sessionUser: User;
+}
+
+interface AuditAction {
+  name: string;
+  describe: (input: AuditInput) => Promise<AuditDescription> | AuditDescription;
+  /** Adds what is only known after a successful action, such as a new ID. */
+  describeResult?: (result: any) => AuditDescription;
+  /** The actor is the admin behind an impersonated session. */
+  isByImpersonator?: boolean;
+}
+
+type Row = Record<string, unknown>;
+
+const MAX_DETAIL_LENGTH = 500;
+
+function toDetail(value: unknown) {
+  if (typeof value === "string") return value.slice(0, MAX_DETAIL_LENGTH);
+  return typeof value === "number" ? value : undefined;
+}
+
+function toRole(value: unknown) {
+  return toDetail(Array.isArray(value) ? value.join(",") : value);
+}
+
+/** A failed lookup only makes the entry less detailed. */
+async function find(context: AuthContext, model: string, id: unknown) {
+  if (typeof id !== "string" && typeof id !== "number") return null;
+  try {
+    return await context.adapter.findOne<Row>({
+      model,
+      where: [{ field: "id", value: id }],
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function getUser({ context, body }: AuditInput) {
+  const user = await find(context, "user", body.userId);
+  return {
+    user,
+    target: { type: "user", id: body.userId, label: user?.email },
+  } as const;
+}
+
+async function getOrganization({ context, body }: AuditInput) {
+  const id = body.organizationId;
+  const organization = await find(context, "organization", id);
+  return {
+    organization,
+    target: { type: "organization", id, label: organization?.name },
+  } as const;
+}
+
+async function getMember({ context, body }: AuditInput) {
+  const member = await find(context, "member", body.memberId);
+  const user = await find(context, "user", member?.userId);
+  return { member, label: toDetail(user?.email ?? body.memberId) };
+}
+
+function getChangedFields(current: Row | null, data: unknown) {
+  if (!data || typeof data !== "object") return undefined;
+  return Object.entries(data)
+    .filter(
+      ([field, value]) =>
+        !current || JSON.stringify(current[field]) !== JSON.stringify(value)
+    )
+    .map(([field]) => field.slice(0, 100))
+    .slice(0, 50);
+}
+
+const describeUser = async (input: AuditInput) => {
+  const { target } = await getUser(input);
+  return { target };
+};
+
+const describeOrganization = async (input: AuditInput) => {
+  const { target } = await getOrganization(input);
+  return { target };
+};
+
+/** Every endpoint that is recorded, by path. */
+export const auditActions: Record<string, AuditAction> = {
+  "/admin/create-user": {
+    name: "user.create",
+    describe: ({ body }) => ({
+      target: { type: "user", id: null, label: body.email },
+      details: { role: toRole(body.role) },
+    }),
+    describeResult: (result) => ({
+      target: { type: "user", id: result?.user?.id, label: result?.user?.email },
+    }),
+  },
+  "/admin/update-user": {
+    name: "user.update",
+    describe: async (input) => {
+      const { user, target } = await getUser(input);
+      const fields = getChangedFields(user, input.body.data);
+      const role = (input.body.data as Row | undefined)?.role;
+      return {
+        target,
+        details: {
+          fields,
+          ...(fields?.includes("role") && {
+            from: toRole(user?.role),
+            to: toRole(role),
+          }),
+        },
+      };
+    },
+  },
+  "/admin/set-role": {
+    name: "user.set-role",
+    describe: async (input) => {
+      const { user, target } = await getUser(input);
+      return {
+        target,
+        details: { from: toRole(user?.role), to: toRole(input.body.role) },
+      };
+    },
+  },
+  "/admin/ban-user": {
+    name: "user.ban",
+    describe: async (input) => ({
+      ...(await describeUser(input)),
+      details: {
+        reason: toDetail(input.body.banReason),
+        expiresInSeconds: toDetail(input.body.banExpiresIn),
+      },
+    }),
+  },
+  "/admin/unban-user": { name: "user.unban", describe: describeUser },
+  "/admin/remove-user": { name: "user.delete", describe: describeUser },
+  "/admin/set-user-password": {
+    name: "user.set-password",
+    describe: describeUser,
+  },
+  "/admin/impersonate-user": {
+    name: "user.impersonate",
+    describe: describeUser,
+  },
+  "/admin/stop-impersonating": {
+    name: "user.stop-impersonating",
+    isByImpersonator: true,
+    describe: ({ sessionUser }) => ({
+      target: { type: "user", id: sessionUser.id, label: sessionUser.email },
+    }),
+  },
+  "/admin/revoke-user-session": {
+    name: "user.revoke-session",
+    describe: async ({ context, body }) => {
+      const session =
+        typeof body.sessionToken === "string"
+          ? await context.internalAdapter
+              .findSession(body.sessionToken)
+              .catch(() => null)
+          : null;
+      return session
+        ? {
+            target: {
+              type: "user",
+              id: session.user.id,
+              label: session.user.email,
+            },
+          }
+        : {};
+    },
+  },
+  "/admin/revoke-user-sessions": {
+    name: "user.revoke-sessions",
+    describe: describeUser,
+  },
+  "/organization/create": {
+    name: "organization.create",
+    describe: ({ body }) => ({
+      target: { type: "organization", id: null, label: body.name },
+    }),
+    describeResult: (result) => ({
+      target: { type: "organization", id: result?.id, label: result?.name },
+    }),
+  },
+  "/admin-dashboard/organization/update": {
+    name: "organization.update",
+    describe: async (input) => {
+      const { organization, target } = await getOrganization(input);
+      return {
+        target,
+        details: { fields: getChangedFields(organization, input.body.data) },
+      };
+    },
+  },
+  "/admin-dashboard/organization/delete": {
+    name: "organization.delete",
+    describe: describeOrganization,
+  },
+  "/admin-dashboard/organization/update-member-role": {
+    name: "organization.update-member-role",
+    describe: async (input) => {
+      const { member, label } = await getMember(input);
+      return {
+        ...(await describeOrganization(input)),
+        details: {
+          member: label,
+          from: toRole(member?.role),
+          to: toRole(input.body.role),
+        },
+      };
+    },
+  },
+  "/admin-dashboard/organization/remove-member": {
+    name: "organization.remove-member",
+    describe: async (input) => ({
+      ...(await describeOrganization(input)),
+      details: { member: (await getMember(input)).label },
+    }),
+  },
+  "/admin-dashboard/organization/invite": {
+    name: "organization.invite",
+    describe: async (input) => ({
+      ...(await describeOrganization(input)),
+      details: {
+        email: toDetail(input.body.email),
+        role: toRole(input.body.role),
+      },
+    }),
+  },
+  "/admin-dashboard/organization/cancel-invitation": {
+    name: "organization.cancel-invitation",
+    describe: async (input) => {
+      const { context, body } = input;
+      const invitation = await find(context, "invitation", body.invitationId);
+      return {
+        ...(await describeOrganization(input)),
+        details: {
+          email: toDetail(invitation?.email),
+          role: toRole(invitation?.role),
+        },
+      };
+    },
+  },
+  "/admin-dashboard/audit-log/export": {
+    name: "audit-log.export",
+    describe: ({ query }) => ({
+      details: Object.fromEntries(
+        ["search", "action", "status", "actorId", "targetId", "from", "to"].map(
+          (name) => [name, toDetail(query[name])]
+        )
+      ),
+    }),
+  },
+};

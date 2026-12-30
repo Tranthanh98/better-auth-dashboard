@@ -138,6 +138,7 @@ export function UserActionsPanel({
       setShowPasswordModal(false);
       setNewPassword("");
       setConfirmPassword("");
+      await onChanged();
     } catch (err) {
       setPasswordError(
         err instanceof Error ? err.message : "Failed to set password",

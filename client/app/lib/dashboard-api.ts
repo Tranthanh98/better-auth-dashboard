@@ -10,6 +10,7 @@ import {
 export interface Access {
   user: Pick<User, "id" | "name" | "email" | "image" | "role">;
   canListUsers: boolean;
+  canViewAuditLog: boolean;
   userRoles: string[];
   organizations: {
     canManage: boolean;
@@ -45,6 +46,32 @@ export interface Stats {
   unverified: number;
   /** Unknown without the plugin. */
   active?: number;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  createdAt: string;
+  action: string;
+  /** "started" means the server stopped before the result was known. */
+  status: "started" | "success" | "failed";
+  errorCode: string | null;
+  actorId: string | null;
+  actorLabel: string | null;
+  targetType: "user" | "organization" | null;
+  targetId: string | null;
+  targetLabel: string | null;
+  ipAddress: string | null;
+  userAgent: string | null;
+  details: Record<string, unknown> | null;
+}
+
+export interface AuditLogQuery {
+  search?: string;
+  action?: string;
+  status?: string;
+  targetId?: string;
+  from?: string;
+  to?: string;
 }
 
 export class ApiError extends Error {
@@ -114,6 +141,7 @@ export async function fetchAccess(): Promise<Access | null> {
   return {
     user,
     canListUsers: true,
+    canViewAuditLog: false,
     userRoles: ["user", "admin"],
     organizations: null,
     hasPlugin: false,
@@ -220,4 +248,14 @@ export const organizations = {
     post("/organization/invite", { organizationId, email, role }),
   cancelInvitation: (organizationId: string, invitationId: string) =>
     post("/organization/cancel-invitation", { organizationId, invitationId }),
+};
+
+export const auditLog = {
+  list: (query: AuditLogQuery & Page) =>
+    get<{ entries: AuditLogEntry[]; total: number }>("/audit-log", query),
+  export: (query: AuditLogQuery) =>
+    get<{ csv: string; rows: number; isTruncated: boolean }>(
+      "/audit-log/export",
+      query
+    ),
 };

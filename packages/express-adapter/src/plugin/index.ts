@@ -7,6 +7,13 @@ import {
   getPluginOptions,
   getUserRoles,
 } from "./access.js";
+import {
+  auditLogSchema,
+  createAuditLogEndpoints,
+  createAuditLogHooks,
+  resolveAuditLogOptions,
+  type AuditLogOptions,
+} from "./audit-log.js";
 import { createOrganizationEndpoints } from "./organization-endpoints.js";
 import { getCreatorRole } from "./organization-store.js";
 import { createUiEndpoints } from "./ui-endpoints.js";
@@ -31,7 +38,15 @@ export interface AdminDashboardOptions {
    * @default ["admin"]
    */
   organizationManagerRoles?: string[];
+  /**
+   * Records what admins do in your database. It adds an `adminAuditLog` table,
+   * so run Better Auth's migration after turning it on.
+   * @default false
+   */
+  auditLog?: boolean | AuditLogOptions;
 }
+
+export type { AuditLogOptions };
 
 /**
  * The endpoints only serve the dashboard, so they are left out of the type.
@@ -40,6 +55,7 @@ export interface AdminDashboardOptions {
 export interface AdminDashboardPlugin {
   id: "admin-dashboard";
   init: NonNullable<BetterAuthPlugin["init"]>;
+  schema?: BetterAuthPlugin["schema"];
 }
 
 function validateOptions(options: AdminDashboardOptions) {
@@ -72,7 +88,11 @@ export const adminDashboard = (
 ): AdminDashboardPlugin => {
   validateOptions(options);
   const managerRoles = options.organizationManagerRoles ?? ["admin"];
-  const access = createAccessMiddleware(managerRoles.map((r) => r.trim()));
+  const auditLog = resolveAuditLogOptions(options.auditLog);
+  const access = createAccessMiddleware({
+    managerRoles: managerRoles.map((role) => role.trim()),
+    viewerRoles: auditLog?.viewerRoles ?? [],
+  });
 
   const plugin = {
     id: "admin-dashboard",
@@ -89,8 +109,12 @@ export const adminDashboard = (
         "/admin-dashboard/session",
         { method: "GET", use: [access] },
         async (ctx) => {
-          const { user, canManageOrganizations, canListUsers } =
-            ctx.context.access;
+          const {
+            user,
+            canManageOrganizations,
+            canListUsers,
+            canViewAuditLog,
+          } = ctx.context.access;
           const organization = getPluginOptions<OrganizationOptions>(
             ctx.context,
             "organization"
@@ -104,6 +128,7 @@ export const adminDashboard = (
               role: user.role ?? null,
             },
             canListUsers,
+            canViewAuditLog: auditLog !== null && canViewAuditLog,
             userRoles: getUserRoles(ctx.context),
             organizations: organization && {
               canManage: canManageOrganizations,
@@ -123,7 +148,12 @@ export const adminDashboard = (
       ),
       ...createUserEndpoints(access),
       ...createOrganizationEndpoints(access),
+      ...(auditLog && createAuditLogEndpoints(access, auditLog)),
     },
+    ...(auditLog && {
+      schema: auditLogSchema,
+      hooks: createAuditLogHooks(auditLog),
+    }),
   } satisfies BetterAuthPlugin;
   return plugin;
 };

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
+import { AuditHistory } from "../../components/audit-history";
 import {
   UserActionsPanel,
   UserDetailsCard,
@@ -28,6 +29,8 @@ export default function UserDetailPage() {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [isLoadingSessions, setIsLoadingSessions] = useState(false);
   const [showSessionsPanel, setShowSessionsPanel] = useState(false);
+  const [historyVersion, setHistoryVersion] = useState(0);
+  const reloadHistory = () => setHistoryVersion((version) => version + 1);
 
   useEffect(() => {
     async function loadUser() {
@@ -91,6 +94,7 @@ export default function UserDetailPage() {
       setError(err instanceof Error ? err.message : "Failed to update user");
     } finally {
       setIsSaving(false);
+      reloadHistory();
     }
   };
 
@@ -132,6 +136,7 @@ export default function UserDetailPage() {
       setError(err instanceof Error ? err.message : "Failed to revoke session");
     } finally {
       setActionLoading(null);
+      reloadHistory();
     }
   };
 
@@ -155,6 +160,7 @@ export default function UserDetailPage() {
       );
     } finally {
       setActionLoading(null);
+      reloadHistory();
     }
   };
 
@@ -234,6 +240,8 @@ export default function UserDetailPage() {
             onRevokeSession={handleRevokeSession}
             onRevokeAll={handleRevokAllSessions}
           />
+
+          <AuditHistory targetId={user.id} version={historyVersion} />
         </div>
 
         {/* Right Column - Actions Panel */}
@@ -242,6 +250,7 @@ export default function UserDetailPage() {
             user={user}
             onError={setError}
             onChanged={async () => {
+              reloadHistory();
               try {
                 setUser(await fetchUser(user.id));
               } catch (err) {

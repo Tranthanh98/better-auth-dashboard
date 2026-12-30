@@ -7,5 +7,5 @@ import pg from "pg";
 export const auth = betterAuth({
   database: new pg.Pool({ connectionString: process.env.DATABASE_URL }),
   emailAndPassword: { enabled: true },
-  plugins: [admin(), organization(), adminDashboard()],
+  plugins: [admin(), organization(), adminDashboard({ auditLog: true })],
 });
