@@ -33,10 +33,9 @@ const endpoints: Record<string, { write: boolean; data: Record<string, any> }> =
   dashboardInviteMember: { write: true, data: { email: "new@example.com", role: "member" } },
   dashboardCancelInvitation: { write: true, data: { invitationId: "invitation-1" } },
 };
-const pluginEndpoints = adminDashboard().endpoints as Record<
-  string,
-  { path: string; options: { method: string } }
->;
+const { endpoints: pluginEndpoints } = adminDashboard() as unknown as {
+  endpoints: Record<string, { path: string; options: { method: string } }>;
+};
 
 async function setupCallers() {
   const app = await setup({
@@ -44,20 +43,13 @@ async function setupCallers() {
   });
   const user = await app.signUp("user");
   const support = await app.signUp("support", "support");
-  const memberId = app.addMember(app.org.id, user.id);
-  app.db
-    .prepare(
-      "insert into invitation (id, organizationId, email, role, status, expiresAt, createdAt, inviterId) values ('invitation-1', ?, 'x@example.com', 'member', 'pending', ?, ?, ?)"
-    )
-    .run(
-      app.org.id,
-      new Date(Date.now() + 86_400_000).toISOString(),
-      new Date().toISOString(),
-      app.owner.id
-    );
+  const memberId = await app.addMember(app.org.id, user.id);
+  await app.addInvitation("invitation-1", app.org.id, app.owner.id);
   const snapshot = () =>
-    ["organization", "member", "invitation"].map((table) =>
-      app.rows(`select * from ${table} order by id`)
+    Promise.all(
+      ["organization", "member", "invitation"].map((table) =>
+        app.query(`select * from ${table} order by id`)
+      )
     );
   return { app, user, support, memberId, snapshot };
 }
@@ -71,7 +63,7 @@ describe("endpoint protection", () => {
 
   it("rejects visitors, regular users and organization owners everywhere", async () => {
     const { app, user, memberId, snapshot } = await setupCallers();
-    const before = snapshot();
+    const before = await snapshot();
     for (const [name, { data }] of Object.entries(endpoints)) {
       const { path, options } = pluginEndpoints[name];
       const method = options.method as "GET" | "POST";
@@ -83,12 +75,12 @@ describe("endpoint protection", () => {
         expect(response.status, `${name} as ${caller.email}`).toBe(403);
       }
     }
-    expect(snapshot()).toEqual(before);
+    expect(await snapshot()).toEqual(before);
   });
 
   it("lets a limited admin role read but not write", async () => {
     const { app, support, memberId, snapshot } = await setupCallers();
-    const before = snapshot();
+    const before = await snapshot();
     for (const [name, { write, data }] of Object.entries(endpoints)) {
       const { path, options } = pluginEndpoints[name];
       const response = await app.request(options.method as "GET" | "POST", path, {
@@ -97,7 +89,7 @@ describe("endpoint protection", () => {
       });
       expect(response.status, name).toBe(write ? 403 : 200);
     }
-    expect(snapshot()).toEqual(before);
+    expect(await snapshot()).toEqual(before);
   });
 
   it("follows the admin plugin's user list permission", async () => {
@@ -127,7 +119,7 @@ describe("endpoint protection", () => {
       }
     );
     expect(response.status).toBe(403);
-    expect(app.rows("select id from organization")).toHaveLength(1);
+    expect(await app.query("select id from organization")).toHaveLength(1);
   });
 });
 
@@ -168,18 +160,22 @@ describe("who counts as an admin", () => {
     });
     expect(app.admin.cookie).toContain("session_data");
     expect((await app.get("/session", app.admin)).status).toBe(200);
-    app.db.prepare("update user set role = 'user' where id = ?").run(app.admin.id);
+    await app.query(`update "user" set role = 'user' where id = ?`, app.admin.id);
     expect((await app.get("/session", app.admin)).status).toBe(403);
   });
 
   it("rejects a banned admin until the ban expires", async () => {
     const app = await setup();
-    const ban = app.db.prepare(
-      "update user set banned = 1, banExpires = ? where id = ?"
-    );
-    ban.run(new Date(Date.now() + 60_000).toISOString(), app.admin.id);
+    const ban = (expires: Date) =>
+      app.query(
+        'update "user" set banned = ?, "banExpires" = ? where id = ?',
+        true,
+        expires,
+        app.admin.id
+      );
+    await ban(new Date(Date.now() + 60_000));
     expect((await app.get("/session", app.admin)).status).toBe(403);
-    ban.run(new Date(Date.now() - 60_000).toISOString(), app.admin.id);
+    await ban(new Date(Date.now() - 60_000));
     expect((await app.get("/session", app.admin)).status).toBe(200);
   });
 });

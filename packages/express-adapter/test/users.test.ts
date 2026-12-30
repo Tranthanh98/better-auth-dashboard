@@ -4,24 +4,28 @@ import { setup } from "./helpers.js";
 /** 1,498 users plus the two from setup; every seventh one is banned. */
 async function setupManyUsers() {
   const app = await setup();
-  const insert = app.db.prepare(
-    "insert into user (id, name, email, emailVerified, createdAt, updatedAt, role, banned) values (?, ?, ?, ?, ?, ?, 'user', ?)"
-  );
   const expected = { total: 2, banned: 0, unverified: 2, active: 0 };
-  app.db.transaction(() => {
-    for (let i = 0; i < 1498; i++) {
-      const banned = i % 7 === 0;
-      const verified = i % 3 !== 0;
-      const date = new Date(1_700_000_000_000 + i * 1000).toISOString();
-      // Users created before the admin plugin was added have no banned value.
-      const bannedValue = banned ? 1 : i % 2 ? 0 : null;
-      insert.run(`u${i}`, `User ${i}`, `u${i}@many.example`, verified ? 1 : 0, date, date, bannedValue);
-      expected.total++;
-      if (banned) expected.banned++;
-      if (!verified) expected.unverified++;
-      if (verified && !banned) expected.active++;
-    }
-  })();
+  const rows: (string | boolean | Date | null)[][] = [];
+  for (let i = 0; i < 1498; i++) {
+    const banned = i % 7 === 0;
+    const verified = i % 3 !== 0;
+    const date = new Date(1_700_000_000_000 + i * 1000);
+    // Users created before the admin plugin was added have no banned value.
+    const bannedValue = banned ? true : i % 2 ? false : null;
+    rows.push([`u${i}`, `User ${i}`, `u${i}@many.example`, verified, date, date, "user", bannedValue]);
+    expected.total++;
+    if (banned) expected.banned++;
+    if (!verified) expected.unverified++;
+    if (verified && !banned) expected.active++;
+  }
+  for (let start = 0; start < rows.length; start += 500) {
+    const batch = rows.slice(start, start + 500);
+    await app.query(
+      `insert into "user" (id, name, email, "emailVerified", "createdAt", "updatedAt", role, banned)
+       values ${batch.map(() => "(?, ?, ?, ?, ?, ?, ?, ?)").join(", ")}`,
+      ...batch.flat()
+    );
+  }
   return { app, expected };
 }
 

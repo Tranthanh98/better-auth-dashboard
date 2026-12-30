@@ -33,6 +33,15 @@ export interface AdminDashboardOptions {
   organizationManagerRoles?: string[];
 }
 
+/**
+ * The endpoints only serve the dashboard, so they are left out of the type.
+ * Inferring them would also break apps that emit declaration files.
+ */
+export interface AdminDashboardPlugin {
+  id: "admin-dashboard";
+  init: NonNullable<BetterAuthPlugin["init"]>;
+}
+
 function validateOptions(options: AdminDashboardOptions) {
   const roles = options.organizationManagerRoles;
   if (
@@ -58,12 +67,14 @@ function validateOptions(options: AdminDashboardOptions) {
  * Self-hosted admin dashboard for Better Auth, served at `/dashboard` under the
  * Better Auth base path. Requires the `admin()` plugin.
  */
-export const adminDashboard = (options: AdminDashboardOptions = {}) => {
+export const adminDashboard = (
+  options: AdminDashboardOptions = {}
+): AdminDashboardPlugin => {
   validateOptions(options);
   const managerRoles = options.organizationManagerRoles ?? ["admin"];
   const access = createAccessMiddleware(managerRoles.map((r) => r.trim()));
 
-  return {
+  const plugin = {
     id: "admin-dashboard",
     init(context) {
       if (!context.options.plugins?.some((plugin) => plugin.id === "admin")) {
@@ -114,4 +125,5 @@ export const adminDashboard = (options: AdminDashboardOptions = {}) => {
       ...createOrganizationEndpoints(access),
     },
   } satisfies BetterAuthPlugin;
+  return plugin;
 };

@@ -1,0 +1,14 @@
+{
+  "name": "smoke-hono",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.2.0",
+    "better-auth": "^1.7.0",
+    "hono": "^5.0.6",
+    "pg": "^8.16.0"
+  }
+}

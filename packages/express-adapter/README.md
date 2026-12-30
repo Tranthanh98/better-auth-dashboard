@@ -1,290 +1,101 @@
 # better-auth-admin
 
-Admin Dashboard for [Better Auth](https://better-auth.com) - Manage users, organizations, and sessions with a beautiful, modern UI.
+A self-hosted admin dashboard for [Better Auth](https://better-auth.com). Add one plugin and manage users, sessions and organizations inside your own app.
 
-![License](https://img.shields.io/npm/l/better-auth-admin)
-![NPM Version](https://img.shields.io/npm/v/better-auth-admin)
+- **Your data stays with you.** No hosted service, API key or telemetry.
+- **Works where Better Auth works.** Next.js, Hono, Express and others need no adapter.
+- **No migration.** It uses the tables you already have.
+- **Free and open source** under the MIT license.
 
-## 🚀 Quick Start
+![Organization details](https://raw.githubusercontent.com/Tranthanh98/better-auth-dashboard/master/packages/express-adapter/images/organization.jpg)
 
-Add an admin dashboard to your Express app in **3 lines of code**:
+> Version 0.2 is in beta. Install it with the `beta` tag.
 
-```typescript
-import express from "express";
-import { betterAuthAdmin } from "better-auth-admin";
+## Quick start
 
-const app = express();
-
-app.use(
-  "/admin",
-  betterAuthAdmin({
-    authUrl: "http://localhost:3000",
-  })
-);
-
-app.listen(3000);
-// Admin dashboard: http://localhost:3000/admin 🎉
-```
-
-That's it! Your admin dashboard is now available at `/admin`.
-
-### UI
-
-![User management](images/image-1.png)
-![User detail](images/image-3.png)
-![Orgganisation management](images/image-2.png)
-
----
-
-## ✨ Features
-
-- 👥 **User Management**: View, create, edit, ban/unban users
-- 🏢 **Organization Management**: Manage organizations, members, and invitations
-- 🔐 **Session Management**: View and revoke user sessions
-- 🎨 **Modern UI**: Built with React and Tailwind CSS
-- 🔒 **Secure**: Only accessible to authenticated admin users
-
-## 📦 Installation
+You need Better Auth 1.7 or later.
 
 ```bash
-npm install better-auth-admin
-# or
-pnpm add better-auth-admin
-# or
-yarn add better-auth-admin
+npm install better-auth-admin@beta
 ```
 
----
-
-## 📋 Prerequisites & Setup
-
-Before using the dashboard, you need to configure Better Auth with the admin plugin.
-
-### Step 1: Configure Better Auth Admin Plugin
-
-First, make sure you have Better Auth set up in your project. Then configure the **admin plugin**:
-
-```typescript
-// auth.ts
+```ts
 import { betterAuth } from "better-auth";
 import { admin, organization } from "better-auth/plugins";
+import { adminDashboard } from "better-auth-admin/plugin";
 
 export const auth = betterAuth({
-  database: {
-    // your database config
-  },
-  emailAndPassword: {
-    enabled: true,
-  },
+  // ...your config
   plugins: [
-    admin({
-      defaultRole: "user",
-      adminRole: "admin",
-      // Add your admin user ID here (see Step 3)
-      adminUserIds: ["your-admin-user-id"],
-    }),
-    organization(), // Optional: enable organization management
+    admin(), // required
+    organization(), // optional
+    adminDashboard(),
   ],
 });
 ```
 
-### Step 2: Create Your Admin Account
+Open `/api/auth/dashboard` and sign in with an admin account. If you use a custom `basePath`, the dashboard is at `<basePath>/dashboard`.
 
-Create a user account using Better Auth's standard signup API:
+### Create the first admin
 
-```typescript
-// Using the client SDK
-import { createAuthClient } from "better-auth/client";
-
-const authClient = createAuthClient({
-  baseURL: "http://localhost:3000",
-});
-
-// Sign up a new account
-await authClient.signUp.email({
-  email: "admin@example.com",
-  password: "your-secure-password",
-  name: "Admin User",
-});
-```
-
-Or via API request:
-
-```bash
-curl -X POST http://localhost:3000/api/auth/sign-up/email \
-  -H "Content-Type: application/json" \
-  -d '{"email":"admin@example.com","password":"your-secure-password","name":"Admin User"}'
-```
-
-### Step 3: Update User Role in Database
-
-After creating your account, you need to set the user's role to "admin" in your database:
-
-**For SQLite/PostgreSQL/MySQL:**
+Set the role of an existing user in your database:
 
 ```sql
--- Find your user ID first
-SELECT id, email, role FROM user;
-
--- Update the role to admin
-UPDATE user SET role = 'admin' WHERE email = 'admin@example.com';
+UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
 ```
 
-**Using Drizzle ORM:**
+## Features
 
-```typescript
-import { db } from "./db";
-import { user } from "./db/schema";
-import { eq } from "drizzle-orm";
+- **Users:** search, filter, create, edit, ban, delete, set a password, impersonate
+- **Sessions:** view and revoke
+- **Organizations:** view and manage every organization, including those you do not belong to
+- **Members and invitations:** change roles, remove members, invite, cancel
 
-await db
-  .update(user)
-  .set({ role: "admin" })
-  .where(eq(user.email, "admin@example.com"));
-```
+Better Auth's own endpoints only return organizations that the caller belongs to. This plugin adds admin endpoints for all of them.
 
-**Using Prisma:**
+## Options
 
-```typescript
-await prisma.user.update({
-  where: { email: "admin@example.com" },
-  data: { role: "admin" },
+```ts
+adminDashboard({
+  title: "Acme Admin",
+  loginUrl: "/login",
+  organizationManagerRoles: ["admin"],
 });
 ```
 
-### Step 4: Add Admin User ID to Config
+| Option | Default | Description |
+| --- | --- | --- |
+| `title` | `"Better Auth Admin"` | Name shown in the dashboard. |
+| `loginUrl` | none | Your login page. Visitors without a session go there with a `callbackURL` query parameter. By default, the dashboard shows an email and password form. |
+| `organizationManagerRoles` | `["admin"]` | Roles that can change any organization. Other dashboard admins can only view them. |
 
-Copy the user ID from Step 3 and add it to your Better Auth config:
+Set `loginUrl` if your admins use social login, passkeys or two-factor authentication. The built-in form only supports email and password.
 
-```typescript
-// auth.ts
-export const auth = betterAuth({
-  // ... other config
-  plugins: [
-    admin({
-      defaultRole: "user",
-      adminRole: "admin",
-      adminUserIds: ["QRWWFp9Vs20Na7sgKJbazYvpcaiK3Ane"], // Your admin user ID
-    }),
-    // ...
-  ],
-});
-```
+## Security
 
-> **Note:** The `adminUserIds` array allows multiple admin users. These users will always have admin access regardless of the database role.
+- Access follows the admin plugin: users with a role in `adminRoles`, or listed in `adminUserIds`.
+- The server checks the user's current role in the database on every dashboard request. Removing a role takes effect immediately.
+- The user list also needs the `user: ["list"]` permission from the admin plugin.
+- Organization changes need a role in `organizationManagerRoles`, or an ID in `adminUserIds`.
+- Your `organizationHooks` and organization limits still apply. If the admin is not a member, hooks that expect a `member` receive a temporary one with the owner role.
+- The last owner of an organization cannot be removed or demoted.
+- The page is public, but contains no user data. It cannot be embedded in a frame and only runs its own scripts.
 
-### Step 5: Mount the Dashboard
+There is no audit log yet. It is planned for 0.3.
 
-Add the admin dashboard to your Express server:
+## Upgrade from 0.1
 
-```typescript
-// server.ts
-import express from "express";
-import { betterAuthAdmin } from "better-auth-admin";
+1. Update Better Auth to 1.7 or later.
+2. Add `adminDashboard()` to your Better Auth plugins.
+3. Open `/api/auth/dashboard` instead of `/admin`.
+4. Remove `betterAuthAdmin()` from your Express app.
 
-const app = express();
+`betterAuthAdmin()` is deprecated but still serves user management at `/admin`. Without the plugin, organization pages show setup instructions, search covers email only, and the "active" filter and count are not available.
 
-// Your Better Auth API handler
-app.all("/api/auth/*", (req, res) => auth.handler(req, res));
+## Compatibility
 
-// Mount admin dashboard at /admin
-app.use(
-  "/admin",
-  betterAuthAdmin({
-    authUrl: "http://localhost:3000", // Your Better Auth server URL
-  })
-);
+Automated tests run on Better Auth 1.7.0 and the latest 1.x, with SQLite and PostgreSQL. Other databases that Better Auth supports should work, but are not tested yet.
 
-app.listen(3000, () => {
-  console.log("Server running at http://localhost:3000");
-  console.log("Admin dashboard at http://localhost:3000/admin");
-});
-```
-
-## 📖 Configuration Options
-
-| Option    | Type     | Required | Default               | Description                             |
-| --------- | -------- | -------- | --------------------- | --------------------------------------- |
-| `authUrl` | `string` | ✅       | -                     | The base URL of your Better Auth server |
-| `title`   | `string` | ❌       | `"Better Auth Admin"` | Custom title for the dashboard          |
-
-## 📂 Complete Example
-
-Here's a complete example with Express, Drizzle, and SQLite:
-
-```typescript
-// src/index.ts
-import express from "express";
-import { betterAuth } from "better-auth";
-import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { admin, organization } from "better-auth/plugins";
-import { betterAuthAdmin } from "better-auth-admin";
-import { db, schema } from "./db";
-
-// Configure Better Auth
-const auth = betterAuth({
-  database: drizzleAdapter(db, {
-    provider: "sqlite",
-    schema,
-  }),
-  emailAndPassword: {
-    enabled: true,
-  },
-  plugins: [
-    admin({
-      defaultRole: "user",
-      adminRole: "admin",
-      adminUserIds: ["your-admin-user-id"],
-    }),
-    organization(),
-  ],
-});
-
-// Create Express app
-const app = express();
-app.use(express.json());
-
-// Better Auth API handler
-app.all("/api/auth/*", (req, res) => auth.handler(req, res));
-
-// Mount admin dashboard
-app.use(
-  "/admin",
-  betterAuthAdmin({
-    authUrl: process.env.AUTH_URL || "http://localhost:3000",
-    title: "My App Admin",
-  })
-);
-
-// Start server
-app.listen(3000, () => {
-  console.log("🚀 Server: http://localhost:3000");
-  console.log("📊 Admin:  http://localhost:3000/admin");
-});
-```
-
-## 🔐 Security Notes
-
-- The dashboard is protected by Better Auth's admin plugin
-- Only users with the "admin" role OR listed in `adminUserIds` can access admin features
-- The dashboard uses cookies for authentication - make sure your `trustedOrigins` is properly configured
-- For production, always use HTTPS and configure CORS properly
-
-## 🛠️ Requirements
-
-- Node.js 18+
-- Express.js 4.x or 5.x
-- Better Auth with admin plugin enabled
-
-## 📄 License
+## License
 
 MIT
-
-## 🤝 Contributing
-
-Contributions are welcome! Please open an issue or submit a pull request.
-
-## 📞 Support
-
-- [GitHub Issues](https://github.com/Tranthanh98/better-auth-dashboard/issues)
-- [Better Auth Documentation](https://better-auth.com)

@@ -18,7 +18,7 @@ describe("reading organizations", () => {
     for (const name of ["Beta", "Gamma", "Alphabet"]) {
       await app.createOrganization(app.owner, name);
     }
-    app.db.prepare("update organization set slug = 'BET-1' where name = 'Gamma'").run();
+    await app.query("update organization set slug = 'BET-1' where name = 'Gamma'");
     const query = { search: "bet", sortBy: "name", sortDirection: "asc", limit: 2 };
     const first = await app.get("/organizations", app.admin, query);
     const second = await app.get("/organizations", app.admin, { ...query, offset: 2 });
@@ -32,11 +32,9 @@ describe("reading organizations", () => {
     const app = await setup();
     const own = await app.createOrganization(app.admin, "Own");
     const active = () =>
-      app.rows("select activeOrganizationId as id from session where userId = ?", app.admin.id);
-    expect(active()).toEqual([{ id: own.id }]);
-    app.db
-      .prepare("update organization set metadata = ? where id = ?")
-      .run('{"plan":"pro"}', app.org.id);
+      app.query('select "activeOrganizationId" as id from session where "userId" = ?', app.admin.id);
+    expect(await active()).toEqual([{ id: own.id }]);
+    await app.query("update organization set metadata = ? where id = ?", '{"plan":"pro"}', app.org.id);
 
     const details = await app.get("/organization", app.admin, { organizationId: app.org.id });
     expect(details.body).toMatchObject({ name: "Acme", memberCount: 1, metadata: { plan: "pro" } });
@@ -46,7 +44,7 @@ describe("reading organizations", () => {
       role: "owner",
       user: { email: app.owner.email },
     });
-    expect(active()).toEqual([{ id: own.id }]);
+    expect(await active()).toEqual([{ id: own.id }]);
   });
 
   it("returns 404 for an unknown organization", async () => {
@@ -67,7 +65,7 @@ describe("updating organizations", () => {
     });
     expect(response.status).toBe(200);
     expect(response.body).toMatchObject({ name: "New", slug: "acme", metadata: { plan: "pro" } });
-    expect(app.rows("select name, metadata from organization")).toEqual([
+    expect(await app.query("select name, metadata from organization")).toEqual([
       { name: "New", metadata: '{"plan":"pro"}' },
     ]);
   });
@@ -136,9 +134,9 @@ describe("deleting organizations", () => {
     });
     expect(response.status).toBe(200);
     expect(after).toHaveBeenCalledOnce();
-    expect(app.rows("select id from organization")).toEqual([{ id: other.id }]);
+    expect(await app.query("select id from organization")).toEqual([{ id: other.id }]);
     for (const table of ["member", "invitation"]) {
-      expect(app.rows(`select organizationId from ${table}`)).toEqual([
+      expect(await app.query(`select "organizationId" from ${table}`)).toEqual([
         { organizationId: other.id },
       ]);
     }
@@ -149,7 +147,7 @@ describe("deleting organizations", () => {
     const own = await app.createOrganization(app.admin, "Own");
     await app.post("/organization/delete", app.admin, { organizationId: own.id });
     expect(
-      app.rows("select activeOrganizationId as id from session where userId = ?", app.admin.id)
+      await app.query('select "activeOrganizationId" as id from session where "userId" = ?', app.admin.id)
     ).toEqual([{ id: null }]);
   });
 
@@ -174,8 +172,8 @@ describe("deleting organizations", () => {
     });
     expect(blocked.body.code).toBe("ORGANIZATION_DELETION_DISABLED");
     for (const app of [hook, disabled]) {
-      expect(app.rows("select id from organization")).toHaveLength(1);
-      expect(app.rows("select id from member")).toHaveLength(1);
+      expect(await app.query("select id from organization")).toHaveLength(1);
+      expect(await app.query("select id from member")).toHaveLength(1);
     }
   });
 });
@@ -187,7 +185,7 @@ describe("managing members", () => {
       organization: { organizationHooks: { afterUpdateMemberRole: after } },
     });
     const user = await app.signUp("user");
-    const memberId = app.addMember(app.org.id, user.id);
+    const memberId = await app.addMember(app.org.id, user.id);
     const response = await app.post("/organization/update-member-role", app.admin, {
       organizationId: app.org.id,
       memberId,
@@ -200,7 +198,7 @@ describe("managing members", () => {
   it("rejects unknown roles", async () => {
     const app = await setup();
     const user = await app.signUp("user");
-    const memberId = app.addMember(app.org.id, user.id);
+    const memberId = await app.addMember(app.org.id, user.id);
     for (const role of ["nope", " , "]) {
       const response = await app.post("/organization/update-member-role", app.admin, {
         organizationId: app.org.id,
@@ -214,9 +212,9 @@ describe("managing members", () => {
   it("protects the last owner, but not one of two", async () => {
     const app = await setup();
     const user = await app.signUp("user");
-    const ownerMember = app.memberId(app.org.id, app.owner.id);
+    const ownerMember = await app.memberId(app.org.id, app.owner.id);
     // Contains the word "owner" but is not the owner role.
-    const other = app.addMember(app.org.id, user.id, "co-owner");
+    const other = await app.addMember(app.org.id, user.id, "co-owner");
     const demote = () =>
       app.post("/organization/update-member-role", app.admin, {
         organizationId: app.org.id,
@@ -231,7 +229,7 @@ describe("managing members", () => {
     expect((await demote()).body.code).toBe("ORGANIZATION_NEEDS_OWNER");
     expect((await remove()).body.code).toBe("ORGANIZATION_NEEDS_OWNER");
 
-    app.db.prepare("update member set role = 'admin,owner' where id = ?").run(other);
+    await app.query("update member set role = 'admin,owner' where id = ?", other);
     expect((await demote()).status).toBe(200);
   });
 
@@ -245,7 +243,7 @@ describe("managing members", () => {
     });
     const response = await app.post("/organization/update-member-role", app.admin, {
       organizationId: app.org.id,
-      memberId: app.memberId(app.org.id, app.owner.id),
+      memberId: await app.memberId(app.org.id, app.owner.id),
       role: "owner",
     });
     expect(response.body.code).toBe("ORGANIZATION_NEEDS_OWNER");
@@ -255,7 +253,7 @@ describe("managing members", () => {
     const app = await setup();
     const user = await app.signUp("user");
     const other = await app.createOrganization(app.owner, "Other");
-    const memberId = app.addMember(other.id, user.id);
+    const memberId = await app.addMember(other.id, user.id);
     for (const [path, extra] of [
       ["/organization/remove-member", {}],
       ["/organization/update-member-role", { role: "admin" }],
@@ -267,7 +265,7 @@ describe("managing members", () => {
       });
       expect(response.body.code).toBe("MEMBER_NOT_FOUND");
     }
-    expect(app.rows("select role from member where id = ?", memberId)).toEqual([
+    expect(await app.query("select role from member where id = ?", memberId)).toEqual([
       { role: "member" },
     ]);
   });
@@ -275,24 +273,25 @@ describe("managing members", () => {
   it("frees team seats when a member is removed", async () => {
     const app = await setup({ organization: { teams: { enabled: true } } });
     const user = await app.signUp("user");
-    const memberId = app.addMember(app.org.id, user.id);
-    const [team] = app.rows("select id from team where organizationId = ?", app.org.id);
+    const memberId = await app.addMember(app.org.id, user.id);
+    const [team] = await app.query('select id from team where "organizationId" = ?', app.org.id);
     const added = await app.request("POST", "/organization/add-team-member", {
       user: app.owner,
       data: { teamId: team.id, userId: user.id, organizationId: app.org.id },
     });
     expect(added.status, JSON.stringify(added.body)).toBe(200);
-    const seats = () => app.rows("select memberCount as n from team where id = ?", team.id)[0].n;
-    const before = seats();
+    const seats = async () =>
+      (await app.query('select "memberCount" as n from team where id = ?', team.id))[0].n;
+    const before = await seats();
 
     const response = await app.post("/organization/remove-member", app.admin, {
       organizationId: app.org.id,
       memberId,
     });
     expect(response.status).toBe(200);
-    expect(seats()).toBe(before - 1);
-    expect(app.rows("select id from teamMember where userId = ?", user.id)).toEqual([]);
-    expect(app.rows("select id from member where id = ?", memberId)).toEqual([]);
+    expect(await seats()).toBe(before - 1);
+    expect(await app.query('select id from "teamMember" where "userId" = ?', user.id)).toEqual([]);
+    expect(await app.query("select id from member where id = ?", memberId)).toEqual([]);
   });
 });
 
@@ -318,7 +317,7 @@ describe("managing invitations", () => {
       data: { invitationId: invitation.body.id },
     });
     expect(accepted.status, JSON.stringify(accepted.body)).toBe(200);
-    expect(app.rows("select role from member where userId = ?", user.id)).toEqual([
+    expect(await app.query('select role from member where "userId" = ?', user.id)).toEqual([
       { role: "admin" },
     ]);
   });
@@ -341,7 +340,7 @@ describe("managing invitations", () => {
     });
     await invite(app, "new@example.com");
     expect((await invite(app, "new@example.com")).status).toBe(200);
-    expect(app.rows("select status from invitation order by status")).toEqual([
+    expect(await app.query("select status from invitation order by status")).toEqual([
       { status: "canceled" },
       { status: "pending" },
     ]);
@@ -364,11 +363,7 @@ describe("managing invitations", () => {
 
   it("hides invitation IDs from admins who cannot manage organizations", async () => {
     const app = await setup({ dashboard: { organizationManagerRoles: [] } });
-    app.db
-      .prepare(
-        "insert into invitation (id, organizationId, email, role, status, expiresAt, createdAt, inviterId) values ('secret', ?, 'x@example.com', 'owner', 'pending', ?, ?, ?)"
-      )
-      .run(app.org.id, new Date().toISOString(), new Date().toISOString(), app.owner.id);
+    await app.addInvitation("secret", app.org.id, app.owner.id);
     const response = await app.get("/organization/invitations", app.admin, {
       organizationId: app.org.id,
       status: "pending",

@@ -1,26 +1,11 @@
-import Database from "better-sqlite3";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { existsSync, mkdirSync } from "fs";
-import { dirname } from "path";
+import { drizzle } from "drizzle-orm/node-postgres";
+import pg from "pg";
 import * as schema from "./schema.js";
 
-// Get database path from environment
-const dbPath = process.env.DATABASE_URL || "./data/auth.db";
+export const databaseUrl =
+  process.env.DATABASE_URL ||
+  "postgres://postgres:postgres@localhost:5432/example";
 
-// Ensure the directory exists
-const dbDir = dirname(dbPath);
-if (!existsSync(dbDir)) {
-  mkdirSync(dbDir, { recursive: true });
-}
-
-// Create SQLite database connection
-const sqlite = new Database(dbPath);
-
-// Enable WAL mode for better performance
-sqlite.pragma("journal_mode = WAL");
-
-// Create Drizzle instance with schema
-export const db = drizzle(sqlite, { schema });
-
-// Export schema for use in other modules
+export const pool = new pg.Pool({ connectionString: databaseUrl });
+export const db = drizzle(pool, { schema });
 export { schema };

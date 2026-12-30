@@ -1,201 +1,57 @@
 # Better Auth Admin Dashboard
 
-Admin Dashboard for [Better Auth](https://better-auth.com) - Manage users, organizations, and sessions with a beautiful, modern UI.
-
+[![npm](https://img.shields.io/npm/v/better-auth-admin)](https://www.npmjs.com/package/better-auth-admin)
 ![License](https://img.shields.io/npm/l/better-auth-admin)
-![NPM Version](https://img.shields.io/npm/v/better-auth-admin)
 
-## ✨ Features
+A self-hosted admin dashboard for [Better Auth](https://better-auth.com). Add one plugin and manage users, sessions and organizations inside your own app. No hosted service, API key or telemetry.
 
-- 👥 **User Management**: View, create, edit, ban/unban users
-- 🏢 **Organization Management**: Manage organizations, members, and invitations
-- 🔐 **Session Management**: View and revoke user sessions
-- 🎨 **Modern UI**: Built with React and Tailwind CSS
-- 🔒 **Secure**: Only accessible to authenticated admin users
+```ts
+import { adminDashboard } from "better-auth-admin/plugin";
 
-## 🚀 Quick Start (Express.js)
-
-The easiest way to add an admin dashboard to your Express app:
-
-```bash
-npm install better-auth-admin
+plugins: [admin(), organization(), adminDashboard()];
+// Open /api/auth/dashboard
 ```
 
-```typescript
-import express from "express";
-import { betterAuthAdmin } from "better-auth-admin";
+**[Setup, options and security](./packages/express-adapter/README.md)**
 
-const app = express();
+![Organizations](./packages/express-adapter/images/organizations.jpg)
 
-// Mount admin dashboard at /admin
-app.use(
-  "/admin",
-  betterAuthAdmin({
-    authUrl: "http://localhost:3000", // Your Better Auth server URL
-  })
-);
+![Users](./packages/express-adapter/images/users.jpg)
 
-app.listen(3000);
-// Admin dashboard: http://localhost:3000/admin
-```
+## Development
 
-That's it! 🎉
-
-### UI
-
-![User management](image-1.png)
-![User detail](image-3.png)
-![Orgganisation management](image-2.png)
-
-For complete setup guide (including Better Auth configuration), see the [package documentation](./packages/express-adapter/README.md).
-
----
-
-## 📦 Alternative: Run Client Standalone
-
-If you want to run the dashboard as a standalone application or use it with a different backend framework, you can run the client separately.
-
-### Prerequisites
-
-- Node.js 18+
-- pnpm
-- A backend server with Better Auth configured with the [admin plugin](https://www.better-auth.com/docs/plugins/admin)
-
-### Setup
-
-1. **Clone the repository**
-
-```bash
-git clone https://github.com/Tranthanh98/better-auth-dashboard.git
-cd better-auth-dashboard
-```
-
-2. **Install dependencies**
+You need Node.js 20.19 or later, pnpm, and Docker for PostgreSQL.
 
 ```bash
 pnpm install
+cp server/.env.example server/.env   # then set BETTER_AUTH_SECRET
+pnpm db:up                           # start PostgreSQL
+pnpm server:setup                    # build, create tables, add demo data
+pnpm server:dev
 ```
 
-3. **Configure environment**
+Open http://localhost:3000/api/auth/dashboard and sign in with the account that `server:setup` printed.
 
-Create a `.env` file in the `client` directory:
+To work on the UI with hot reload, run `pnpm client:dev` next to the server and open http://localhost:5173.
 
-```bash
-cd client
-cp .env.example .env
-```
+| Command | Purpose |
+| --- | --- |
+| `pnpm build` | Build the UI and the package |
+| `pnpm test` | Run the tests on SQLite (run `pnpm build` first) |
+| `pnpm test:postgres` | Run the tests on PostgreSQL |
+| `pnpm test:smoke` | Install the packed package in Next.js, Hono and Express apps and test it (needs PostgreSQL; downloads about 500 MB to a temporary folder) |
 
-Update the `VITE_AUTH_API_URL` to point to your Better Auth backend:
+| Folder | Content |
+| --- | --- |
+| `packages/express-adapter` | The npm package: plugin, embedded UI and deprecated Express adapter |
+| `client` | The dashboard UI |
+| `server` | Example app with Express, Drizzle and PostgreSQL |
+| `smoke` | Minimal apps that check the packed package |
 
-```env
-VITE_AUTH_API_URL=http://localhost:3000
-```
+## Contributing
 
-4. **Run development server**
+Issues and pull requests are welcome on [GitHub](https://github.com/Tranthanh98/better-auth-dashboard/issues).
 
-```bash
-pnpm dev
-```
-
-The dashboard will be available at `http://localhost:5173`.
-
-### Build for Production
-
-```bash
-pnpm build
-```
-
-The build output will be in `client/build/`.
-
----
-
-## 📂 Project Structure
-
-```
-better-auth-dashboard/
-├── client/                    # React Router dashboard app
-│   ├── app/
-│   │   ├── components/        # Reusable UI components
-│   │   ├── contexts/          # React contexts (auth)
-│   │   ├── lib/               # Utilities and API clients
-│   │   └── routes/            # Route components
-│   │       └── dashboard/     # Dashboard pages
-│   └── build/                 # Production build
-│
-├── packages/
-│   └── express-adapter/       # NPM package for Express integration
-│       ├── src/               # Adapter source code
-│       └── client/            # Built client assets
-│
-├── server/                    # Example Better Auth server
-│   └── src/
-│       ├── auth.ts            # Better Auth configuration
-│       ├── index.ts           # Express server
-│       └── db/                # Database setup (Drizzle)
-│
-└── openspec/                  # Project specifications
-```
-
-## 🔐 Backend Requirements
-
-Your Better Auth backend must have the admin plugin configured:
-
-```typescript
-import { betterAuth } from "better-auth";
-import { admin, organization } from "better-auth/plugins";
-
-export const auth = betterAuth({
-  database: {
-    // your database config
-  },
-  emailAndPassword: {
-    enabled: true,
-  },
-  plugins: [
-    admin({
-      defaultRole: "user",
-      adminRole: "admin",
-      adminUserIds: ["your-admin-user-id"],
-    }),
-    organization(), // Optional: enable organization management
-  ],
-});
-```
-
-Make sure you have at least one user with the `admin` role in your database.
-
-## 🛠️ Development
-
-### Run the example server
-
-```bash
-cd server
-pnpm install
-pnpm dev
-```
-
-### Run the client
-
-```bash
-cd client
-pnpm dev
-```
-
-### Build the package
-
-```bash
-pnpm build:all
-```
-
-## 📄 License
+## License
 
 MIT
-
-## 🤝 Contributing
-
-Contributions are welcome! Please open an issue or submit a pull request.
-
-## 📞 Support
-
-- [GitHub Issues](https://github.com/Tranthanh98/better-auth-dashboard/issues)
-- [Better Auth Documentation](https://better-auth.com)

@@ -35,7 +35,7 @@
 - [x] 6.3 Make the deprecated Express adapter serve the same UI at `/admin`
 
 ## 7. Verification and documentation
-- [ ] 7.1 Use the plugin in the example server and test the main flows in a browser
-- [ ] 7.2 Smoke-test the packed npm tarball in Next.js, Hono and Express apps
-- [ ] 7.3 Rewrite the README around self-hosting, with setup, options, security model and 0.1 migration
-- [ ] 7.4 Prepare `0.2.0-beta`; publish only after maintainer approval
+- [x] 7.1 Use the plugin in the example server and test the main flows in a browser
+- [x] 7.2 Smoke-test the packed npm tarball in Next.js, Hono and Express apps
+- [x] 7.3 Rewrite the README around self-hosting, with setup, options, security model and 0.1 migration
+- [x] 7.4 Prepare `0.2.0-beta`; publish only after maintainer approval

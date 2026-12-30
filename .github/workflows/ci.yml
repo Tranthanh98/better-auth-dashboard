@@ -16,6 +16,17 @@ jobs:
       fail-fast: false
       matrix:
         better-auth: ["1.7.0", "^1.7.0"]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-retries 15
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -29,7 +40,12 @@ jobs:
       # Also embeds the UI, which the other steps need, and checks its size.
       - run: pnpm --filter better-auth-admin build
       - run: pnpm --filter better-auth-admin typecheck
-      - run: pnpm --filter better-auth-admin test
+      - name: Test on SQLite
+        run: pnpm --filter better-auth-admin test
+      - name: Test on PostgreSQL
+        run: pnpm --filter better-auth-admin test
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/test
 
   client:
     name: Client
@@ -43,3 +59,40 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter client typecheck
+
+  example:
+    name: Example server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter server build
+
+  smoke:
+    name: Packed package in Next.js, Hono and Express
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:smoke

@@ -1,0 +1,20 @@
+# PostgreSQL for the example server and "pnpm test:postgres".
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports: ["127.0.0.1:5432:5432"]
+    configs:
+      - source: init
+        target: /docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "test"]
+      interval: 1s
+      retries: 30
+
+configs:
+  init:
+    content: |
+      create database test;
+      create database example;

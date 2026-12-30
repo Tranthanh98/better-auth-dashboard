@@ -1,7 +1,10 @@
+import { randomUUID } from "node:crypto";
 import Database from "better-sqlite3";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
 import { admin, organization } from "better-auth/plugins";
+import pg from "pg";
+import { onTestFinished } from "vitest";
 import { adminDashboard, type AdminDashboardOptions } from "../src/plugin/index.js";
 
 const ORIGIN = "http://localhost:3000";
@@ -27,9 +30,64 @@ export interface TestUser {
   cookie: string;
 }
 
+type Value = string | number | boolean | Date | null;
+
+/**
+ * Tests use in-memory SQLite, or PostgreSQL when TEST_DATABASE_URL is set. Each
+ * app gets its own database there: Better Auth's migrations inspect all schemas,
+ * so tests that share a database would affect each other. Queries use "?" and
+ * quoted identifiers, which work in both.
+ */
+async function openDatabase() {
+  const url = process.env.TEST_DATABASE_URL;
+  if (!url) {
+    const db = new Database(":memory:");
+    onTestFinished(() => void db.close());
+    const toSqlite = (value: Value) =>
+      typeof value === "boolean"
+        ? Number(value)
+        : value instanceof Date
+          ? value.toISOString()
+          : value;
+    return {
+      database: db as BetterAuthOptions["database"],
+      query: async (sql: string, ...params: Value[]) => {
+        const statement = db.prepare(sql);
+        const values = params.map(toSqlite);
+        if (statement.reader) return statement.all(...values) as any[];
+        statement.run(...values);
+        return [];
+      },
+    };
+  }
+
+  const name = `test_${randomUUID().replaceAll("-", "")}`;
+  const runAsServer = async (sql: string) => {
+    const client = new pg.Client(url);
+    await client.connect();
+    await client.query(sql).finally(() => client.end());
+  };
+  await runAsServer(`create database ${name}`);
+  const databaseUrl = new URL(url);
+  databaseUrl.pathname = `/${name}`;
+  const pool = new pg.Pool({ connectionString: databaseUrl.href, max: 4 });
+  onTestFinished(async () => {
+    await pool.end();
+    await runAsServer(`drop database ${name}`);
+  });
+  return {
+    database: pool as BetterAuthOptions["database"],
+    query: async (sql: string, ...params: Value[]) => {
+      let index = 0;
+      const text = sql.replace(/\?/g, () => `$${++index}`);
+      return (await pool.query(text, params)).rows as any[];
+    },
+  };
+}
+
 /** An app with a system admin and an organization the admin does not belong to. */
 export async function setup(options: SetupOptions = {}) {
-  const db: Database.Database = new Database(":memory:");
+  const { database, query } = await openDatabase();
   const plugins: any[] = [admin(options.admin)];
   if (options.organization !== false) {
     plugins.push(organization(options.organization));
@@ -39,7 +97,7 @@ export async function setup(options: SetupOptions = {}) {
   const config = {
     baseURL: ORIGIN,
     secret: "test-secret-3f9a1c7e5b2d8f6a4c0e9b7d",
-    database: db,
+    database,
     emailAndPassword: { enabled: true },
     rateLimit: { enabled: false },
     session: options.session,
@@ -92,7 +150,7 @@ export async function setup(options: SetupOptions = {}) {
       throw new Error(`Sign up failed: ${JSON.stringify(response.body)}`);
     }
     const id = response.body.user.id as string;
-    db.prepare("update user set role = ? where id = ?").run(role, id);
+    await query('update "user" set role = ? where id = ?', role, id);
     return { id, email, cookie: response.cookie };
   }
 
@@ -107,23 +165,43 @@ export async function setup(options: SetupOptions = {}) {
     return response.body as { id: string; name: string; slug: string };
   }
 
-  function addMember(organizationId: string, userId: string, role = "member") {
+  async function addMember(
+    organizationId: string,
+    userId: string,
+    role = "member"
+  ) {
     const id = `member-${organizationId}-${userId}`;
-    db.prepare(
-      "insert into member (id, organizationId, userId, role, createdAt) values (?, ?, ?, ?, ?)"
-    ).run(id, organizationId, userId, role, new Date().toISOString());
+    await query(
+      'insert into member (id, "organizationId", "userId", role, "createdAt") values (?, ?, ?, ?, ?)',
+      id,
+      organizationId,
+      userId,
+      role,
+      new Date()
+    );
     return id;
   }
 
-  function memberId(organizationId: string, userId: string) {
-    const row = db
-      .prepare("select id from member where organizationId = ? and userId = ?")
-      .get(organizationId, userId) as { id: string };
-    return row.id;
+  async function addInvitation(id: string, organizationId: string, inviterId: string) {
+    await query(
+      `insert into invitation (id, "organizationId", email, role, status, "expiresAt", "createdAt", "inviterId")
+       values (?, ?, 'x@example.com', 'member', 'pending', ?, ?, ?)`,
+      id,
+      organizationId,
+      new Date(Date.now() + 86_400_000),
+      new Date(),
+      inviterId
+    );
   }
 
-  const rows = (sql: string, ...params: unknown[]) =>
-    db.prepare(sql).all(...params) as any[];
+  async function memberId(organizationId: string, userId: string) {
+    const [row] = await query(
+      'select id from member where "organizationId" = ? and "userId" = ?',
+      organizationId,
+      userId
+    );
+    return row.id as string;
+  }
 
   const systemAdmin = await signUp("admin", "admin");
   const owner = await signUp("owner");
@@ -133,12 +211,12 @@ export async function setup(options: SetupOptions = {}) {
       : await createOrganization(owner, "Acme");
 
   return {
-    db,
-    rows,
+    query,
     request,
     signUp,
     createOrganization,
     addMember,
+    addInvitation,
     memberId,
     admin: systemAdmin,
     owner,

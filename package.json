@@ -5,10 +5,14 @@
   "private": true,
   "scripts": {
     "client:dev": "pnpm --filter client dev",
+    "db:up": "docker compose up -d --wait",
+    "server:setup": "pnpm --filter better-auth-admin build && pnpm --filter server db:push && pnpm --filter server db:seed",
     "server:dev": "pnpm --filter better-auth-admin build && pnpm --filter server dev",
     "build": "pnpm --filter better-auth-admin build",
     "test": "pnpm --filter better-auth-admin test",
-    "package:publish": "pnpm --filter better-auth-admin publish --access public"
+    "test:postgres": "TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/test pnpm --filter better-auth-admin test",
+    "test:smoke": "pnpm build && node smoke/run.mjs",
+    "package:publish": "pnpm --filter better-auth-admin publish --access public --tag beta"
   },
   "keywords": [
     "better-auth",
@@ -17,5 +21,8 @@
   ],
   "author": "",
   "license": "MIT",
-  "packageManager": "pnpm@10.12.2"
+  "packageManager": "pnpm@10.12.2",
+  "devDependencies": {
+    "pg": "^8.16.0"
+  }
 }
