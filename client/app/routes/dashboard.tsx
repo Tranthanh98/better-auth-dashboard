@@ -1,4 +1,4 @@
-import { LogOut, Search, ShieldCheck } from "lucide-react";
+import { LogOut, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router";
 import { Avatar } from "@/components/avatar";
@@ -33,9 +33,11 @@ function Logo() {
   return config.theme?.logo ? (
     <img src={config.theme.logo} alt="" className="h-6 w-auto" />
   ) : (
-    <span className="bg-primary text-primary-foreground grid size-6 place-items-center rounded-md">
-      <ShieldCheck aria-hidden className="size-4" />
-    </span>
+    <svg aria-hidden viewBox="0 0 64 64" className="size-6">
+      <path className="fill-foreground" d="M0 0h64v64H0z" />
+      <circle className="fill-background" cx="32" cy="23.5" r="12" />
+      <path className="fill-brand" d="M26 33.5h12l6 19H20z" />
+    </svg>
   );
 }
 

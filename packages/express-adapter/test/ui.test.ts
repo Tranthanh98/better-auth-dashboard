@@ -81,6 +81,17 @@ describe("plugin UI", () => {
     expect(readConfig(html).theme).toEqual(theme);
   });
 
+  it("uses the logo as the browser tab icon, or its own icon without one", async () => {
+    const readIcon = async (options = {}) => {
+      const html = await (await createApp(options)("/api/auth/dashboard")).text();
+      return html.match(/<link rel="icon" href="([^"]+)"/)![1];
+    };
+    expect(await readIcon()).toMatch(/^data:image\/svg\+xml,%3Csvg/);
+    expect(await readIcon({ theme: { logo: "/logo.svg?a=1&b=2" } })).toBe(
+      "/logo.svg?a=1&amp;b=2"
+    );
+  });
+
   it.each([
     ["accent", "red"],
     ["accent", "#fff;background:url(x)"],

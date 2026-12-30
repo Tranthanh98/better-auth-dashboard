@@ -41,7 +41,7 @@ adminDashboard({
 | Option | Default | Description |
 | --- | --- | --- |
 | `accent` | `"#2563eb"` | Hex color of charts, active menu items and focus outlines. If you set it, primary buttons use it too. It is made darker or lighter where it would be hard to see. |
-| `logo` | none | Image next to the title: a path in your app or an `https` URL. |
+| `logo` | none | Image next to the title and in the browser tab: a path in your app or an `https` URL. |
 | `radius` | `0` | Corner radius in pixels, from 0 to 12. |
 | `defaultMode` | `"system"` | `"light"`, `"dark"` or `"system"`. Each admin can switch it. |
 

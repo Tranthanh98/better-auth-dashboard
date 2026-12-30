@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Tranthanh98/better-auth-dashboard/master/packages/express-adapter/images/icon-dark.png">
+    <img alt="" src="https://raw.githubusercontent.com/Tranthanh98/better-auth-dashboard/master/packages/express-adapter/images/icon.png" width="72" height="72">
+  </picture>
+</p>
+
 <h1 align="center">Better Auth Admin</h1>
 
 <p align="center">

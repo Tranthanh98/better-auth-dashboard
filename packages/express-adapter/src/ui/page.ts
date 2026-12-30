@@ -12,6 +12,10 @@ export interface PageOptions {
 }
 
 const DEFAULT_TITLE = "Better Auth Admin";
+/** The same drawing as client/public/favicon.svg. */
+const DEFAULT_ICON = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><style>.t{fill:#0a0a0a}.h{fill:#fff}.b{fill:#3b82f6}@media(prefers-color-scheme:dark){.t{fill:#fafafa}.h{fill:#0a0a0a}.b{fill:#2563eb}}</style><path class="t" d="M0 0h64v64H0z"/><circle class="h" cx="32" cy="23.5" r="12"/><path class="b" d="M26 33.5h12l6 19H20z"/></svg>'
+)}`;
 
 const files = new Map([
   ...[ui.script, ...ui.chunks].map(
@@ -50,7 +54,7 @@ export function renderPage(options: PageOptions) {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
     <title>${escapeHtml(title)}</title>
-    <link rel="icon" href="data:," />
+    <link rel="icon" href="${escapeHtml(options.theme?.logo ?? DEFAULT_ICON)}" />
     <link rel="stylesheet" href="${assets}/${ui.style.name}" />
     <script id="better-auth-admin-config" type="application/json">${toInlineJson({ ...options, title })}</script>
     <script type="module" src="${assets}/${ui.script.name}"></script>

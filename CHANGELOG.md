@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.4.0-beta.0 (not released yet)
+## Unreleased
+
+- New icon in the dashboard header and the browser tab. If you set `theme.logo`, your logo is used in both places.
+
+## 0.4.0-beta.0 (2026-12-30)
 
 The first release since 0.1. The dashboard is now a Better Auth plugin. See [Upgrade from 0.1](./docs/upgrade-from-0.1.md).
 
