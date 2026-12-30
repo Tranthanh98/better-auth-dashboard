@@ -27,6 +27,7 @@ const endpoints: Record<string, { write: boolean; data: Record<string, any> }> =
   dashboardExportAuditLog: { write: true, data: {} },
   dashboardGetSession: { write: false, data: {} },
   dashboardListUsers: { write: false, data: {} },
+  dashboardExportUsers: { write: false, data: {} },
   dashboardGetUserSummary: { write: false, data: { userId: "x" } },
   dashboardDisableUserTwoFactor: { write: true, data: { userId: "x" } },
   dashboardUnlockUserTwoFactor: { write: true, data: { userId: "x" } },
@@ -123,7 +124,7 @@ describe("endpoint protection", () => {
     const auditor = await app.signUp("auditor", "auditor");
     expect((await app.get("/session", auditor)).body.canListUsers).toBe(false);
     expect((await app.get("/organizations", auditor)).status).toBe(200);
-    for (const path of ["/users", "/user/summary?userId=x", "/overview", "/attention", "/analytics"]) {
+    for (const path of ["/users", "/users/export", "/user/summary?userId=x", "/overview", "/attention", "/analytics"]) {
       expect((await app.get(path, auditor)).status).toBe(403);
     }
   });

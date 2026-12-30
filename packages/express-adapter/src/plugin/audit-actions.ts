@@ -330,4 +330,16 @@ export const auditActions: Record<string, AuditAction> = {
       ),
     }),
   },
+  "/admin-dashboard/users/export": {
+    name: "user.export",
+    describe: ({ query }) => ({
+      details: {
+        search: toDetail(query.search) || undefined,
+        status: toDetail(query.status) || undefined,
+      },
+    }),
+    describeResult: (result) => ({
+      details: { rows: toDetail(result?.rows) },
+    }),
+  },
 };

@@ -2,13 +2,14 @@ import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { AuditHistory } from "@/components/audit-history";
 import { Avatar } from "@/components/avatar";
+import { BanFields, readBanForm } from "@/components/ban-fields";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CustomFieldsPanel } from "@/components/custom-fields";
 import { ErrorMessage, Loading, PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Card, Panel } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
-import { Input, Select, Textarea } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 import { UserSecurity } from "@/components/user-security";
 import { UserStatus } from "@/components/user-status";
 import { useAccess } from "../../contexts/auth-context";
@@ -31,7 +32,6 @@ import {
 } from "../../lib/format";
 import { getErrorMessage, useQuery } from "../../lib/hooks";
 
-const DAY_SECONDS = 24 * 60 * 60;
 type DialogType = "edit" | "password" | "ban" | "delete" | "sessions";
 
 export default function UserDetailPage() {
@@ -343,29 +343,10 @@ function UserDetail({ userId }: { userId: string }) {
           confirmLabel="Ban user"
           onClose={() => setDialog(null)}
           onConfirm={confirm((form) =>
-            unwrap(
-              adminApi.banUser({
-                userId,
-                banReason: String(form.get("reason")).trim() || undefined,
-                banExpiresIn:
-                  Number(form.get("days")) * DAY_SECONDS || undefined,
-              })
-            )
+            unwrap(adminApi.banUser({ userId, ...readBanForm(form) }))
           )}
         >
-          <Field label="Reason" hint="Saved with the ban. The user may see it.">
-            {(control) => <Textarea {...control} name="reason" />}
-          </Field>
-          <Field label="Duration">
-            {(control) => (
-              <Select {...control} name="days" defaultValue="0">
-                <option value="0">Until unbanned</option>
-                <option value="1">1 day</option>
-                <option value="7">7 days</option>
-                <option value="30">30 days</option>
-              </Select>
-            )}
-          </Field>
+          <BanFields />
         </ConfirmDialog>
       )}
       {dialog === "sessions" && (

@@ -20,6 +20,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "user.stop-impersonating": "Stop impersonating",
   "user.revoke-session": "Revoke a session",
   "user.revoke-sessions": "Revoke all sessions",
+  "user.export": "Export users",
   "organization.create": "Create organization",
   "organization.update": "Update organization",
   "organization.delete": "Delete organization",

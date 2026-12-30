@@ -20,6 +20,7 @@ import {
   type DashboardAccess,
 } from "./access.js";
 import { createUnless } from "./create-unless.js";
+import { exportLimits, toCsv } from "./csv.js";
 import { auditActions, type AuditDescription } from "./audit-actions.js";
 
 const MODEL = "adminAuditLog";
@@ -32,7 +33,6 @@ const ACCOUNT_EVENT_DAYS = 90;
 const MANY_FAILURES = 10;
 const FAILED_SIGN_IN = "account.sign-in-failed";
 const MAX_FAILURE_ROWS = 1000;
-const MAX_EXPORT_ROWS = 10_000;
 /** Indexed text columns hold 255 characters on MySQL. */
 const MAX_TEXT_LENGTH = 255;
 
@@ -274,7 +274,10 @@ export function createAuditLogRecorder(config: AuditLogConfig) {
    * Entries of running requests, by their headers. Better Auth copies these for
    * each request, while the organization plugin replaces the context.
    */
-  const started = new WeakMap<object, { id: string; action: string }>();
+  const started = new WeakMap<
+    object,
+    { id: string; action: string; details?: Record<string, unknown> }
+  >();
   /** Writes the entry. The after hook adds the result of the request. */
   const start = async (
     ctx: EntryContext,
@@ -301,7 +304,13 @@ export function createAuditLogRecorder(config: AuditLogConfig) {
           ...toColumns(description),
         },
       });
-      if (ctx.headers) started.set(ctx.headers, { id: entry.id, action });
+      if (ctx.headers) {
+        started.set(ctx.headers, {
+          id: entry.id,
+          action,
+          details: description.details,
+        });
+      }
     } catch (error) {
       ctx.context.logger.error(
         `[admin-dashboard] Could not write "${action}" to the audit log. Check that the ${MODEL} table exists.`,
@@ -430,6 +439,15 @@ export function createAuditLogRecorder(config: AuditLogConfig) {
     // The action is done, so a failure here must not change its response.
     try {
       const describeResult = auditActions[ctx.path]?.describeResult;
+      const resultDescription = error ? null : describeResult?.(result);
+      const mergedResult =
+        resultDescription &&
+        (resultDescription.details
+          ? {
+              ...resultDescription,
+              details: { ...entry.details, ...resultDescription.details },
+            }
+          : resultDescription);
       const update = error
         ? {
             status: "failed",
@@ -437,7 +455,7 @@ export function createAuditLogRecorder(config: AuditLogConfig) {
           }
         : {
             status: "success",
-            ...(describeResult && toColumns(describeResult(result))),
+            ...(mergedResult && toColumns(mergedResult)),
           };
       await ctx.context.adapter.update({
         model: MODEL,
@@ -529,14 +547,6 @@ const CSV_COLUMNS = [
   "lastAt",
 ] as const satisfies (keyof AuditLogEntry)[];
 
-function toCsvCell(value: unknown) {
-  const text =
-    value instanceof Date ? value.toISOString() : String(value ?? "");
-  // Spreadsheets run cells that start with these characters as formulas.
-  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-  return `"${safe.replaceAll('"', '""')}"`;
-}
-
 const viewerMiddleware = createAuthMiddleware(async (ctx) => {
   const { access } = ctx.context as unknown as { access?: DashboardAccess };
   if (!access?.canViewAuditLog) {
@@ -594,22 +604,21 @@ export function createAuditLogEndpoints(
       "/admin-dashboard/audit-log/export",
       { method: "GET", use, query: z.object(filters) },
       async (ctx) => {
+        const maxRows = exportLimits.maxRows;
         const entries = await ctx.context.adapter.findMany<AuditLogEntry>({
           model: MODEL,
           where: createFilter(ctx.query, config),
-          limit: MAX_EXPORT_ROWS + 1,
+          limit: maxRows + 1,
           sortBy: { field: "createdAt", direction: "desc" },
         });
         const rows = entries
-          .slice(0, MAX_EXPORT_ROWS)
-          .map((entry) =>
-            CSV_COLUMNS.map((column) => toCsvCell(entry[column]))
-          );
+          .slice(0, maxRows)
+          .map((entry) => CSV_COLUMNS.map((column) => entry[column]));
         return ctx.json({
-          csv: [CSV_COLUMNS, ...rows].map((row) => row.join(",")).join("\r\n"),
+          csv: toCsv(CSV_COLUMNS, rows),
           rows: rows.length,
           /** True when only the newest rows are included. */
-          isTruncated: entries.length > MAX_EXPORT_ROWS,
+          isTruncated: entries.length > maxRows,
         });
       }
     ),

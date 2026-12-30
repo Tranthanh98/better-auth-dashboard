@@ -14,6 +14,8 @@
 - Sign-in methods and organizations on the user page, and ban durations.
 - Two-factor status and passkeys on the user page. Admins can turn off or unlock two-factor authentication and delete passkeys, for example when a user lost their phone.
 - View and edit `additionalFields` of users, organizations and members, with an `editableFields` option for fields that have `input: false`.
+- Bulk actions on the users page: select up to 100 users across pages to ban, unban, sign out everywhere or delete them, with progress, stopping and per-user failure reasons.
+- Export matching users as CSV (up to 10,000 rows), including visible `additionalFields`, recorded in the audit log as `user.export`.
 - Confirmation before banning, deleting or signing out a user, removing a member and deleting an organization.
 - A way to stop impersonating a user from the dashboard.
 - Optional audit log of admin actions, with filters, CSV export, retention and a history on each user and organization. Turn it on with `auditLog: true`. It adds the `adminAuditLog` table.

@@ -53,7 +53,7 @@ UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
 ## Features
 
 - **Overview:** user growth, sign-in methods, active sessions and a short list of things that need your attention
-- **Users:** search, filter, create, edit, ban, delete, set a password, impersonate
+- **Users:** search, filter, create, edit, ban, delete, set a password, impersonate, bulk actions and CSV export
 - **Additional fields:** view and edit `additionalFields` on users, organizations and members
 - **Sign-in security:** see who uses two-factor authentication and passkeys, and help users who lost their phone
 - **Sessions:** view and revoke
@@ -116,8 +116,8 @@ admin({
 
 | Permission | Allows |
 | --- | --- |
-| `user: list` | Overview, user list, user pages, and the names and emails of organization members and invitations. Every dashboard role needs it |
-| `user: create`, `update`, `ban`, `delete`, `impersonate`, `set-password` | The button of the same name. `ban` includes unbanning |
+| `user: list` | Overview, user list, CSV export of users, user pages, and the names and emails of organization members and invitations. Every dashboard role needs it |
+| `user: create`, `update`, `ban`, `delete`, `impersonate`, `set-password` | The button of the same name. `ban` includes unbanning; bulk actions use the same permissions |
 | `user: set-role`, `set-email` | Those fields when editing a user. `set-email` also needs `update` |
 | `session: list`, `revoke` | See sessions, and sign users out |
 

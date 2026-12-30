@@ -16,6 +16,7 @@ import {
   STATUS_LABELS,
 } from "../../lib/audit-log";
 import { auditLog, type AuditCategory } from "../../lib/dashboard-api";
+import { downloadCsv } from "../../lib/download";
 import { getErrorMessage, useDebounced, useQuery } from "../../lib/hooks";
 
 const PAGE_SIZE = 20;
@@ -25,17 +26,6 @@ const NO_FILTERS = { search: "", action: "", status: "", from: "", to: "" };
 function toTimestamp(date: string, time: string) {
   const value = new Date(`${date}T${time}`);
   return Number.isNaN(value.getTime()) ? undefined : value.toISOString();
-}
-
-function download(csv: string) {
-  // Excel needs the byte order mark to read UTF-8.
-  const blob = new Blob(["\ufeff", csv], { type: "text/csv" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `audit-log-${new Date().toISOString().slice(0, 10)}.csv`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export default function AuditLogPage() {
@@ -99,7 +89,7 @@ function AuditLog() {
     setExportMessage(null);
     try {
       const result = await auditLog.export(query);
-      download(result.csv);
+      downloadCsv(result.csv, "audit-log");
       if (result.isTruncated) {
         setExportMessage(
           `Only the newest ${result.rows.toLocaleString()} entries were exported. Use the dates to export the rest.`

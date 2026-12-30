@@ -10,11 +10,36 @@ import {
   type createAccessMiddleware,
 } from "./access.js";
 import { getLastActivity } from "./analytics.js";
-import { getCustomFieldValues } from "./custom-fields.js";
+import { exportLimits, toCsv } from "./csv.js";
+import {
+  getCustomFieldDefinitions,
+  getCustomFieldValues,
+} from "./custom-fields.js";
 import { getUserSecurity } from "./user-security.js";
 import { createUserFilter, USER_STATUSES } from "./user-filter.js";
 
 const MAX_ORGANIZATIONS = 100;
+
+const EXPORT_COLUMNS = [
+  "id",
+  "name",
+  "email",
+  "emailVerified",
+  "role",
+  "banned",
+  "banReason",
+  "banExpires",
+  "createdAt",
+  "updatedAt",
+] as const;
+const STANDARD_EXPORT_COLUMNS = new Set<string>(EXPORT_COLUMNS);
+
+const userListQuery = {
+  search: z.string().trim().max(200).optional(),
+  status: z.enum(USER_STATUSES).optional(),
+  sortBy: z.enum(["name", "email", "createdAt"]).default("createdAt"),
+  sortDirection: z.enum(["asc", "desc"]).default("desc"),
+};
 
 type UserRow = AdminUser & { banReason?: string | null };
 
@@ -51,12 +76,9 @@ export function createUserEndpoints(
         method: "GET",
         use,
         query: z.object({
+          ...userListQuery,
           limit: z.coerce.number().int().min(1).max(100).default(20),
           offset: z.coerce.number().int().min(0).default(0),
-          search: z.string().trim().max(200).optional(),
-          status: z.enum(USER_STATUSES).optional(),
-          sortBy: z.enum(["name", "email", "createdAt"]).default("createdAt"),
-          sortDirection: z.enum(["asc", "desc"]).default("desc"),
         }),
       },
       async (ctx) => {
@@ -90,6 +112,57 @@ export function createUserEndpoints(
           total,
           limit,
           offset,
+        });
+      }
+    ),
+
+    dashboardExportUsers: createAuthEndpoint(
+      "/admin-dashboard/users/export",
+      {
+        method: "GET",
+        use,
+        query: z.object(userListQuery),
+      },
+      async (ctx) => {
+        const { search, status, sortBy, sortDirection } = ctx.query;
+        const extraColumns = getCustomFieldDefinitions(
+          ctx.context,
+          "user",
+          undefined
+        )
+          .map((field) => field.name)
+          .filter((name) => !STANDARD_EXPORT_COLUMNS.has(name));
+        const columns = [...EXPORT_COLUMNS, ...extraColumns];
+        const where = await createUserFilter(ctx.context, search, status);
+        if (!where) {
+          return ctx.json({
+            csv: toCsv(columns, []),
+            rows: 0,
+            isTruncated: false,
+          });
+        }
+        const maxRows = exportLimits.maxRows;
+        const users = await ctx.context.adapter.findMany<UserRow>({
+          model: "user",
+          where,
+          limit: maxRows + 1,
+          sortBy: { field: sortBy, direction: sortDirection },
+        });
+        const rows = users.slice(0, maxRows).map((user) => {
+          const base = toUser(user);
+          const custom =
+            extraColumns.length > 0
+              ? getCustomFieldValues(ctx.context, "user", user)
+              : null;
+          return [
+            ...EXPORT_COLUMNS.map((column) => base[column]),
+            ...extraColumns.map((column) => custom?.[column] ?? null),
+          ];
+        });
+        return ctx.json({
+          csv: toCsv(columns, rows),
+          rows: rows.length,
+          isTruncated: users.length > maxRows,
         });
       }
     ),

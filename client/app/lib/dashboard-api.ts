@@ -233,7 +233,8 @@ export interface AuditLogQuery {
 export class ApiError extends Error {
   constructor(
     message: string,
-    readonly status: number
+    readonly status: number,
+    readonly retryAfter?: number
   ) {
     super(message);
   }
@@ -243,6 +244,13 @@ type Result<T> = {
   data: T | null;
   error: { status: number; message?: string } | null;
 };
+
+function parseRetryAfter(response: Response) {
+  const header = response.headers.get("X-Retry-After");
+  if (!header?.trim()) return undefined;
+  const seconds = Number(header);
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined;
+}
 
 /** Better Auth client calls return errors; the dashboard throws them. */
 export async function unwrap<T>(result: Promise<Result<T>>): Promise<T> {
@@ -255,6 +263,44 @@ export async function unwrap<T>(result: Promise<Result<T>>): Promise<T> {
   }
   return data as T;
 }
+
+type ResponseHook = {
+  onResponse: (context: { response: Response }) => void;
+};
+
+async function callAdmin<T>(
+  run: (fetchOptions: ResponseHook) => Promise<Result<T>>
+): Promise<T> {
+  let retryAfter: number | undefined;
+  const { data, error } = await run({
+    onResponse({ response }) {
+      retryAfter = parseRetryAfter(response);
+    },
+  });
+  if (error) {
+    throw new ApiError(
+      error.message || `Request failed (${error.status})`,
+      error.status,
+      retryAfter
+    );
+  }
+  return data as T;
+}
+
+export const bulkUserApi = {
+  ban: (userId: string, banReason?: string, banExpiresIn?: number) =>
+    callAdmin((fetchOptions) =>
+      adminApi.banUser({ userId, banReason, banExpiresIn }, fetchOptions)
+    ),
+  unban: (userId: string) =>
+    callAdmin((fetchOptions) => adminApi.unbanUser({ userId }, fetchOptions)),
+  revokeSessions: (userId: string) =>
+    callAdmin((fetchOptions) =>
+      adminApi.revokeUserSessions({ userId }, fetchOptions)
+    ),
+  remove: (userId: string) =>
+    callAdmin((fetchOptions) => adminApi.removeUser({ userId }, fetchOptions)),
+};
 
 function get<T>(path: string, query: object = {}) {
   const defined = Object.fromEntries(
@@ -354,6 +400,19 @@ export async function fetchUsers(
   );
   return { users: data.users as unknown as User[], total: data.total };
 }
+
+export interface UserExportQuery {
+  search?: string;
+  status?: UserStatus;
+  sortBy: "name" | "email" | "createdAt";
+  sortDirection: SortDirection;
+}
+
+export const exportUsers = (query: UserExportQuery) =>
+  get<{ csv: string; rows: number; isTruncated: boolean }>(
+    "/users/export",
+    query
+  );
 
 export const fetchOverview = (days: number) =>
   get<Overview>("/overview", { days });
