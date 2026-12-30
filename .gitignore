@@ -46,3 +46,8 @@ coverage
 *.tmp
 *.temp
 .cache
+
+# Test results
+test-results
+playwright-report
+.wrangler

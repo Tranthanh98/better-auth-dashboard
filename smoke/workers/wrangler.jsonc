@@ -1,0 +1,6 @@
+{
+  "name": "smoke-workers",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"]
+}

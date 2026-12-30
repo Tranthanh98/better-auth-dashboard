@@ -1,5 +1,5 @@
-// Packs better-auth-admin like npm does, installs it in small Next.js, Hono and
-// Express apps, and checks the dashboard over HTTP. Run it with "pnpm test:smoke".
+// Packs better-auth-admin like npm does, installs it in small Next.js, Hono,
+// Express and Cloudflare Workers apps, and checks the dashboard over HTTP. Run it with "pnpm test:smoke".
 // Pass app names to test only those: "node smoke/run.mjs hono".
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
@@ -15,7 +15,7 @@ import pg from "pg";
 const SERVER_URL =
   process.env.SMOKE_DATABASE_URL ||
   "postgres://postgres:postgres@localhost:5432/postgres";
-const PORTS = { next: 4201, hono: 4202, express: 4203 };
+const PORTS = { next: 4201, hono: 4202, express: 4203, workers: 4204 };
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 const packageDir = join(root, "../packages/express-adapter");
@@ -148,7 +148,7 @@ async function testApp(name, workDir, tarball) {
   const source = join(root, name);
   await cp(source, dir, {
     recursive: true,
-    filter: (path) => !/[\\/](node_modules|\.next)$/.test(path),
+    filter: (path) => !/[\\/](node_modules|\.next|\.wrangler)$/.test(path),
   });
   await run("npm", ["install", "--no-audit", "--no-fund", tarball], { cwd: dir });
 

@@ -356,7 +356,12 @@ export function UserActionsPanel({
       {/* Ban Modal */}
       {showBanModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-6">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Ban user"
+            className="bg-white rounded-xl max-w-md w-full p-6"
+          >
             <h3 className="text-lg font-semibold text-gray-900 mb-2">
               Ban User
             </h3>
@@ -365,10 +370,14 @@ export function UserActionsPanel({
               log in.
             </p>
             <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label
+                htmlFor="ban-reason"
+                className="block text-sm font-medium text-gray-700 mb-1"
+              >
                 Ban Reason (optional)
               </label>
               <textarea
+                id="ban-reason"
                 value={banReason}
                 onChange={(e) => setBanReason(e.target.value)}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none resize-none"
@@ -401,7 +410,12 @@ export function UserActionsPanel({
       {/* Delete Confirmation Modal */}
       {showDeleteConfirm && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-6">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Delete user"
+            className="bg-white rounded-xl max-w-md w-full p-6"
+          >
             <h3 className="text-lg font-semibold text-gray-900 mb-2">
               Delete User
             </h3>
@@ -439,7 +453,12 @@ export function UserActionsPanel({
       {/* Set Password Modal */}
       {showPasswordModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-6">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Set user password"
+            className="bg-white rounded-xl max-w-md w-full p-6"
+          >
             <h3 className="text-lg font-semibold text-gray-900 mb-2">
               Set User Password
             </h3>
@@ -454,10 +473,14 @@ export function UserActionsPanel({
             )}
             <div className="space-y-4 mb-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label
+                htmlFor="new-password"
+                className="block text-sm font-medium text-gray-700 mb-1"
+              >
                   New Password
                 </label>
                 <input
+                  id="new-password"
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
@@ -466,10 +489,14 @@ export function UserActionsPanel({
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label
+                htmlFor="confirm-password"
+                className="block text-sm font-medium text-gray-700 mb-1"
+              >
                   Confirm Password
                 </label>
                 <input
+                  id="confirm-password"
                   type="password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}

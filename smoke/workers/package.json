@@ -1,0 +1,13 @@
+{
+  "name": "smoke-workers",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node start.mjs"
+  },
+  "dependencies": {
+    "better-auth": "^1.7.0",
+    "pg": "^8.16.0",
+    "wrangler": "^4.177.0"
+  }
+}

@@ -27,6 +27,15 @@ jobs:
           --health-cmd "pg_isready -U postgres"
           --health-interval 2s
           --health-retries 15
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: mysql
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -pmysql --silent"
+          --health-interval 2s
+          --health-retries 60
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -46,6 +55,10 @@ jobs:
         run: pnpm --filter better-auth-admin test
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/test
+      - name: Test on MySQL
+        run: pnpm --filter better-auth-admin test
+        env:
+          TEST_DATABASE_URL: mysql://root:mysql@localhost:3306/mysql
 
   client:
     name: Client
@@ -75,7 +88,7 @@ jobs:
       - run: pnpm --filter server build
 
   smoke:
-    name: Packed package in Next.js, Hono and Express
+    name: Packed package in Next.js, Hono, Express and Workers
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -96,3 +109,22 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:smoke
+
+  e2e:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: test-results

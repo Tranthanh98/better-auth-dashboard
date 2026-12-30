@@ -39,13 +39,16 @@ To work on the UI with hot reload, run `pnpm client:dev` next to the server and 
 | `pnpm build` | Build the UI and the package |
 | `pnpm test` | Run the tests on SQLite (run `pnpm build` first) |
 | `pnpm test:postgres` | Run the tests on PostgreSQL |
-| `pnpm test:smoke` | Install the packed package in Next.js, Hono and Express apps and test it (needs PostgreSQL; downloads about 500 MB to a temporary folder) |
+| `pnpm test:mysql` | Run the tests on MySQL |
+| `pnpm test:e2e` | Run the browser tests (first run: `pnpm exec playwright install --only-shell chromium`) |
+| `pnpm test:smoke` | Install the packed package in Next.js, Hono, Express and Cloudflare Workers apps and test it (needs PostgreSQL; downloads several hundred MB to a temporary folder) |
 
 | Folder | Content |
 | --- | --- |
 | `packages/express-adapter` | The npm package: plugin, embedded UI and deprecated Express adapter |
 | `client` | The dashboard UI |
 | `server` | Example app with Express, Drizzle and PostgreSQL |
+| `e2e` | Browser tests |
 | `smoke` | Minimal apps that check the packed package |
 
 ## Roadmap
@@ -54,8 +57,8 @@ See [ROADMAP.md](./ROADMAP.md) for what is planned and what is not.
 
 ## Contributing
 
-Issues and pull requests are welcome on [GitHub](https://github.com/Tranthanh98/better-auth-dashboard/issues).
+See [CONTRIBUTING.md](./CONTRIBUTING.md). Please report security problems [privately](./SECURITY.md).
 
 ## License
 
-MIT
+[MIT](./LICENSE)

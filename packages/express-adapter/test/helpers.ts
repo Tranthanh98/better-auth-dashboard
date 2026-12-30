@@ -3,6 +3,7 @@ import Database from "better-sqlite3";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
 import { admin, organization } from "better-auth/plugins";
+import mysql from "mysql2/promise";
 import pg from "pg";
 import { onTestFinished } from "vitest";
 import { adminDashboard, type AdminDashboardOptions } from "../src/plugin/index.js";
@@ -33,10 +34,10 @@ export interface TestUser {
 type Value = string | number | boolean | Date | null;
 
 /**
- * Tests use in-memory SQLite, or PostgreSQL when TEST_DATABASE_URL is set. Each
- * app gets its own database there: Better Auth's migrations inspect all schemas,
- * so tests that share a database would affect each other. Queries use "?" and
- * quoted identifiers, which work in both.
+ * Tests use in-memory SQLite, or the PostgreSQL or MySQL server in
+ * TEST_DATABASE_URL. Each app gets its own database there: Better Auth's
+ * migrations inspect all schemas, so tests that share a database would affect
+ * each other. Queries use "?" and double-quoted identifiers in all of them.
  */
 async function openDatabase() {
   const url = process.env.TEST_DATABASE_URL;
@@ -62,14 +63,37 @@ async function openDatabase() {
   }
 
   const name = `test_${randomUUID().replaceAll("-", "")}`;
+  const databaseUrl = new URL(url);
+  databaseUrl.pathname = `/${name}`;
+
+  if (databaseUrl.protocol === "mysql:") {
+    const runAsServer = async (sql: string) => {
+      const connection = await mysql.createConnection(url);
+      await connection.query(sql).finally(() => connection.end());
+    };
+    await runAsServer(`create database ${name}`);
+    const options = { uri: databaseUrl.href, timezone: "Z", connectionLimit: 4 };
+    const pool = mysql.createPool(options);
+    // Double-quoted identifiers need a separate connection with ANSI_QUOTES.
+    const connection = await mysql.createConnection(options);
+    await connection.query("set session sql_mode = concat(@@sql_mode, ',ANSI_QUOTES')");
+    onTestFinished(async () => {
+      await Promise.all([pool.end(), connection.end()]);
+      await runAsServer(`drop database ${name}`);
+    });
+    return {
+      database: pool as BetterAuthOptions["database"],
+      query: async (sql: string, ...params: Value[]) =>
+        (await connection.query(sql, params))[0] as any[],
+    };
+  }
+
   const runAsServer = async (sql: string) => {
     const client = new pg.Client(url);
     await client.connect();
     await client.query(sql).finally(() => client.end());
   };
   await runAsServer(`create database ${name}`);
-  const databaseUrl = new URL(url);
-  databaseUrl.pathname = `/${name}`;
   const pool = new pg.Pool({ connectionString: databaseUrl.href, max: 4 });
   onTestFinished(async () => {
     await pool.end();
@@ -170,7 +194,7 @@ export async function setup(options: SetupOptions = {}) {
     userId: string,
     role = "member"
   ) {
-    const id = `member-${organizationId}-${userId}`;
+    const id = randomUUID(); // MySQL IDs have at most 36 characters.
     await query(
       'insert into member (id, "organizationId", "userId", role, "createdAt") values (?, ?, ?, ?, ?)',
       id,

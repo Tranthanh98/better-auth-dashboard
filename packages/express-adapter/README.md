@@ -3,7 +3,7 @@
 A self-hosted admin dashboard for [Better Auth](https://better-auth.com). Add one plugin and manage users, sessions and organizations inside your own app.
 
 - **Your data stays with you.** No hosted service, API key or telemetry.
-- **Works where Better Auth works.** Next.js, Hono, Express and others need no adapter.
+- **Works where Better Auth works.** Next.js, Hono, Express, Cloudflare Workers and others need no adapter.
 - **No migration.** It uses the tables you already have.
 - **Free and open source** under the MIT license.
 
@@ -94,7 +94,7 @@ There is no audit log yet. It is planned for 0.3.
 
 ## Compatibility
 
-Automated tests run on Better Auth 1.7.0 and the latest 1.x, with SQLite and PostgreSQL. Other databases that Better Auth supports should work, but are not tested yet.
+Automated tests run on Better Auth 1.7.0 and the latest 1.x, with SQLite, PostgreSQL and MySQL. The package is also tested in Next.js, Hono, Express and Cloudflare Workers (local runtime, with `nodejs_compat`).
 
 ## License
 

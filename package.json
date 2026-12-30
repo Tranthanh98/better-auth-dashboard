@@ -11,7 +11,9 @@
     "build": "pnpm --filter better-auth-admin build",
     "test": "pnpm --filter better-auth-admin test",
     "test:postgres": "TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/test pnpm --filter better-auth-admin test",
+    "test:mysql": "docker compose --profile mysql up -d --wait mysql && TEST_DATABASE_URL=mysql://root:mysql@localhost:3306/mysql pnpm --filter better-auth-admin test",
     "test:smoke": "pnpm build && node smoke/run.mjs",
+    "test:e2e": "pnpm build && playwright test -c e2e",
     "package:publish": "pnpm --filter better-auth-admin publish --access public --tag beta"
   },
   "keywords": [
@@ -23,6 +25,10 @@
   "license": "MIT",
   "packageManager": "pnpm@10.12.2",
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "better-auth": "^1.7.32",
+    "better-auth-admin": "workspace:*",
+    "better-sqlite3": "^12.0.0",
     "pg": "^8.16.0"
   }
 }

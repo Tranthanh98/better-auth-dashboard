@@ -17,11 +17,10 @@ Every feature must keep these true:
 - [x] Better Auth plugin that works on any framework, with an embedded UI
 - [x] Manage all organizations, members and invitations
 - [x] User search, filters and correct counts
-- [x] Tests on SQLite and PostgreSQL, and on Next.js, Hono and Express
-- [ ] `LICENSE`, `CHANGELOG.md`, `SECURITY.md` and `CONTRIBUTING.md`
-- [ ] Tests on MySQL
-- [ ] Browser tests for the main flows
-- [ ] Check edge runtimes, starting with Cloudflare Workers
+- [x] Tests on SQLite, PostgreSQL and MySQL
+- [x] Tests on Next.js, Hono, Express and Cloudflare Workers
+- [x] Browser tests for the main flows
+- [x] `LICENSE`, `CHANGELOG.md`, `SECURITY.md` and `CONTRIBUTING.md`
 
 ## 0.3: Safe for teams
 

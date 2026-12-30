@@ -1,4 +1,5 @@
-# PostgreSQL for the example server and "pnpm test:postgres".
+# PostgreSQL for the example server, "pnpm test:postgres" and "pnpm test:smoke".
+# MySQL only starts for "pnpm test:mysql".
 services:
   postgres:
     image: postgres:17-alpine
@@ -12,6 +13,18 @@ services:
       test: ["CMD", "pg_isready", "-U", "postgres", "-d", "test"]
       interval: 1s
       retries: 30
+
+  mysql:
+    image: mysql:8.4
+    profiles: [mysql]
+    environment:
+      MYSQL_ROOT_PASSWORD: mysql
+    ports: ["127.0.0.1:3306:3306"]
+    healthcheck:
+      # The first start uses a temporary server without TCP, so check TCP.
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-pmysql", "--silent"]
+      interval: 1s
+      retries: 60
 
 configs:
   init:
