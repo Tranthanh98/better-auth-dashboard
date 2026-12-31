@@ -74,6 +74,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter client typecheck
+      # The demo imports the plugin's source, which needs the generated UI file.
+      - run: pnpm --filter better-auth-panel build:ui
       - run: pnpm --filter demo typecheck
       - run: pnpm build:demo
 
