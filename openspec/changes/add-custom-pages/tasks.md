@@ -13,4 +13,4 @@
 ## 3. Example and docs
 - [x] 3.1 A page and a link in the example app, and a page in one smoke test
 - [x] 3.2 `docs/pages.md`, configuration, access, README, changelog, roadmap
-- [ ] 3.3 Page on the website, after the release
+- [x] 3.3 Page on the website, after the release
