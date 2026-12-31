@@ -1,0 +1,3 @@
+{
+  "install": "pnpm install --frozen-lockfile && pnpm exec playwright install --only-shell chromium && pnpm build"
+}
