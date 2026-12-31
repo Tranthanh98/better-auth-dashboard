@@ -751,6 +751,17 @@ describe("custom sections", () => {
             },
           }),
           userSection({
+            id: "getter-boom",
+            label: "Getter boom",
+            columns: { item: "Item" },
+            load: () =>
+              ({
+                get rows() {
+                  throw new Error("LAZY_GETTER_SECRET");
+                },
+              }) as any,
+          }),
+          userSection({
             id: "healthy",
             label: "Healthy",
             load: () => ({ fields: [{ label: "Status", value: "OK" }] }),
@@ -765,6 +776,7 @@ describe("custom sections", () => {
     });
     expect(first.status).toBe(200);
     expect(JSON.stringify(first.body)).not.toContain("super-secret-leak");
+    expect(JSON.stringify(first.body)).not.toContain("LAZY_GETTER_SECRET");
     expect(first.body.sections).toEqual([
       {
         id: "expected-err",
@@ -775,6 +787,12 @@ describe("custom sections", () => {
       {
         id: "flaky",
         label: "Flaky",
+        description: null,
+        error: "Could not load this section",
+      },
+      {
+        id: "getter-boom",
+        label: "Getter boom",
         description: null,
         error: "Could not load this section",
       },

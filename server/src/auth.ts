@@ -258,7 +258,11 @@ export const auth = betterAuth({
             grantedAt: "Granted",
           },
           empty: "No credits granted yet.",
-          load: async ({ user }): Promise<SectionResult> => {
+          load: async ({
+            user,
+          }): Promise<
+            SectionResult<"reason" | "note" | "amount" | "grantedAt">
+          > => {
             const grants = await db
               .select({
                 amount: schema.creditGrant.amount,
@@ -273,7 +277,7 @@ export const auth = betterAuth({
             return {
               fields: [
                 { label: "Current balance", value: Number(user.credits ?? 0) },
-                { label: "Grants recorded", value: grants.length },
+                { label: "Recent grants shown", value: grants.length },
               ],
               rows: grants.map((grant) => ({
                 reason: grant.reason ?? "—",

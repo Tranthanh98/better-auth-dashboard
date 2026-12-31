@@ -33,6 +33,7 @@ export function useCustomSections(
     () => new Set()
   );
   const epochRef = useRef(0);
+  const isReloadingRef = useRef(false);
   const retryingRef = useRef(new Set<string>());
   const latestLoad = useRef(load);
   latestLoad.current = load;
@@ -42,11 +43,13 @@ export function useCustomSections(
     retryingRef.current.clear();
     setRetryingIds(new Set());
     if (key === null) {
+      isReloadingRef.current = false;
       setData(null);
       setError(null);
       setIsLoading(false);
       return;
     }
+    isReloadingRef.current = true;
     setIsLoading(true);
     try {
       const sections = await latestLoad.current();
@@ -59,6 +62,7 @@ export function useCustomSections(
       if (err instanceof ApiError && err.status === 401) void refreshAuth();
     }
     if (epoch === epochRef.current) {
+      isReloadingRef.current = false;
       setIsLoading(false);
     }
   }, [key, refreshAuth]);
@@ -69,13 +73,20 @@ export function useCustomSections(
     void reload();
     return () => {
       epochRef.current++;
+      isReloadingRef.current = false;
       retryingRef.current.clear();
     };
   }, [key, reload]);
 
   const retrySection = useCallback(
     async (section: CustomSection) => {
-      if (key === null || retryingRef.current.has(section.id)) return;
+      if (
+        key === null ||
+        isReloadingRef.current ||
+        retryingRef.current.has(section.id)
+      ) {
+        return;
+      }
       const epoch = epochRef.current;
       retryingRef.current.add(section.id);
       setRetryingIds(new Set(retryingRef.current));

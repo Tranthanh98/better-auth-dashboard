@@ -26,7 +26,11 @@ adminPanel({
         grantedAt: "Granted",
       },
       empty: "No credits granted yet.",
-      load: async ({ user }): Promise<SectionResult> => {
+      load: async ({
+        user,
+      }): Promise<
+        SectionResult<"reason" | "note" | "amount" | "grantedAt">
+      > => {
         const grants = await db
           .select({
             amount: schema.creditGrant.amount,
@@ -41,7 +45,7 @@ adminPanel({
         return {
           fields: [
             { label: "Current balance", value: Number(user.credits ?? 0) },
-            { label: "Grants recorded", value: grants.length },
+            { label: "Recent grants shown", value: grants.length },
           ],
           rows: grants.map((grant) => ({
             reason: grant.reason ?? "—",
@@ -127,10 +131,10 @@ Values are always shown as text, never as HTML. Text that looks like an ISO date
 - `roles` controls who can view a section (default `["admin"]`). Users in `adminUserIds` can always view every section.
 - User sections also require `user: ["list"]`, because they live on the user page.
 - Organization sections do not require `organizationManagerRoles`: any dashboard admin with one of the section's `roles` may view them.
-- **Role assignment and higher-role protection:** each section adds a role power (`dashboard:view-user-section:<id>` or `dashboard:view-organization-section:<id>`), just like [custom actions](./actions.md#permissions) and [custom pages](./pages.md#permissions). An admin who cannot view a section cannot assign a role that can, and cannot manage users who have that role. As a result, if you give a section only to `support` without listing `admin`, an `admin` without the `support` role can no longer manage `support` users. List `admin` in `roles` as well (for example, `roles: ["admin", "support"]`). See [Limited roles](./access.md#limited-roles).
+- **Role assignment and higher-role protection:** each section adds a role power (`dashboard:view-user-section:<id>` or `dashboard:view-organization-section:<id>`), just like [custom actions](./actions.md#permissions) and [custom pages](./pages.md#permissions). When `protectHigherRoles` is enabled (the default), an admin who cannot view a section cannot assign a role that can, and cannot manage users who have that role. As a result, if you give a section only to `support` without listing `admin`, an `admin` without the `support` role can no longer manage `support` users. List `admin` in `roles` as well (for example, `roles: ["admin", "support"]`). See [Limited roles](./access.md#limited-roles).
 - Requesting a section by `id` that does not exist or that the admin's role may not view returns the same `404` (`SECTION_NOT_FOUND`), so section names do not leak.
 - Opening sections is read-only and is not recorded in the audit log.
 
 ## Calling `auth.api` inside `load` (TS7022)
 
-If `load` calls your own `auth.api` inside `betterAuth({ ... })`, TypeScript can report `TS7022` (circular type reference) or infer `auth` as `any`. Add an explicit `: Promise<SectionResult>` return type to `load`.
+If `load` calls your own `auth.api` inside `betterAuth({ ... })`, TypeScript can report `TS7022` (circular type reference) or infer `auth` as `any`. Add an explicit return type to `load`: `: Promise<SectionResult>` when the section has no `columns`, or `: Promise<SectionResult<"column1" | "column2">>` when it declares `columns` so TypeScript still checks row keys.

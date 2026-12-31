@@ -447,9 +447,90 @@ async function runSection(
   context: AuthContext
 ): Promise<SerializedSection | null> {
   const entryLabel = `${section.target} section "${section.id}"`;
-  let result: unknown;
   try {
-    result = await section.load(arg);
+    const result: unknown = await section.load(arg);
+
+    if (result === null || result === undefined) {
+      return null;
+    }
+
+    if (typeof result !== "object" || Array.isArray(result)) {
+      context.logger.error(
+        `[admin-dashboard] ${entryLabel} returned an invalid result`
+      );
+      return {
+        id: section.id,
+        label: section.label,
+        description: section.description,
+        error: SECTION_LOAD_FAILED_MESSAGE,
+      };
+    }
+
+    if ("error" in result) {
+      const error = (result as { error?: unknown }).error;
+      if (typeof error === "string") {
+        return {
+          id: section.id,
+          label: section.label,
+          description: section.description,
+          error: error.trim() || SECTION_LOAD_FAILED_MESSAGE,
+        };
+      }
+      if (error !== undefined && error !== null && error !== false) {
+        context.logger.error(`[admin-dashboard] ${entryLabel} failed`, error);
+        return {
+          id: section.id,
+          label: section.label,
+          description: section.description,
+          error: SECTION_LOAD_FAILED_MESSAGE,
+        };
+      }
+    }
+
+    const payload = result as Record<string, unknown>;
+    let rawRows: unknown[] = [];
+    if (Object.hasOwn(payload, "rows") && payload.rows !== undefined) {
+      if (!Array.isArray(payload.rows)) {
+        context.logger.error(
+          `[admin-dashboard] ${entryLabel} returned invalid rows`
+        );
+        return {
+          id: section.id,
+          label: section.label,
+          description: section.description,
+          error: SECTION_LOAD_FAILED_MESSAGE,
+        };
+      }
+      rawRows = payload.rows;
+    }
+
+    const fields = sanitizeFields(
+      entryLabel,
+      Object.hasOwn(payload, "fields") ? payload.fields : undefined,
+      cellOptions,
+      context
+    );
+    const rows = sanitizeRows(
+      entryLabel,
+      section.columns,
+      rawRows,
+      cellOptions,
+      context
+    );
+
+    if (fields.length === 0 && section.columns.length === 0) {
+      return null;
+    }
+
+    return {
+      id: section.id,
+      label: section.label,
+      description: section.description,
+      empty: section.empty,
+      columns: section.columns,
+      fields,
+      rows,
+    };
   } catch (error) {
     context.logger.error(`[admin-dashboard] ${entryLabel} failed`, error);
     return {
@@ -459,88 +540,6 @@ async function runSection(
       error: SECTION_LOAD_FAILED_MESSAGE,
     };
   }
-
-  if (result === null || result === undefined) {
-    return null;
-  }
-
-  if (typeof result !== "object" || Array.isArray(result)) {
-    context.logger.error(
-      `[admin-dashboard] ${entryLabel} returned an invalid result`
-    );
-    return {
-      id: section.id,
-      label: section.label,
-      description: section.description,
-      error: SECTION_LOAD_FAILED_MESSAGE,
-    };
-  }
-
-  if ("error" in result) {
-    const error = (result as { error?: unknown }).error;
-    if (typeof error === "string") {
-      return {
-        id: section.id,
-        label: section.label,
-        description: section.description,
-        error: error.trim() || SECTION_LOAD_FAILED_MESSAGE,
-      };
-    }
-    if (error !== undefined && error !== null && error !== false) {
-      context.logger.error(`[admin-dashboard] ${entryLabel} failed`, error);
-      return {
-        id: section.id,
-        label: section.label,
-        description: section.description,
-        error: SECTION_LOAD_FAILED_MESSAGE,
-      };
-    }
-  }
-
-  const payload = result as Record<string, unknown>;
-  let rawRows: unknown[] = [];
-  if (Object.hasOwn(payload, "rows") && payload.rows !== undefined) {
-    if (!Array.isArray(payload.rows)) {
-      context.logger.error(
-        `[admin-dashboard] ${entryLabel} returned invalid rows`
-      );
-      return {
-        id: section.id,
-        label: section.label,
-        description: section.description,
-        error: SECTION_LOAD_FAILED_MESSAGE,
-      };
-    }
-    rawRows = payload.rows;
-  }
-
-  const fields = sanitizeFields(
-    entryLabel,
-    Object.hasOwn(payload, "fields") ? payload.fields : undefined,
-    cellOptions,
-    context
-  );
-  const rows = sanitizeRows(
-    entryLabel,
-    section.columns,
-    rawRows,
-    cellOptions,
-    context
-  );
-
-  if (fields.length === 0 && section.columns.length === 0) {
-    return null;
-  }
-
-  return {
-    id: section.id,
-    label: section.label,
-    description: section.description,
-    empty: section.empty,
-    columns: section.columns,
-    fields,
-    rows,
-  };
 }
 
 function selectAllowedSections(
