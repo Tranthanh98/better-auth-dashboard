@@ -44,6 +44,7 @@ Every feature must keep these true:
 
 - [x] Logo, colors and dark mode through options
 - [x] Custom actions on users and organizations, such as "Refund" or "Resend welcome email"
+- [x] Custom sections on users and organizations, such as billing summaries, credit ledgers and seat usage
 - [x] Custom pages and links in the menu
 - [ ] A command that copies the UI source into your project, while the server part stays an npm dependency
 - [ ] Guide for maintaining a fork

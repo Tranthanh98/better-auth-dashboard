@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Custom sections on users and organizations with the `sections` option and the `userSection()` and `organizationSection()` helpers: key-value `fields`, typed `columns` and `rows`, dynamic hiding via `null`, per-section `roles` with role-assignment protection, error isolation with targeted single-section retry, and automatic refresh after edits and custom actions.
+
 ## 0.6.1 (2026-12-31)
 
 ### Security

@@ -68,6 +68,7 @@ Open `/api/auth/dashboard` and sign in. The dashboard helps you [become the firs
 - **Security:** sessions, two-factor authentication, passkeys and limited roles for support teams
 - **Your data model:** view and edit your `additionalFields`
 - **Custom actions:** add buttons and forms on users and organizations backed by your own server functions
+- **Custom sections:** show your own key-value fields and tables on users and organizations backed by your own server functions
 - **Custom pages:** add searchable, paginated pages and menu links backed by your own server functions
 - **Audit log** (optional): who did what, plus sign-ins and other account events
 - **Analytics** (optional): sign-ins, active users, retention and a world map
@@ -83,6 +84,7 @@ Tested with Better Auth 1.7, on SQLite, PostgreSQL and MySQL, and in Next.js, Ho
 
 - [Configuration](https://better-auth-panel.bythanh.dev/docs/configuration/): options, theme and additional fields
 - [Custom actions](https://better-auth-panel.bythanh.dev/docs/actions/): add your own buttons and forms on users and organizations
+- [Custom sections](https://github.com/Tranthanh98/better-auth-dashboard/blob/master/docs/sections.md): show your own data on users and organizations
 - [Custom pages](https://better-auth-panel.bythanh.dev/docs/pages/): add your own pages and links in the menu
 - [Access and security](https://better-auth-panel.bythanh.dev/docs/access/): first admin, limited roles and the security model
 - [Audit log](https://better-auth-panel.bythanh.dev/docs/audit-log/)

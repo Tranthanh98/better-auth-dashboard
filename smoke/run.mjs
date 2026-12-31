@@ -167,6 +167,39 @@ async function check(origin, server, name) {
   const session = await (await get("/admin-dashboard/session", admin)).json();
   assert.deepEqual(session.actions, { hasUser: true, hasOrganization: false });
   if (name === "hono") {
+    assert.deepEqual(session.sections, {
+      hasUser: true,
+      hasOrganization: false,
+    });
+    assert.equal(
+      (
+        await get(
+          `/admin-dashboard/user/sections?userId=${encodeURIComponent(ownerId)}`,
+          owner
+        )
+      ).status,
+      403
+    );
+    const sectionsRes = await get(
+      `/admin-dashboard/user/sections?userId=${encodeURIComponent(ownerId)}`,
+      admin
+    );
+    assert.equal(sectionsRes.status, 200);
+    const sectionsBody = await sectionsRes.json();
+    assert.deepEqual(sectionsBody.sections, [
+      {
+        id: "account-summary",
+        label: "Account summary",
+        description: null,
+        empty: "No entries.",
+        columns: [],
+        fields: [
+          { label: "Email", value: "owner@example.com" },
+          { label: "Verified", value: false },
+        ],
+        rows: [],
+      },
+    ]);
     assert.deepEqual(
       session.pages.map((entry) =>
         entry.kind === "page"
@@ -197,6 +230,10 @@ async function check(origin, server, name) {
     ]);
     assert.equal(pageBody.total, 1);
   } else {
+    assert.deepEqual(session.sections, {
+      hasUser: false,
+      hasOrganization: false,
+    });
     assert.deepEqual(session.pages, []);
     assert.equal(
       (await get("/admin-dashboard/page?id=directory", admin)).status,

@@ -5,6 +5,10 @@ import { Avatar } from "@/components/avatar";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ActionsPanel } from "@/components/custom-actions";
 import {
+  CustomSections,
+  useCustomSections,
+} from "@/components/custom-sections";
+import {
   createCustomFieldsDraft,
   CustomFieldsDialog,
   CustomFieldsInputs,
@@ -43,6 +47,7 @@ import { useAccess } from "../../contexts/auth-context";
 import type { Member } from "../../lib/auth-client";
 import {
   customActions,
+  customSections,
   organizations,
   type CustomFieldDefinition,
 } from "../../lib/dashboard-api";
@@ -78,8 +83,10 @@ function OrganizationDetail({
     canListUsers,
     customFields,
     actions: sessionActions,
+    sections: sessionSections,
   } = useAccess();
   const shouldLoadActions = hasPlugin && sessionActions.hasOrganization;
+  const shouldLoadSections = hasPlugin && sessionSections.hasOrganization;
   const memberFields = customFields.member;
   const hasMemberFields = memberFields.length > 0;
   const canEditMemberFields =
@@ -137,6 +144,10 @@ function OrganizationDetail({
     async () =>
       shouldLoadActions ? customActions.listForOrganization(orgId) : null
   );
+  const orgSections = useCustomSections(
+    shouldLoadSections ? orgId : null,
+    (sectionId) => customSections.listForOrganization(orgId, sectionId)
+  );
 
   const lastMembersPage = members.data
     ? Math.max(Math.ceil(members.data.total / PAGE_SIZE), 1)
@@ -173,6 +184,7 @@ function OrganizationDetail({
       access.hasTeams ? teams.reload() : Promise.resolve(),
       invitations.reload(),
       shouldLoadActions ? orgActions.reload() : Promise.resolve(),
+      shouldLoadSections ? orgSections.reload() : Promise.resolve(),
     ]);
   };
   /** For dialogs: they show errors themselves. */
@@ -304,6 +316,17 @@ function OrganizationDetail({
             setActionStatus(message);
             await refresh();
           }}
+        />
+      )}
+
+      {shouldLoadSections && (
+        <CustomSections
+          sections={orgSections.data}
+          isLoading={orgSections.isLoading}
+          error={orgSections.error}
+          retryingIds={orgSections.retryingIds}
+          onRetryAll={orgSections.reload}
+          onRetrySection={orgSections.retrySection}
         />
       )}
 

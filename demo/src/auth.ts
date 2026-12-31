@@ -16,9 +16,12 @@ import {
   customPage,
   menuLink,
   organizationAction,
+  organizationSection,
   userAction,
+  userSection,
   type ActionResult,
   type PageResult,
+  type SectionResult,
 } from "../../packages/express-adapter/src/plugin/index.js";
 import {
   createSeedData,
@@ -331,6 +334,75 @@ function createAuthInstance(
             label: "Docs",
             href: "https://better-auth-panel.bythanh.dev/docs/",
             roles: ["admin", "support"],
+          }),
+        ],
+        sections: [
+          userSection({
+            id: "billing",
+            label: "Billing",
+            description: "Subscription charges and refunds for this user.",
+            roles: ["admin", "support"],
+            columns: {
+              invoice: "Invoice",
+              plan: "Plan",
+              amount: "Amount",
+              status: "Status",
+              date: "Date",
+            },
+            empty: "No charges recorded for this user.",
+            load: async ({ user }): Promise<SectionResult> => {
+              const userPayments = payments.filter(
+                (entry) => entry.userId === user.id
+              );
+              let paidTotal = 0;
+              let refundedCount = 0;
+              for (const entry of userPayments) {
+                if (entry.status === "Paid") paidTotal += entry.amount;
+                else if (entry.status === "Refunded") refundedCount++;
+              }
+              return {
+                fields: [
+                  { label: "Total paid", value: formatCurrency(paidTotal) },
+                  { label: "Invoices", value: userPayments.length },
+                  { label: "Refunded", value: refundedCount },
+                ],
+                rows: userPayments.slice(0, 10).map((entry) => ({
+                  invoice: entry.invoice,
+                  plan: entry.plan,
+                  amount: formatCurrency(entry.amount),
+                  status: entry.status,
+                  date: entry.createdAt,
+                })),
+              };
+            },
+          }),
+          organizationSection({
+            id: "seat-usage",
+            label: "Seat usage",
+            description: "Members compared to this organization's seat limit.",
+            roles: ["admin", "support"],
+            load: async ({
+              organization: org,
+              context,
+            }): Promise<SectionResult> => {
+              const memberCount = await context.adapter.count({
+                model: "member",
+                where: [{ field: "organizationId", value: org.id }],
+              });
+              const seatLimit = Number(org.seats ?? 5);
+              return {
+                fields: [
+                  {
+                    label: "Seats in use",
+                    value: `${memberCount} of ${seatLimit}`,
+                  },
+                  {
+                    label: "Available seats",
+                    value: Math.max(seatLimit - memberCount, 0),
+                  },
+                ],
+              };
+            },
           }),
         ],
         auditLog: { accountEvents: true },

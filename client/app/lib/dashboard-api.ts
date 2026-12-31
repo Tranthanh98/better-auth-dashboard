@@ -93,6 +93,28 @@ export interface CustomPageData {
   pageSize: number;
 }
 
+export interface CustomSectionField {
+  label: string;
+  value: CustomPageCell;
+}
+
+export type CustomSection =
+  | {
+      id: string;
+      label: string;
+      description: string | null;
+      empty: string;
+      columns: CustomPageColumn[];
+      fields: CustomSectionField[];
+      rows: Record<string, CustomPageCell>[];
+    }
+  | {
+      id: string;
+      label: string;
+      description: string | null;
+      error: string;
+    };
+
 export interface Access {
   user: Pick<User, "id" | "name" | "email" | "image" | "role">;
   canListUsers: boolean;
@@ -122,6 +144,10 @@ export interface Access {
     team: CustomFieldDefinition[];
   };
   actions: {
+    hasUser: boolean;
+    hasOrganization: boolean;
+  };
+  sections: {
     hasUser: boolean;
     hasOrganization: boolean;
   };
@@ -421,8 +447,9 @@ function post<T>(path: string, body: object, options?: FetchOptions) {
 export async function fetchAccess(): Promise<Access | null> {
   try {
     const session = await get<
-      Omit<Access, "hasPlugin" | "actions" | "pages"> & {
+      Omit<Access, "hasPlugin" | "actions" | "sections" | "pages"> & {
         actions?: { hasUser?: boolean; hasOrganization?: boolean };
+        sections?: { hasUser?: boolean; hasOrganization?: boolean };
         pages?: MenuEntry[];
       }
     >("/session");
@@ -431,6 +458,10 @@ export async function fetchAccess(): Promise<Access | null> {
       actions: {
         hasUser: Boolean(session.actions?.hasUser),
         hasOrganization: Boolean(session.actions?.hasOrganization),
+      },
+      sections: {
+        hasUser: Boolean(session.sections?.hasUser),
+        hasOrganization: Boolean(session.sections?.hasOrganization),
       },
       pages: Array.isArray(session.pages) ? session.pages : [],
       hasPlugin: true,
@@ -461,6 +492,7 @@ export async function fetchAccess(): Promise<Access | null> {
     organizations: null,
     customFields: { user: [], organization: [], member: [], team: [] },
     actions: { hasUser: false, hasOrganization: false },
+    sections: { hasUser: false, hasOrganization: false },
     pages: [],
     hasPlugin: false,
   };
@@ -703,6 +735,18 @@ export const organizations = {
       teamId,
       userId,
     }),
+};
+
+export const customSections = {
+  listForUser: (userId: string, id?: string) =>
+    get<{ sections: CustomSection[] }>("/user/sections", { userId, id }).then(
+      ({ sections }) => sections
+    ),
+  listForOrganization: (organizationId: string, id?: string) =>
+    get<{ sections: CustomSection[] }>("/organization/sections", {
+      organizationId,
+      id,
+    }).then(({ sections }) => sections),
 };
 
 export const fetchCustomPage = (

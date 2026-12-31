@@ -1,6 +1,6 @@
-import { ExternalLink } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
+import { CellValue, getNumericColumns } from "@/components/custom-data";
 import { ErrorMessage, Loading, PageHeader } from "@/components/page";
 import { Pagination } from "@/components/pagination";
 import { Card } from "@/components/ui/card";
@@ -18,12 +18,11 @@ import { useAccess } from "../../contexts/auth-context";
 import {
   ApiError,
   fetchCustomPage,
-  type CustomPageCell,
   type CustomPageEntry,
 } from "../../lib/dashboard-api";
-import { formatDateTime, formatNumber } from "../../lib/format";
+import { formatNumber } from "../../lib/format";
 import { useDebounced, useQuery } from "../../lib/hooks";
-import { cn, isExternalHref } from "../../lib/utils";
+import { cn } from "../../lib/utils";
 
 function NotFound() {
   return <p className="text-muted-foreground">This page does not exist.</p>;
@@ -44,47 +43,6 @@ function parsePageParam(raw: string | null) {
   if (!raw) return 1;
   const value = Number(raw);
   return Number.isInteger(value) && value >= 1 ? value : 1;
-}
-
-function CellValue({ cell }: { cell: CustomPageCell }) {
-  if (cell === null || cell === undefined) return null;
-  if (typeof cell === "string") return <>{cell}</>;
-  if (typeof cell === "number") return <>{formatNumber(cell)}</>;
-  if (typeof cell === "boolean") return <>{cell ? "Yes" : "No"}</>;
-  if (cell.type === "date") return <>{formatDateTime(cell.value)}</>;
-  if (cell.type === "user") {
-    return (
-      <Link
-        to={`/users/${encodeURIComponent(cell.userId)}`}
-        className="font-medium underline-offset-4 hover:underline"
-      >
-        {cell.text}
-      </Link>
-    );
-  }
-  if (cell.type === "organization") {
-    return (
-      <Link
-        to={`/organizations/${encodeURIComponent(cell.organizationId)}`}
-        className="font-medium underline-offset-4 hover:underline"
-      >
-        {cell.text}
-      </Link>
-    );
-  }
-  const isExternal = isExternalHref(cell.href);
-  return (
-    <a
-      href={cell.href}
-      {...(isExternal && { target: "_blank", rel: "noopener noreferrer" })}
-      className="inline-flex items-center gap-1 font-medium underline-offset-4 hover:underline"
-    >
-      {cell.text}
-      {isExternal && (
-        <ExternalLink aria-hidden className="size-3.5 opacity-60" />
-      )}
-    </a>
-  );
 }
 
 function CustomPageView({ page }: { page: CustomPageEntry }) {
@@ -173,25 +131,10 @@ function CustomPageView({ page }: { page: CustomPageEntry }) {
     }
   }, [lastPage, currentPage, setPage]);
 
-  const numericColumns = useMemo(() => {
-    const result = new Set<string>();
-    if (!pageData || pageData.rows.length === 0) return result;
-    for (const column of page.columns) {
-      let hasNumber = false;
-      let allNumbers = true;
-      for (const row of pageData.rows) {
-        const value = Object.hasOwn(row, column.key) ? row[column.key] : null;
-        if (value === null || value === undefined) continue;
-        if (typeof value !== "number") {
-          allNumbers = false;
-          break;
-        }
-        hasNumber = true;
-      }
-      if (hasNumber && allNumbers) result.add(column.key);
-    }
-    return result;
-  }, [page.columns, pageData]);
+  const numericColumns = useMemo(
+    () => (pageData ? getNumericColumns(page.columns, pageData.rows) : new Set<string>()),
+    [page.columns, pageData]
+  );
 
   if (data?.status === "not-found") return <NotFound />;
 

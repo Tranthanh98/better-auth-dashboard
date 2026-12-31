@@ -11,6 +11,8 @@ const CUSTOM_ACTIONS_PORT = 4303;
 const CUSTOM_PAGES_PORT = 4304;
 /** Static build of the in-browser live demo served from /demo/. */
 const DEMO_PORT = 4305;
+/** An app with custom sections and actions on users and organizations. */
+const CUSTOM_SECTIONS_PORT = 4306;
 
 const startServer = (port, extra = {}) => ({
   command: "node server.mjs",
@@ -41,6 +43,10 @@ export default defineConfig({
     startServer(CUSTOM_FIELDS_PORT, { CUSTOM_FIELDS: "1" }),
     startServer(CUSTOM_ACTIONS_PORT, { CUSTOM_ACTIONS: "1" }),
     startServer(CUSTOM_PAGES_PORT, { CUSTOM_PAGES: "1" }),
+    startServer(CUSTOM_SECTIONS_PORT, {
+      CUSTOM_ACTIONS: "1",
+      CUSTOM_SECTIONS: "1",
+    }),
     startDemoServer(DEMO_PORT),
   ],
 });

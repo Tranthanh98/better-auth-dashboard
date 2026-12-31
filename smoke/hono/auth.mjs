@@ -5,6 +5,7 @@ import {
   customPage,
   menuLink,
   userAction,
+  userSection,
 } from "better-auth-panel/plugin";
 import pg from "pg";
 
@@ -66,6 +67,18 @@ export const auth = betterAuth({
           },
         }),
         menuLink({ label: "App home", href: "/" }),
+      ],
+      sections: [
+        userSection({
+          id: "account-summary",
+          label: "Account summary",
+          load: async ({ user }) => ({
+            fields: [
+              { label: "Email", value: user.email },
+              { label: "Verified", value: Boolean(user.emailVerified) },
+            ],
+          }),
+        }),
       ],
     }),
   ],
