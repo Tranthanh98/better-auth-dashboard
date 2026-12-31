@@ -34,9 +34,13 @@ test("admin actions appear in the history and the audit log", async ({
   await page.getByLabel("To", { exact: true }).fill("");
   await expect(page.getByRole("link", { name: user.email })).toBeVisible();
 
+  const exporting = page.waitForRequest((request) =>
+    request.url().includes("/admin-dashboard/audit-log/export")
+  );
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export CSV" }).click();
-  const download = await downloading;
+  const [exportRequest, download] = await Promise.all([exporting, downloading]);
+  expect(new URL(exportRequest.url()).searchParams.get("search")).toBe(admin.email);
   expect(download.suggestedFilename()).toMatch(/^audit-log-.*\.csv$/);
   const csv = await readFile(await download.path(), "utf8");
   expect(csv).toContain(user.email);

@@ -185,7 +185,7 @@ export default function UsersListPage() {
     setExportNotice(null);
     try {
       const result = await exportUsers({
-        search,
+        search: list.search.trim(),
         status: activeFilter === "all" ? undefined : activeFilter,
         sortBy: list.sortBy,
         sortDirection: list.sortDirection,
