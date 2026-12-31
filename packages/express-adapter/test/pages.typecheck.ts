@@ -9,6 +9,7 @@ import {
   pageRowAction,
   type AdminDashboardOptions,
   type AdminPanelOptions,
+  type CustomPageOptions,
   type PageCell,
   type PageLoadContext,
   type PageResult,
@@ -320,6 +321,31 @@ const interfaceRowsPage = customPage({
   load: async () => ({ rows: await getInterfaceRows() }),
 });
 
+// Legacy column-key generic forms (`customPage<"name">` and `CustomPageOptions<"name">`) remain supported.
+const legacyOptions: CustomPageOptions<"name"> = {
+  id: "legacy-options",
+  label: "Legacy options",
+  columns: { name: "Name" },
+  load: async () => ({ rows: [{ name: "Alice" }] }),
+};
+const legacyGenericPage = customPage<"name">(legacyOptions);
+
+// Pages without row actions can still define ordinary columns named `rowId` or `rowActions`.
+const legacyReservedColumnNames = customPage({
+  id: "legacy-reserved-names",
+  label: "Legacy reserved names",
+  columns: { rowId: "Row ID", rowActions: "Row Actions" },
+  load: async () => ({
+    rows: [{ rowId: 123, rowActions: "refund" }],
+  }),
+});
+const legacyUnscopedReserved: PageResult = {
+  rows: [{ rowId: 123, rowActions: "refund" }],
+};
+
+void legacyUnscopedReserved;
+void legacyReservedColumnNames;
+void legacyGenericPage;
 void interfaceRowsPage;
 void explicitResultWithRowActions;
 void enhancedPage;

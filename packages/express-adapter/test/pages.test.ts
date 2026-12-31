@@ -1683,4 +1683,106 @@ describe("custom page filters, row actions and CSV export", () => {
       rowId: "row-1",
     });
   });
+
+  it("rejects filter definitions whose worst-case serialized JSON exceeds the request limit", () => {
+    expect(() =>
+      adminPanel({
+        pages: [
+          customPage({
+            id: "huge-filter",
+            label: "Huge Filter",
+            filters: {
+              a: { options: ["x".repeat(2000)] },
+              b: { options: ["y".repeat(2000)] },
+            },
+            load: () => ({ stats: [] }),
+          }),
+        ],
+      })
+    ).toThrow(/4000-character filter limit/);
+  });
+
+  it("preserves exact opaque rowId padding on row actions while rejecting whitespace-only IDs", async () => {
+    const receivedRowIds: string[] = [];
+    const app = await setup({
+      dashboard: {
+        pages: [
+          customPage({
+            id: "padded",
+            label: "Padded",
+            columns: { name: "Name" },
+            rowActions: [
+              pageRowAction({
+                id: "touch",
+                label: "Touch",
+                run: ({ rowId }) => {
+                  receivedRowIds.push(rowId);
+                  return { message: `Touched [${rowId}]` };
+                },
+              }),
+            ],
+            load: () => ({
+              rows: [{ rowId: " a ", name: "Alpha" }],
+              total: 1,
+            }),
+          }),
+        ],
+      },
+    });
+
+    const pageRes = await app.get("/page", app.admin, { id: "padded" });
+    expect(pageRes.status).toBe(200);
+    expect(pageRes.body.rowMeta).toEqual([{ id: " a ", actions: ["touch"] }]);
+
+    const runRes = await app.post("/page/run-action", app.admin, {
+      page: "padded",
+      action: "touch",
+      rowId: " a ",
+      input: {},
+      runId: "550e8400-e29b-41d4-a716-446655440020",
+    });
+    expect(runRes.status).toBe(200);
+    expect(receivedRowIds).toEqual([" a "]);
+
+    const blankRes = await app.post("/page/run-action", app.admin, {
+      page: "padded",
+      action: "touch",
+      rowId: "   ",
+      input: {},
+      runId: "550e8400-e29b-41d4-a716-446655440021",
+    });
+    expect(blankRes.status).toBe(400);
+    expect(receivedRowIds).toEqual([" a "]);
+  });
+
+  it("marks CSV export as truncated when a short page stops with more total rows remaining", async () => {
+    let calls = 0;
+    const app = await setup({
+      dashboard: {
+        pages: [
+          customPage({
+            id: "short-page",
+            label: "Short page",
+            export: true,
+            columns: { name: "Name" },
+            load: () => {
+              calls += 1;
+              return {
+                rows: Array.from({ length: 25 }, (_, i) => ({
+                  name: `Row ${i + 1}`,
+                })),
+                total: 10500,
+              };
+            },
+          }),
+        ],
+      },
+    });
+
+    const res = await app.get("/page/export", app.admin, { id: "short-page" });
+    expect(res.status).toBe(200);
+    expect(calls).toBe(1);
+    expect(res.body.rows).toBe(25);
+    expect(res.body.isTruncated).toBe(true);
+  });
 });

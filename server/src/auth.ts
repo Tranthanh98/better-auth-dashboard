@@ -299,7 +299,9 @@ export const auth = betterAuth({
               );
             }
             if (filters.plan) {
-              conditions.push(eq(schema.user.plan, filters.plan));
+              conditions.push(
+                eq(sql<string>`coalesce(${schema.user.plan}, 'free')`, filters.plan)
+              );
             }
             const filter =
               conditions.length > 0 ? and(...conditions) : undefined;

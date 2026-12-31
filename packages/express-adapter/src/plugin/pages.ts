@@ -44,6 +44,7 @@ const PAGE_SIZE = 25;
 const MAX_STATS = 6;
 const MAX_FILTERS = 6;
 const MAX_FILTER_OPTIONS = 50;
+const MAX_PAGE_FILTERS_JSON_LENGTH = 4000;
 const MAX_ROW_ID_LENGTH = 200;
 const MAX_EXPORT_PAGES = 100;
 const PAGE_LOAD_FAILED_MESSAGE = "Could not load this page";
@@ -115,12 +116,14 @@ export interface PageStat {
   value: string | number | bigint;
 }
 
-export type PageRowWithActions<K extends string = string> = (string extends K
+type PageRowActionMeta<K extends string = never> = ("rowId" extends K
+  ? unknown
+  : { rowId?: string }) &
+  ("rowActions" extends K ? unknown : { rowActions?: readonly string[] });
+
+export type PageRowWithActions<K extends string = string> = string extends K
   ? { [x: string]: PageCell | readonly string[] | undefined }
-  : PageRow<K>) & {
-  rowId?: string;
-  rowActions?: readonly string[];
-};
+  : PageRow<K> & PageRowActionMeta<K>;
 
 type StrictPageRow<
   K extends string,
@@ -220,11 +223,9 @@ export interface PageExportOptions {
 }
 
 export interface CustomPageOptions<
-  TColumns extends PageColumns = Record<never, never>,
+  K extends string = never,
   TFilters extends PageFilters = Record<never, never>,
-  TRow extends object = PageRowWithActions<
-    keyof TColumns & string
-  >,
+  TRow extends object = PageRowWithActions<NoInfer<K>>,
 > {
   /** Lowercase letters, digits and dashes, unique. Part of `/pages/<id>`. */
   id: string;
@@ -246,7 +247,7 @@ export interface CustomPageOptions<
   /** Dropdown filters shown next to search and passed typed to `load`. */
   filters?: TFilters;
   /** Key and heading of each table column, in order. */
-  columns?: TColumns;
+  columns?: Readonly<Record<K, string>>;
   /**
    * Actions shown on rows that return a `rowId`. Create them with
    * `pageRowAction()`.
@@ -262,8 +263,8 @@ export interface CustomPageOptions<
   load: (
     ctx: PageLoadContext<TFilters>
   ) =>
-    | StrictPageResult<keyof TColumns & string, TRow>
-    | Promise<StrictPageResult<keyof TColumns & string, TRow>>;
+    | StrictPageResult<NoInfer<K>, TRow>
+    | Promise<StrictPageResult<NoInfer<K>, TRow>>;
 }
 
 export interface MenuLinkOptions {
@@ -398,13 +399,11 @@ export interface PageRegistry {
 
 /** Define a custom page backed by a server `load` function, with typed rows and filters. */
 export function customPage<
-  const TColumns extends PageColumns = Record<never, never>,
+  K extends string = never,
   const TFilters extends PageFilters = Record<never, never>,
-  TRow extends object = PageRowWithActions<
-    keyof TColumns & string
-  >,
+  TRow extends object = PageRowWithActions<NoInfer<K>>,
 >(
-  definition: CustomPageOptions<TColumns, TFilters, TRow>
+  definition: CustomPageOptions<K, TFilters, TRow>
 ): CustomPageDefinition {
   return {
     ...definition,
@@ -550,6 +549,27 @@ function validatePageFilters(
       label: filter.label?.trim() || formatFieldLabel(key),
       options,
     });
+  }
+  if (resolved.length > 0) {
+    const worstCase: Record<string, string> = {};
+    for (const filter of resolved) {
+      let longestValue = filter.options[0].value;
+      let longestLen = JSON.stringify(longestValue).length;
+      for (let i = 1; i < filter.options.length; i++) {
+        const candidate = filter.options[i].value;
+        const len = JSON.stringify(candidate).length;
+        if (len > longestLen) {
+          longestValue = candidate;
+          longestLen = len;
+        }
+      }
+      worstCase[filter.key] = longestValue;
+    }
+    if (JSON.stringify(worstCase).length > MAX_PAGE_FILTERS_JSON_LENGTH) {
+      throw new BetterAuthError(
+        `adminPanel: page "${pageId}" filter options can exceed the ${MAX_PAGE_FILTERS_JSON_LENGTH}-character filter limit when serialized`
+      );
+    }
   }
   return resolved;
 }
@@ -1214,7 +1234,7 @@ export function createPageEndpoints(
         query: z.object({
           id: z.string().min(1),
           search: z.string().trim().max(200).optional(),
-          filters: z.string().max(4000).optional(),
+          filters: z.string().max(MAX_PAGE_FILTERS_JSON_LENGTH).optional(),
           page: z.coerce.number().int().min(1).default(1),
         }),
       },
@@ -1315,7 +1335,11 @@ export function createPageEndpoints(
         body: z.object({
           page: z.string().min(1),
           action: z.string().min(1),
-          rowId: z.string().trim().min(1).max(MAX_ROW_ID_LENGTH),
+          rowId: z
+            .string()
+            .min(1)
+            .max(MAX_ROW_ID_LENGTH)
+            .refine((value) => value.trim().length > 0),
           input: rawInputSchema.optional().default({}),
           runId: z.uuid(),
         }),
@@ -1362,7 +1386,7 @@ export function createPageEndpoints(
         query: z.object({
           id: z.string().min(1),
           search: z.string().trim().max(200).optional(),
-          filters: z.string().max(4000).optional(),
+          filters: z.string().max(MAX_PAGE_FILTERS_JSON_LENGTH).optional(),
         }),
       },
       async (ctx) => {
@@ -1433,7 +1457,12 @@ export function createPageEndpoints(
             if (isTruncated) break;
             if (total !== null && collected.length >= total) break;
             if (total === null) break;
-            if (rawRows.length < MAX_CUSTOM_ROWS) break;
+            if (rawRows.length < MAX_CUSTOM_ROWS) {
+              if (collected.length < total) {
+                isTruncated = true;
+              }
+              break;
+            }
             if (page === MAX_EXPORT_PAGES && collected.length < total) {
               isTruncated = true;
             }
