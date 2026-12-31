@@ -13,9 +13,12 @@ import {
   customPage,
   menuLink,
   organizationAction,
+  organizationSection,
   userAction,
+  userSection,
   type ActionResult,
   type PageResult,
+  type SectionResult,
 } from "better-auth-panel/plugin";
 import { desc, eq, ilike, or, sql } from "drizzle-orm";
 import { db, schema } from "./db/index.js";
@@ -126,7 +129,13 @@ export const auth = betterAuth({
               // The admin can submit the same dialog again after a timeout.
               const [grant] = await tx
                 .insert(schema.creditGrant)
-                .values({ id: runId, userId: user.id, amount })
+                .values({
+                  id: runId,
+                  userId: user.id,
+                  amount,
+                  reason: input.reason,
+                  note: input.note,
+                })
                 .onConflictDoNothing()
                 .returning();
               if (!grant) return { message: "These credits were already added" };
@@ -234,6 +243,72 @@ export const auth = betterAuth({
           label: "Better Auth docs",
           href: "https://better-auth.com/docs",
           roles: ["admin", "support"],
+        }),
+      ],
+      sections: [
+        userSection({
+          id: "credits-history",
+          label: "Credit grants",
+          description: "Recent credits granted to this user.",
+          roles: ["admin", "support"],
+          columns: {
+            reason: "Reason",
+            note: "Note",
+            amount: "Credits",
+            grantedAt: "Granted",
+          },
+          empty: "No credits granted yet.",
+          load: async ({ user }): Promise<SectionResult> => {
+            const grants = await db
+              .select({
+                amount: schema.creditGrant.amount,
+                reason: schema.creditGrant.reason,
+                note: schema.creditGrant.note,
+                createdAt: schema.creditGrant.createdAt,
+              })
+              .from(schema.creditGrant)
+              .where(eq(schema.creditGrant.userId, user.id))
+              .orderBy(desc(schema.creditGrant.createdAt))
+              .limit(10);
+            return {
+              fields: [
+                { label: "Current balance", value: Number(user.credits ?? 0) },
+                { label: "Grants recorded", value: grants.length },
+              ],
+              rows: grants.map((grant) => ({
+                reason: grant.reason ?? "—",
+                note: grant.note ?? "—",
+                amount: grant.amount,
+                grantedAt: grant.createdAt,
+              })),
+            };
+          },
+        }),
+        organizationSection({
+          id: "seat-usage",
+          label: "Seat usage",
+          description: "Members compared to this organization's seat limit.",
+          roles: ["admin", "support"],
+          load: async ({ organization: org }): Promise<SectionResult> => {
+            const [counts] = await db
+              .select({ members: sql<number>`count(*)::int` })
+              .from(schema.member)
+              .where(eq(schema.member.organizationId, org.id));
+            const seatLimit = Number(org.seats ?? 5);
+            const memberCount = counts?.members ?? 0;
+            return {
+              fields: [
+                {
+                  label: "Seats in use",
+                  value: `${memberCount} of ${seatLimit}`,
+                },
+                {
+                  label: "Available seats",
+                  value: Math.max(seatLimit - memberCount, 0),
+                },
+              ],
+            };
+          },
         }),
       ],
       auditLog: { accountEvents: true },

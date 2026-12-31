@@ -40,7 +40,7 @@ admin({
 
 | Permission | Allows |
 | --- | --- |
-| `user: list` | Overview, user list, CSV export of users, user pages, user links in custom pages, and the names and emails of organization members and invitations. Every dashboard role needs it |
+| `user: list` | Overview, user list, CSV export of users, user pages, user links in custom pages and sections, and the names and emails of organization members and invitations. Every dashboard role needs it |
 | `user: create`, `update`, `ban`, `delete`, `impersonate`, `set-password` | The button of the same name. `ban` includes unbanning; bulk actions use the same permissions |
 | `user: set-role`, `set-email` | Those fields when editing a user. `set-email` also needs `update` |
 | `session: list`, `revoke` | See sessions, and sign users out |
@@ -50,7 +50,7 @@ By itself, Better Auth checks what an admin may do, but mostly not to whom: a ro
 - Admins cannot act on a user who has a permission that they lack, or see that user's sessions.
 - Admins cannot assign a role with a permission that they lack, not even to themselves.
 
-Admins with equal permissions can manage each other. Users in `adminUserIds` rank above every role. Permissions that you add to your own access control count too, except those that every new user has, and so do [custom actions](./actions.md#permissions) and [custom pages](./pages.md#permissions). The rule does not cover server code that calls `auth.api` without a session, or your own endpoints. `protectHigherRoles: false` turns it off.
+Admins with equal permissions can manage each other. Users in `adminUserIds` rank above every role. Permissions that you add to your own access control count too, except those that every new user has, and so do [custom actions](./actions.md#permissions), [custom sections](./sections.md#permissions) and [custom pages](./pages.md#permissions). The rule does not cover server code that calls `auth.api` without a session, or your own endpoints. `protectHigherRoles: false` turns it off.
 
 ## Sign-in security
 

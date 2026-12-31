@@ -83,6 +83,29 @@ import {
 } from "./pages.js";
 import { createRequestTracker } from "./request-tracker.js";
 import { createRoleGuard, guardedActions } from "./role-guard.js";
+import {
+  createSectionEndpoints,
+  createSectionRegistry,
+  organizationSection,
+  userSection,
+  validateSectionsContext,
+  type OrganizationSectionDefinition,
+  type OrganizationSectionLoadContext,
+  type OrganizationSectionOptions,
+  type SectionAdmin,
+  type SectionCell,
+  type SectionCellLink,
+  type SectionColumns,
+  type SectionDefinition,
+  type SectionField,
+  type SectionOrganization,
+  type SectionResult,
+  type SectionRow,
+  type SectionUser,
+  type UserSectionDefinition,
+  type UserSectionLoadContext,
+  type UserSectionOptions,
+} from "./sections.js";
 import { createTeamEndpoints } from "./team-endpoints.js";
 import {
   createUserSecurityEndpoints,
@@ -154,9 +177,21 @@ export interface AdminPanelOptions {
    * and `menuLink()`.
    */
   pages?: PageDefinition[];
+  /**
+   * Custom read-only sections shown on the user and organization pages. Create
+   * them with `userSection()` and `organizationSection()`.
+   */
+  sections?: SectionDefinition[];
 }
 
-export { customPage, menuLink, organizationAction, userAction };
+export {
+  customPage,
+  menuLink,
+  organizationAction,
+  organizationSection,
+  userAction,
+  userSection,
+};
 export type {
   ActionAdmin,
   ActionDefinition,
@@ -177,6 +212,9 @@ export type {
   OrganizationActionAvailabilityContext,
   OrganizationActionContext,
   OrganizationActionOptions,
+  OrganizationSectionDefinition,
+  OrganizationSectionLoadContext,
+  OrganizationSectionOptions,
   PageAdmin,
   PageCell,
   PageCellLink,
@@ -186,10 +224,23 @@ export type {
   PageResult,
   PageRow,
   PageStat,
+  SectionAdmin,
+  SectionCell,
+  SectionCellLink,
+  SectionColumns,
+  SectionDefinition,
+  SectionField,
+  SectionOrganization,
+  SectionResult,
+  SectionRow,
+  SectionUser,
   ThemeOptions,
   UserActionAvailabilityContext,
   UserActionContext,
   UserActionOptions,
+  UserSectionDefinition,
+  UserSectionLoadContext,
+  UserSectionOptions,
 };
 
 /**
@@ -242,6 +293,7 @@ export const adminPanel = (
   const editableFields = options.editableFields;
   const actionRegistry = createActionRegistry(options.actions);
   const pageRegistry = createPageRegistry(options.pages);
+  const sectionRegistry = createSectionRegistry(options.sections);
   const managerRoles = options.organizationManagerRoles ?? ["admin"];
   const auditLog = resolveAuditLogOptions(options.auditLog);
   const analytics = resolveAnalyticsOptions(options.analytics);
@@ -250,6 +302,7 @@ export const adminPanel = (
     viewerRoles: auditLog?.viewerRoles ?? [],
     actionRoles: actionRegistry.getPowerRules(),
     pageRoles: pageRegistry.getPowerRules(),
+    sectionRoles: sectionRegistry.getPowerRules(),
   };
   const access = createAccessMiddleware(roles);
   const protectHigherRoles = options.protectHigherRoles ?? true;
@@ -304,6 +357,7 @@ export const adminPanel = (
       validateEditableFields(context, editableFields);
       validateActionsContext(context, actionRegistry);
       validatePagesContext(context, pageRegistry);
+      validateSectionsContext(context, sectionRegistry);
       attachMiddleware(
         context,
         ["admin", "organization", "admin-dashboard"],
@@ -393,6 +447,13 @@ export const adminPanel = (
                 Boolean(organization) &&
                 actionRegistry.hasAllowed(powers, "organization"),
             },
+            sections: {
+              hasUser:
+                canListUsers && sectionRegistry.hasAllowed(powers, "user"),
+              hasOrganization:
+                Boolean(organization) &&
+                sectionRegistry.hasAllowed(powers, "organization"),
+            },
             pages: pageRegistry.getVisibleMenu(ctx.context, ctx.context.access),
           });
         }
@@ -402,6 +463,7 @@ export const adminPanel = (
         roles,
       }),
       ...createPageEndpoints(access, pageRegistry),
+      ...createSectionEndpoints(access, sectionRegistry),
       ...createFirstAdminEndpoints({
         isEnabled: options.firstAdminSetup ?? true,
         recorder,

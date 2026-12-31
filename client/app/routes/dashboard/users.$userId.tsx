@@ -7,6 +7,10 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ActionsPanel } from "@/components/custom-actions";
 import { CustomFieldsPanel } from "@/components/custom-fields";
 import {
+  CustomSections,
+  useCustomSections,
+} from "@/components/custom-sections";
+import {
   ErrorMessage,
   Loading,
   PageHeader,
@@ -23,6 +27,7 @@ import { adminApi, type Session, type User } from "../../lib/auth-client";
 import {
   can,
   customActions,
+  customSections,
   fetchUser,
   fetchUserSummary,
   unwrap,
@@ -64,6 +69,11 @@ function UserDetail({ userId }: { userId: string }) {
     shouldLoadActions ? userId : "disabled",
     async () => (shouldLoadActions ? customActions.listForUser(userId) : null)
   );
+  const shouldLoadSections = access.hasPlugin && access.sections.hasUser;
+  const userSections = useCustomSections(
+    shouldLoadSections ? userId : null,
+    (sectionId) => customSections.listForUser(userId, sectionId)
+  );
   const [dialog, setDialog] = useState<DialogType | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionStatus, setActionStatus] = useState<string | null>(null);
@@ -89,6 +99,7 @@ function UserDetail({ userId }: { userId: string }) {
       reload(),
       summary.reload(),
       shouldLoadActions ? userActions.reload() : Promise.resolve(),
+      shouldLoadSections ? userSections.reload() : Promise.resolve(),
     ]);
   };
   /** For dialogs: they show errors themselves. */
@@ -278,6 +289,16 @@ function UserDetail({ userId }: { userId: string }) {
                 isBusy={isBusy}
                 onRun={run}
                 onConfirm={confirm}
+              />
+            )}
+            {shouldLoadSections && (
+              <CustomSections
+                sections={userSections.data}
+                isLoading={userSections.isLoading}
+                error={userSections.error}
+                retryingIds={userSections.retryingIds}
+                onRetryAll={userSections.reload}
+                onRetrySection={userSections.retrySection}
               />
             )}
           </div>

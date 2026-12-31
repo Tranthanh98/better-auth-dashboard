@@ -36,6 +36,8 @@ export const creditGrant = pgTable("credit_grant", {
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
   amount: integer("amount").notNull(),
+  reason: text("reason"),
+  note: text("note"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

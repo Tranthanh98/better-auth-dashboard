@@ -18,7 +18,9 @@ import {
   customPage,
   menuLink,
   organizationAction,
+  organizationSection,
   userAction,
+  userSection,
 } from "better-auth-panel/plugin";
 import Database from "better-sqlite3";
 
@@ -26,11 +28,17 @@ const port = Number(process.env.PORT);
 const withCustomFields = process.env.CUSTOM_FIELDS === "1";
 const withCustomActions = process.env.CUSTOM_ACTIONS === "1";
 const withCustomPages = process.env.CUSTOM_PAGES === "1";
+const withCustomSections = process.env.CUSTOM_SECTIONS === "1";
 const actionRuns = [];
 const pageState = {
   failOnce: null,
   delayPaymentsMs: 0,
   linkedUser: null,
+  linkedOrg: null,
+};
+const sectionState = {
+  failFlaky: null,
+  hideConditional: true,
   linkedOrg: null,
 };
 const db = new Database(":memory:");
@@ -496,6 +504,94 @@ const config = {
           }),
         ],
       }),
+      ...(withCustomSections && {
+        sections: [
+          userSection({
+            id: "billing",
+            label: "Billing summary",
+            description: "Plan, credits and recent charges.",
+            roles: ["admin", "support"],
+            columns: {
+              invoice: "Invoice",
+              amount: "Amount",
+              note: "Note",
+              org: "Organization",
+            },
+            load: async ({ user }) => ({
+              fields: [
+                { label: "Balance", value: `${Number(user.credits ?? 0)} cr` },
+                { label: "Date text", value: "2026-01-31T10:00:00.000Z" },
+                { label: "Stripe", value: { text: "Open Stripe", href: "https://dashboard.stripe.com" } },
+              ],
+              rows: [
+                {
+                  invoice: "INV-1001",
+                  amount: 49,
+                  note: "<b>Plain</b>",
+                  org: sectionState.linkedOrg
+                    ? {
+                        text: sectionState.linkedOrg.name,
+                        organizationId: sectionState.linkedOrg.id,
+                      }
+                    : "—",
+                },
+              ],
+            }),
+          }),
+          userSection({
+            id: "conditional",
+            label: "Conditional",
+            roles: ["admin", "support"],
+            load: async () =>
+              sectionState.hideConditional
+                ? null
+                : { fields: [{ label: "Visible", value: true }] },
+          }),
+          userSection({
+            id: "flaky",
+            label: "Flaky service",
+            roles: ["admin", "support"],
+            load: async () => {
+              if (sectionState.failFlaky === "throw") {
+                sectionState.failFlaky = null;
+                throw new Error("SECRET_SECTION_DB_KEY");
+              }
+              if (sectionState.failFlaky === "expected") {
+                sectionState.failFlaky = null;
+                return { error: "Billing is unavailable" };
+              }
+              return { fields: [{ label: "Service status", value: "Healthy" }] };
+            },
+          }),
+          userSection({
+            id: "empty-tickets",
+            label: "Support tickets",
+            roles: ["admin", "support"],
+            columns: { subject: "Subject" },
+            empty: "No open tickets.",
+            load: async () => ({ rows: [] }),
+          }),
+          userSection({
+            id: "admin-only-section",
+            label: "Admin internal",
+            load: async () => ({
+              fields: [{ label: "Internal flag", value: "Admin secret" }],
+            }),
+          }),
+          organizationSection({
+            id: "usage",
+            label: "Seat usage",
+            description: "Workspace seats and quota.",
+            roles: ["admin", "support"],
+            load: async ({ organization: org }) => ({
+              fields: [
+                { label: "Seat quota", value: `${Number(org.seats ?? 5)} seats` },
+                { label: "Workspace", value: org.name },
+              ],
+            }),
+          }),
+        ],
+      }),
     }),
   ],
 };
@@ -507,6 +603,10 @@ const actions = {
   pageState: (next) => {
     Object.assign(pageState, next);
     return pageState;
+  },
+  sectionState: (next) => {
+    Object.assign(sectionState, next);
+    return sectionState;
   },
   actionRuns: ({ targetId }) =>
     actionRuns.filter(

@@ -3,6 +3,7 @@ import { APIError, createAuthEndpoint } from "better-auth/api";
 import * as z from "zod";
 import {
   getAdminOptions,
+  getPluginOptions,
   parseRoleList,
   type ActionPowerRule,
   type AdminUser,
@@ -10,14 +11,34 @@ import {
   type DashboardAccess,
   type Powers,
 } from "./access.js";
+import {
+  CUSTOM_ID_PATTERN,
+  isSafeHref,
+  sanitizeRows,
+  validateCustomColumns,
+  validateRoleNames,
+  type PageCell,
+  type PageCellLink,
+  type PageColumns,
+  type PageRow,
+  type ResolvedPageColumn,
+  type SerializedPageCell,
+} from "./custom-data.js";
 import { badRequest } from "./organization-store.js";
 
-const PAGE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/;
 const PAGE_SIZE = 25;
-const MAX_ROWS = 100;
 const MAX_STATS = 6;
 const PAGE_LOAD_FAILED_MESSAGE = "Could not load this page";
+
+export { isSafeHref };
+export type {
+  PageCell,
+  PageCellLink,
+  PageColumns,
+  PageRow,
+  ResolvedPageColumn,
+  SerializedPageCell,
+};
 
 export interface PageAdmin {
   id: string;
@@ -38,27 +59,6 @@ export interface PageStat {
   label: string;
   value: string | number | bigint;
 }
-
-export type PageCellLink =
-  | { text: string; userId: string; organizationId?: never; href?: never }
-  | { text: string; organizationId: string; userId?: never; href?: never }
-  | { text: string; href: string; userId?: never; organizationId?: never };
-
-export type PageCell =
-  | string
-  | number
-  | bigint
-  | boolean
-  | Date
-  | null
-  | undefined
-  | PageCellLink;
-
-export type PageColumns = Readonly<Record<string, string>>;
-
-export type PageRow<K extends string = string> = {
-  [P in K]?: PageCell;
-};
 
 export type PageResult<K extends string = string> =
   | {
@@ -131,11 +131,6 @@ export interface MenuLinkDefinition {
 
 export type PageDefinition = CustomPageDefinition | MenuLinkDefinition;
 
-export interface ResolvedPageColumn {
-  key: string;
-  label: string;
-}
-
 export interface ResolvedCustomPage {
   kind: "page";
   id: string;
@@ -163,16 +158,6 @@ export interface SerializedPageStat {
   label: string;
   value: string | number;
 }
-
-export type SerializedPageCell =
-  | string
-  | number
-  | boolean
-  | null
-  | { type: "date"; value: string }
-  | { type: "user"; text: string; userId: string }
-  | { type: "organization"; text: string; organizationId: string }
-  | { type: "link"; text: string; href: string };
 
 export type SerializedMenuEntry =
   | {
@@ -226,67 +211,6 @@ export function canViewPage(powers: Powers, id: string) {
   return powers === "all" || powers.has(getPagePower(id));
 }
 
-/**
- * Decides whether an address is safe for `menuLink()` and link cells.
- * Allows `/` app paths (excluding `//` and `/\`) and `http(s)` URLs.
- */
-export function isSafeHref(value: unknown): value is string {
-  if (typeof value !== "string" || value.length === 0) return false;
-  if (/^\s/.test(value) || CONTROL_CHAR_PATTERN.test(value)) return false;
-  if (value.startsWith("/")) {
-    return !/^\/[/\\]/.test(value);
-  }
-  if (!/^https?:\/\/[^/\\]/i.test(value)) return false;
-  try {
-    const url = new URL(value);
-    return (
-      (url.protocol === "http:" || url.protocol === "https:") &&
-      url.hostname.length > 0
-    );
-  } catch {
-    return false;
-  }
-}
-
-function validateRoles(roles: unknown, entryLabel: string) {
-  if (roles === undefined) return;
-  if (
-    !Array.isArray(roles) ||
-    roles.some((role) => typeof role !== "string" || !role.trim())
-  ) {
-    throw new BetterAuthError(
-      `adminPanel: ${entryLabel} roles must be an array of role names`
-    );
-  }
-}
-
-function validateColumns(
-  pageId: string,
-  columns: PageColumns | undefined
-): ResolvedPageColumn[] {
-  if (columns === undefined) return [];
-  if (!columns || typeof columns !== "object" || Array.isArray(columns)) {
-    throw new BetterAuthError(
-      `adminPanel: page "${pageId}" columns must be an object`
-    );
-  }
-  const resolved: ResolvedPageColumn[] = [];
-  for (const [key, label] of Object.entries(columns)) {
-    if (!key.trim()) {
-      throw new BetterAuthError(
-        `adminPanel: page "${pageId}" has an empty column key`
-      );
-    }
-    if (typeof label !== "string" || !label.trim()) {
-      throw new BetterAuthError(
-        `adminPanel: page "${pageId}" column "${key}" label must be a non-empty string`
-      );
-    }
-    resolved.push({ key, label: label.trim() });
-  }
-  return resolved;
-}
-
 function canSeeMenuLink(
   context: AuthContext,
   access: DashboardAccess,
@@ -317,7 +241,7 @@ export function createPageRegistry(
         );
       }
       if (entry.kind === "page") {
-        if (typeof entry.id !== "string" || !PAGE_ID_PATTERN.test(entry.id)) {
+        if (typeof entry.id !== "string" || !CUSTOM_ID_PATTERN.test(entry.id)) {
           throw new BetterAuthError(
             `adminPanel: page id "${String(entry.id)}" must use lowercase letters, digits and dashes`
           );
@@ -340,7 +264,7 @@ export function createPageRegistry(
             `adminPanel: page "${entry.id}" description must be a string`
           );
         }
-        validateRoles(entry.roles, `page "${entry.id}"`);
+        validateRoleNames(entry.roles, `page "${entry.id}"`);
         if (
           entry.search !== undefined &&
           typeof entry.search !== "boolean" &&
@@ -355,7 +279,7 @@ export function createPageRegistry(
             `adminPanel: page "${entry.id}" load must be a function`
           );
         }
-        const columns = validateColumns(entry.id, entry.columns);
+        const columns = validateCustomColumns(`page "${entry.id}"`, entry.columns);
         const resolved: ResolvedCustomPage = {
           kind: "page",
           id: entry.id,
@@ -387,7 +311,7 @@ export function createPageRegistry(
             `adminPanel: menuLink "${label}" href must be a path starting with "/" or an http(s) URL`
           );
         }
-        validateRoles(entry.roles, `menuLink "${label}"`);
+        validateRoleNames(entry.roles, `menuLink "${label}"`);
         entries.push({
           kind: "link",
           label,
@@ -535,132 +459,6 @@ function sanitizeStats(
   return result;
 }
 
-function sanitizeCell(
-  value: unknown,
-  canListUsers: boolean
-): { ok: true; value: SerializedPageCell } | { ok: false } {
-  if (value === null || value === undefined) {
-    return { ok: true, value: null };
-  }
-  if (typeof value === "string" || typeof value === "boolean") {
-    return { ok: true, value };
-  }
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? { ok: true, value } : { ok: false };
-  }
-  if (typeof value === "bigint") {
-    return { ok: true, value: value.toString() };
-  }
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime())
-      ? { ok: false }
-      : { ok: true, value: { type: "date", value: value.toISOString() } };
-  }
-  if (typeof value === "object" && !Array.isArray(value)) {
-    const obj = value as Record<string, unknown>;
-    if (
-      !Object.hasOwn(obj, "text") ||
-      typeof obj.text !== "string" ||
-      !obj.text.trim()
-    ) {
-      return { ok: false };
-    }
-    const text = obj.text;
-    const hasUser = Object.hasOwn(obj, "userId") && obj.userId !== undefined;
-    const hasOrg =
-      Object.hasOwn(obj, "organizationId") && obj.organizationId !== undefined;
-    const hasHref = Object.hasOwn(obj, "href") && obj.href !== undefined;
-    const targetCount = Number(hasUser) + Number(hasOrg) + Number(hasHref);
-    if (targetCount !== 1) return { ok: false };
-
-    if (hasUser) {
-      if (typeof obj.userId !== "string" || !obj.userId.trim()) {
-        return { ok: false };
-      }
-      if (!canListUsers) return { ok: true, value: text };
-      return { ok: true, value: { type: "user", text, userId: obj.userId } };
-    }
-    if (hasOrg) {
-      if (
-        typeof obj.organizationId !== "string" ||
-        !obj.organizationId.trim()
-      ) {
-        return { ok: false };
-      }
-      return {
-        ok: true,
-        value: {
-          type: "organization",
-          text,
-          organizationId: obj.organizationId,
-        },
-      };
-    }
-    if (hasHref) {
-      if (!isSafeHref(obj.href)) return { ok: false };
-      return { ok: true, value: { type: "link", text, href: obj.href } };
-    }
-  }
-  return { ok: false };
-}
-
-function sanitizeRows(
-  page: ResolvedCustomPage,
-  rawRows: unknown[],
-  canListUsers: boolean,
-  context: AuthContext
-): Record<string, SerializedPageCell>[] {
-  if (page.columns.length === 0) return [];
-  let list = rawRows;
-  if (list.length > MAX_ROWS) {
-    context.logger.warn(
-      `[admin-dashboard] page "${page.id}" returned ${list.length} rows; truncated to ${MAX_ROWS}`
-    );
-    list = list.slice(0, MAX_ROWS);
-  }
-  const warnedColumns = new Set<string>();
-  let warnedInvalidRow = false;
-  const rows: Record<string, SerializedPageCell>[] = [];
-
-  for (const rawRow of list) {
-    const out = Object.create(null) as Record<string, SerializedPageCell>;
-    if (!rawRow || typeof rawRow !== "object" || Array.isArray(rawRow)) {
-      if (!warnedInvalidRow) {
-        warnedInvalidRow = true;
-        context.logger.warn(
-          `[admin-dashboard] page "${page.id}" returned an invalid row`
-        );
-      }
-      for (const column of page.columns) {
-        out[column.key] = null;
-      }
-      rows.push(out);
-      continue;
-    }
-    const record = rawRow as Record<string, unknown>;
-    for (const column of page.columns) {
-      if (!Object.hasOwn(record, column.key)) {
-        out[column.key] = null;
-        continue;
-      }
-      const checked = sanitizeCell(record[column.key], canListUsers);
-      if (checked.ok) {
-        out[column.key] = checked.value;
-      } else {
-        out[column.key] = null;
-        if (!warnedColumns.has(column.key)) {
-          warnedColumns.add(column.key);
-          context.logger.warn(
-            `[admin-dashboard] page "${page.id}" column "${column.key}" returned an invalid cell value`
-          );
-        }
-      }
-    }
-    rows.push(out);
-  }
-  return rows;
-}
-
 export function createPageEndpoints(
   access: ReturnType<typeof createAccessMiddleware>,
   registry: PageRegistry
@@ -773,9 +571,14 @@ export function createPageEndpoints(
           ctx.context
         );
         const rows = sanitizeRows(
-          pageDef,
+          `page "${pageDef.id}"`,
+          pageDef.columns,
           rawRows,
-          ctx.context.access.canListUsers,
+          {
+            canListUsers: ctx.context.access.canListUsers,
+            hasOrganizations:
+              getPluginOptions(ctx.context, "organization") !== null,
+          },
           ctx.context
         );
 
