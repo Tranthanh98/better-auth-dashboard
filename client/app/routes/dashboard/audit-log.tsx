@@ -88,7 +88,10 @@ function AuditLog() {
     setIsExporting(true);
     setExportMessage(null);
     try {
-      const result = await auditLog.export(query);
+      const result = await auditLog.export({
+        ...query,
+        search: filters.search.trim(),
+      });
       downloadCsv(result.csv, "audit-log");
       if (result.isTruncated) {
         setExportMessage(
