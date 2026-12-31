@@ -14,16 +14,24 @@ import {
   menuLink,
   organizationAction,
   organizationSection,
+  pageRowAction,
   userAction,
   userSection,
   type ActionResult,
   type PageResult,
   type SectionResult,
 } from "better-auth-panel/plugin";
-import { desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { db, schema } from "./db/index.js";
 
 const ac = createAccessControl(defaultStatements);
+
+function hasRole(role: string | null | undefined, target: string) {
+  return (role ?? "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .includes(target);
+}
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, { provider: "pg", schema }),
@@ -181,28 +189,129 @@ export const auth = betterAuth({
           description: "Credit balances for all users.",
           roles: ["admin", "support"],
           search: "Search by name or email",
+          filters: {
+            plan: {
+              label: "Plan",
+              options: ["free", "pro", "enterprise"] as const,
+            },
+          },
+          export: true,
           columns: {
             user: "User",
             plan: "Plan",
             credits: "Credits",
             joined: "Joined",
           },
-          load: async ({ search, page, pageSize }): Promise<PageResult> => {
+          rowActions: [
+            pageRowAction({
+              id: "grant-credits",
+              label: "Grant credits",
+              description: "Adds credits to this user's balance.",
+              roles: ["admin", "support"],
+              fields: {
+                amount: {
+                  type: "number",
+                  label: "Credits",
+                  description: "Between 1 and 1000.",
+                  audit: true,
+                },
+                reason: {
+                  type: ["support", "promotion", "correction"],
+                  label: "Reason",
+                  audit: true,
+                },
+                note: {
+                  type: "string",
+                  label: "Internal note",
+                  multiline: true,
+                  required: false,
+                },
+              },
+              run: async ({
+                rowId,
+                input,
+                admin: actingAdmin,
+                runId,
+              }): Promise<ActionResult> => {
+                const { amount } = input;
+                if (!Number.isInteger(amount) || amount < 1 || amount > 1000) {
+                  return { error: "Enter a whole number between 1 and 1000" };
+                }
+                return db.transaction(async (tx) => {
+                  const [existingUser] = await tx
+                    .select({ id: schema.user.id, role: schema.user.role })
+                    .from(schema.user)
+                    .where(eq(schema.user.id, rowId));
+                  if (!existingUser) return { error: "User not found" };
+                  if (
+                    !hasRole(actingAdmin.role, "admin") &&
+                    hasRole(existingUser.role, "admin")
+                  ) {
+                    return {
+                      error: "You cannot change an admin's credits",
+                    };
+                  }
+                  const [grant] = await tx
+                    .insert(schema.creditGrant)
+                    .values({
+                      id: runId,
+                      userId: rowId,
+                      amount,
+                      reason: input.reason,
+                      note: input.note,
+                    })
+                    .onConflictDoNothing()
+                    .returning();
+                  if (!grant) {
+                    return { message: "These credits were already added" };
+                  }
+                  const [updated] = await tx
+                    .update(schema.user)
+                    .set({
+                      credits: sql`coalesce(${schema.user.credits}, 0) + ${amount}`,
+                    })
+                    .where(eq(schema.user.id, rowId))
+                    .returning({ credits: schema.user.credits });
+                  return {
+                    message: `Added ${amount} credits (balance: ${updated.credits})`,
+                  };
+                });
+              },
+            }),
+          ],
+          load: async ({
+            admin: actingAdmin,
+            search,
+            filters,
+            page,
+            pageSize,
+          }): Promise<PageResult> => {
             const pattern = search
               ? `%${search.replace(/[\\%_]/g, "\\$&")}%`
               : null;
-            const filter = pattern
-              ? or(
+            const conditions = [];
+            if (pattern) {
+              conditions.push(
+                or(
                   ilike(schema.user.name, pattern),
                   ilike(schema.user.email, pattern)
                 )
-              : undefined;
+              );
+            }
+            if (filters.plan) {
+              conditions.push(
+                eq(sql<string>`coalesce(${schema.user.plan}, 'free')`, filters.plan)
+              );
+            }
+            const filter =
+              conditions.length > 0 ? and(...conditions) : undefined;
             const [users, [summary]] = await Promise.all([
               db
                 .select({
                   id: schema.user.id,
                   name: schema.user.name,
                   email: schema.user.email,
+                  role: schema.user.role,
                   plan: schema.user.plan,
                   credits: schema.user.credits,
                   createdAt: schema.user.createdAt,
@@ -230,6 +339,11 @@ export const auth = betterAuth({
                 },
               ],
               rows: users.map((u) => ({
+                rowId: u.id,
+                rowActions:
+                  !hasRole(actingAdmin.role, "admin") && hasRole(u.role, "admin")
+                    ? []
+                    : ["grant-credits"],
                 user: { text: u.name || u.email, userId: u.id },
                 plan: u.plan ?? "free",
                 credits: u.credits ?? 0,

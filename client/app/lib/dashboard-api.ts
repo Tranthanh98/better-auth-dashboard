@@ -52,6 +52,22 @@ export interface CustomPageColumn {
   label: string;
 }
 
+export interface CustomPageFilterOption {
+  value: string;
+  label: string;
+}
+
+export interface CustomPageFilter {
+  key: string;
+  label: string;
+  options: CustomPageFilterOption[];
+}
+
+export interface CustomPageRowMeta {
+  id: string;
+  actions: string[];
+}
+
 export type MenuEntry =
   | {
       kind: "page";
@@ -59,7 +75,10 @@ export type MenuEntry =
       label: string;
       description: string | null;
       search: string | null;
+      filters: CustomPageFilter[];
       columns: CustomPageColumn[];
+      canExport: boolean;
+      rowActions: CustomAction[];
     }
   | {
       kind: "link";
@@ -88,6 +107,7 @@ export interface CustomPageData {
   id: string;
   stats: CustomPageStat[];
   rows: Record<string, CustomPageCell>[];
+  rowMeta?: (CustomPageRowMeta | null)[];
   total: number | null;
   page: number;
   pageSize: number;
@@ -463,7 +483,20 @@ export async function fetchAccess(): Promise<Access | null> {
         hasUser: Boolean(session.sections?.hasUser),
         hasOrganization: Boolean(session.sections?.hasOrganization),
       },
-      pages: Array.isArray(session.pages) ? session.pages : [],
+      pages: Array.isArray(session.pages)
+        ? session.pages.map((entry) =>
+            entry.kind === "page"
+              ? {
+                  ...entry,
+                  filters: Array.isArray(entry.filters) ? entry.filters : [],
+                  canExport: Boolean(entry.canExport),
+                  rowActions: Array.isArray(entry.rowActions)
+                    ? entry.rowActions
+                    : [],
+                }
+              : entry
+          )
+        : [],
       hasPlugin: true,
     };
   } catch (error) {
@@ -749,10 +782,56 @@ export const customSections = {
     }).then(({ sections }) => sections),
 };
 
+function serializePageFilters(
+  filters: Record<string, string | null> | undefined
+) {
+  if (!filters) return undefined;
+  const active = Object.fromEntries(
+    Object.entries(filters).filter(([, value]) => Boolean(value))
+  );
+  return Object.keys(active).length > 0 ? JSON.stringify(active) : undefined;
+}
+
 export const fetchCustomPage = (
   id: string,
-  query: { search?: string; page?: number } = {}
-) => get<CustomPageData>("/page", { id, ...query });
+  query: {
+    search?: string;
+    filters?: Record<string, string | null>;
+    page?: number;
+  } = {}
+) =>
+  get<CustomPageData>("/page", {
+    id,
+    search: query.search,
+    filters: serializePageFilters(query.filters),
+    page: query.page,
+  });
+
+export const runCustomPageAction = (
+  page: string,
+  action: string,
+  rowId: string,
+  input: Record<string, unknown>,
+  runId: string
+) =>
+  post<{ message: string | null }>(
+    "/page/run-action",
+    { page, action, rowId, input, runId },
+    { retry: 0 }
+  );
+
+export const exportCustomPage = (
+  id: string,
+  query: {
+    search?: string;
+    filters?: Record<string, string | null>;
+  } = {}
+) =>
+  get<{ csv: string; rows: number; isTruncated: boolean }>("/page/export", {
+    id,
+    search: query.search,
+    filters: serializePageFilters(query.filters),
+  });
 
 export const auditLog = {
   list: (query: AuditLogQuery & Page) =>

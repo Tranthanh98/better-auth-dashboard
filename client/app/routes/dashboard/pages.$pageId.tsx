@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
+import { ActionDialog } from "@/components/custom-actions";
 import { CellValue, getNumericColumns } from "@/components/custom-data";
-import { ErrorMessage, Loading, PageHeader } from "@/components/page";
+import {
+  ErrorMessage,
+  Loading,
+  PageHeader,
+  StatusMessage,
+} from "@/components/page";
 import { Pagination } from "@/components/pagination";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -17,11 +24,15 @@ import {
 import { useAccess } from "../../contexts/auth-context";
 import {
   ApiError,
+  exportCustomPage,
   fetchCustomPage,
+  runCustomPageAction,
+  type CustomAction,
   type CustomPageEntry,
 } from "../../lib/dashboard-api";
+import { downloadCsv } from "../../lib/download";
 import { formatNumber } from "../../lib/format";
-import { useDebounced, useQuery } from "../../lib/hooks";
+import { getErrorMessage, useDebounced, useQuery } from "../../lib/hooks";
 import { cn } from "../../lib/utils";
 
 function NotFound() {
@@ -53,10 +64,36 @@ function CustomPageView({ page }: { page: CustomPageEntry }) {
       : "";
   const currentPage = parsePageParam(params.get("page"));
 
+  const urlFilters = useMemo(() => {
+    const active: Record<string, string | null> = {};
+    for (const filter of page.filters) {
+      const value = params.get(filter.key);
+      active[filter.key] =
+        value && filter.options.some((option) => option.value === value)
+          ? value
+          : null;
+    }
+    return active;
+  }, [page.filters, params]);
+
+  const hasActiveFilters = useMemo(
+    () => Object.values(urlFilters).some((value) => value !== null),
+    [urlFilters]
+  );
+
   const [searchInput, setSearchInput] = useState(urlSearch);
   const debouncedSearch = useDebounced(searchInput.trim().slice(0, 200));
   const syncedUrlSearch = useRef(urlSearch);
   const handledSearch = useRef(debouncedSearch);
+
+  const [selectedAction, setSelectedAction] = useState<{
+    action: CustomAction;
+    rowId: string;
+    openKey: number;
+  } | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
     if (urlSearch !== syncedUrlSearch.current) {
@@ -83,6 +120,28 @@ function CustomPageView({ page }: { page: CustomPageEntry }) {
     );
   }, [debouncedSearch, page.search, setParams, urlSearch]);
 
+  const setFilter = useCallback(
+    (key: string, value: string) => {
+      setParams((current) => {
+        const next = new URLSearchParams(current);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        next.delete("page");
+        return next;
+      });
+    },
+    [setParams]
+  );
+
+  const clearFilters = useCallback(() => {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      for (const filter of page.filters) next.delete(filter.key);
+      next.delete("page");
+      return next;
+    });
+  }, [page.filters, setParams]);
+
   const setPage = useCallback(
     (nextPage: number, replace = false) => {
       setParams(
@@ -101,12 +160,14 @@ function CustomPageView({ page }: { page: CustomPageEntry }) {
   const queryKey = JSON.stringify({
     id: page.id,
     search: urlSearch,
+    filters: urlFilters,
     page: currentPage,
   });
   const { data, error, isLoading, reload } = useQuery(queryKey, async () => {
     try {
       const result = await fetchCustomPage(page.id, {
         search: urlSearch || undefined,
+        filters: urlFilters,
         page: currentPage,
       });
       return { status: "ok" as const, result };
@@ -132,30 +193,109 @@ function CustomPageView({ page }: { page: CustomPageEntry }) {
   }, [lastPage, currentPage, setPage]);
 
   const numericColumns = useMemo(
-    () => (pageData ? getNumericColumns(page.columns, pageData.rows) : new Set<string>()),
+    () =>
+      pageData
+        ? getNumericColumns(page.columns, pageData.rows)
+        : new Set<string>(),
     [page.columns, pageData]
   );
+
+  const rowActionsById = useMemo(
+    () => new Map(page.rowActions.map((action) => [action.id, action])),
+    [page.rowActions]
+  );
+
+  const handleExport = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    setExportError(null);
+    setStatusMessage(null);
+    try {
+      const currentSearch =
+        page.search !== null ? searchInput.trim().slice(0, 200) : "";
+      const result = await exportCustomPage(page.id, {
+        search: currentSearch || undefined,
+        filters: urlFilters,
+      });
+      downloadCsv(result.csv, page.id);
+      if (result.isTruncated) {
+        setStatusMessage(
+          `Exported the first ${formatNumber(result.rows)} matching rows (limit reached).`
+        );
+      }
+    } catch (err) {
+      setExportError(getErrorMessage(err));
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   if (data?.status === "not-found") return <NotFound />;
 
   const hasColumns = page.columns.length > 0;
+  const hasRowActions = hasColumns && page.rowActions.length > 0;
+  const totalColumns = page.columns.length + (hasRowActions ? 1 : 0);
   const stats = pageData?.stats ?? [];
+  const hasToolbar = page.search !== null || page.filters.length > 0;
 
   return (
     <div className="grid min-w-0 gap-4">
-      <PageHeader title={page.label} detail={page.description ?? undefined} />
-      {page.search !== null && (
-        <div className="flex min-w-0 flex-wrap gap-3">
-          <Input
-            type="search"
-            aria-label={`Search ${page.label}`}
-            placeholder={page.search}
-            value={searchInput}
-            onChange={(event) => setSearchInput(event.target.value)}
-            className="min-w-52 flex-1"
-          />
+      <PageHeader
+        title={page.label}
+        detail={page.description ?? undefined}
+        actions={
+          page.canExport ? (
+            <Button
+              variant="outline"
+              disabled={isExporting}
+              onClick={() => void handleExport()}
+            >
+              {isExporting ? "Exporting…" : "Export CSV"}
+            </Button>
+          ) : undefined
+        }
+      />
+      {hasToolbar && (
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          {page.search !== null && (
+            <Input
+              type="search"
+              aria-label={`Search ${page.label}`}
+              placeholder={page.search}
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+              className="min-w-52 flex-1"
+            />
+          )}
+          {page.filters.map((filter) => (
+            <Select
+              key={filter.key}
+              aria-label={filter.label}
+              value={urlFilters[filter.key] ?? ""}
+              onChange={(event) => setFilter(filter.key, event.target.value)}
+              className="w-auto min-w-36"
+            >
+              <option value="">{filter.label}: All</option>
+              {filter.options.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          ))}
+          {hasActiveFilters && (
+            <Button variant="ghost" size="sm" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          )}
         </div>
       )}
+      {statusMessage && (
+        <StatusMessage onDismiss={() => setStatusMessage(null)}>
+          {statusMessage}
+        </StatusMessage>
+      )}
+      {exportError && <ErrorMessage>{exportError}</ErrorMessage>}
       {error && <ErrorMessage onRetry={reload}>{error}</ErrorMessage>}
       <div
         aria-busy={isLoading}
@@ -201,38 +341,82 @@ function CustomPageView({ page }: { page: CustomPageEntry }) {
                         {column.label}
                       </TableHead>
                     ))}
+                    {hasRowActions && (
+                      <TableHead>
+                        <span className="sr-only">Actions</span>
+                      </TableHead>
+                    )}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {pageData?.rows.map((row, rowIndex) => (
-                    <TableRow key={rowIndex}>
-                      {page.columns.map((column) => {
-                        const cell = Object.hasOwn(row, column.key)
-                          ? row[column.key]
-                          : null;
-                        return (
-                          <TableCell
-                            key={column.key}
-                            className={cn(
-                              typeof cell === "number" &&
-                                "text-right tabular-nums"
+                  {pageData?.rows.map((row, rowIndex) => {
+                    const meta = hasRowActions
+                      ? (pageData.rowMeta?.[rowIndex] ?? null)
+                      : null;
+                    const rowActions = meta
+                      ? meta.actions
+                          .map((actionId) => rowActionsById.get(actionId))
+                          .filter(
+                            (action): action is CustomAction =>
+                              action !== undefined
+                          )
+                      : [];
+                    return (
+                      <TableRow key={meta ? `${meta.id}:${rowIndex}` : rowIndex}>
+                        {page.columns.map((column) => {
+                          const cell = Object.hasOwn(row, column.key)
+                            ? row[column.key]
+                            : null;
+                          return (
+                            <TableCell
+                              key={column.key}
+                              className={cn(
+                                typeof cell === "number" &&
+                                  "text-right tabular-nums"
+                              )}
+                            >
+                              <CellValue cell={cell} />
+                            </TableCell>
+                          );
+                        })}
+                        {hasRowActions && (
+                          <TableCell className="text-right">
+                            {meta && rowActions.length > 0 && (
+                              <div className="flex items-center justify-end gap-2">
+                                {rowActions.map((action) => (
+                                  <Button
+                                    key={action.id}
+                                    variant={
+                                      action.isDestructive
+                                        ? "destructive"
+                                        : "outline"
+                                    }
+                                    size="sm"
+                                    onClick={() =>
+                                      setSelectedAction((current) => ({
+                                        action,
+                                        rowId: meta.id,
+                                        openKey: (current?.openKey ?? 0) + 1,
+                                      }))
+                                    }
+                                  >
+                                    {action.label}
+                                  </Button>
+                                ))}
+                              </div>
                             )}
-                          >
-                            <CellValue cell={cell} />
                           </TableCell>
-                        );
-                      })}
-                    </TableRow>
-                  ))}
+                        )}
+                      </TableRow>
+                    );
+                  })}
                   {pageData && pageData.rows.length === 0 && (
-                    <TableMessage columns={page.columns.length}>
+                    <TableMessage columns={totalColumns}>
                       Nothing found
                     </TableMessage>
                   )}
                   {!pageData && !error && (
-                    <TableMessage columns={page.columns.length}>
-                      Loading…
-                    </TableMessage>
+                    <TableMessage columns={totalColumns}>Loading…</TableMessage>
                   )}
                 </TableBody>
               </Table>
@@ -260,6 +444,31 @@ function CustomPageView({ page }: { page: CustomPageEntry }) {
           )
         )}
       </div>
+      {selectedAction && (
+        <ActionDialog
+          key={`${selectedAction.rowId}:${selectedAction.action.id}:${selectedAction.openKey}`}
+          action={selectedAction.action}
+          onClose={(hadFailedRun) => {
+            setSelectedAction(null);
+            if (hadFailedRun) void reload();
+          }}
+          onRun={(input, runId) =>
+            runCustomPageAction(
+              page.id,
+              selectedAction.action.id,
+              selectedAction.rowId,
+              input,
+              runId
+            )
+          }
+          onSuccess={async (message) => {
+            setSelectedAction(null);
+            setExportError(null);
+            setStatusMessage(message);
+            await reload();
+          }}
+        />
+      )}
     </div>
   );
 }

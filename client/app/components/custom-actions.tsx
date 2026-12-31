@@ -131,7 +131,7 @@ export function ActionsPanel({
   );
 }
 
-function ActionDialog({
+export function ActionDialog({
   action,
   onRun,
   onSuccess,

@@ -23,6 +23,7 @@ import { createUnless } from "./create-unless.js";
 import { exportLimits, toCsv } from "./csv.js";
 import { auditActions, type AuditDescription } from "./audit-actions.js";
 import type { ActionRegistry } from "./actions.js";
+import type { PageRegistry } from "./pages.js";
 import { findPage } from "./paging.js";
 
 const MODEL = "adminAuditLog";
@@ -273,7 +274,8 @@ interface EntryContext {
  */
 export function createAuditLogRecorder(
   config: AuditLogConfig,
-  actions?: ActionRegistry
+  actions?: ActionRegistry,
+  pages?: PageRegistry
 ) {
   /**
    * Entries of running requests, by their headers. Better Auth copies these for
@@ -427,7 +429,10 @@ export function createAuditLogRecorder(
           body: ctx.body && typeof ctx.body === "object" ? ctx.body : {},
           query: ctx.query ?? {},
           sessionUser: session.user,
+          actorRoles: admin.roles,
+          actorIsAdminById: admin.isAdminById,
           actions,
+          pages,
         });
         if (impersonatedBy && !isByImpersonator) {
           description.details = { ...description.details, impersonatedBy };

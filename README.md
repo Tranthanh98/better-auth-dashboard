@@ -69,7 +69,7 @@ Open `/api/auth/dashboard` and sign in. The dashboard helps you [become the firs
 - **Your data model:** view and edit your `additionalFields`
 - **Custom actions:** add buttons and forms on users and organizations backed by your own server functions
 - **Custom sections:** show your own key-value fields and tables on users and organizations backed by your own server functions
-- **Custom pages:** add searchable, paginated pages and menu links backed by your own server functions
+- **Custom pages:** add searchable, filterable, paginated pages with row actions, CSV export and menu links backed by your own server functions
 - **Audit log** (optional): who did what, plus sign-ins and other account events
 - **Analytics** (optional): sign-ins, active users, retention and a world map
 - **Your look:** logo, accent color, corner radius, light and dark mode

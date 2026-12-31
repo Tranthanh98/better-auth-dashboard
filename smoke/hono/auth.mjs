@@ -4,6 +4,7 @@ import {
   adminPanel,
   customPage,
   menuLink,
+  pageRowAction,
   userAction,
   userSection,
 } from "better-auth-panel/plugin";
@@ -34,18 +35,38 @@ export const auth = betterAuth({
           id: "directory",
           label: "Directory",
           search: true,
+          filters: {
+            role: { label: "Role", options: ["admin", "user"] },
+          },
+          export: true,
           columns: { email: "Email", name: "Name" },
-          load: async ({ search, page, pageSize, context }) => {
-            const where = search
-              ? [
-                  {
-                    field: "email",
-                    operator: "contains",
-                    value: search,
-                    mode: "insensitive",
-                  },
-                ]
-              : [];
+          rowActions: [
+            pageRowAction({
+              id: "ping-row",
+              label: "Ping",
+              fields: { note: { type: "string", audit: true } },
+              run: async ({ rowId, input }) => ({
+                message: `${rowId}: ${input.note}`,
+              }),
+            }),
+          ],
+          load: async ({ search, filters, page, pageSize, context }) => {
+            const where = [];
+            if (search) {
+              where.push({
+                field: "email",
+                operator: "contains",
+                value: search,
+                mode: "insensitive",
+              });
+            }
+            if (filters.role) {
+              where.push({
+                field: "role",
+                operator: "eq",
+                value: filters.role,
+              });
+            }
             const [users, total] = await Promise.all([
               context.adapter.findMany({
                 model: "user",
@@ -59,6 +80,7 @@ export const auth = betterAuth({
             return {
               stats: [{ label: "Matched users", value: total }],
               rows: users.map((user) => ({
+                rowId: user.id,
                 email: { text: user.email, userId: user.id },
                 name: user.name,
               })),

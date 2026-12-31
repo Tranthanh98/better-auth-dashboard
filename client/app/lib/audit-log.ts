@@ -22,6 +22,8 @@ export const ACTION_LABELS: Record<string, string> = {
   "user.revoke-sessions": "Revoke all sessions",
   "user.export": "Export users",
   "user.run-action": "Run action",
+  "page.run-action": "Run action",
+  "page.export": "Export page",
   "organization.create": "Create organization",
   "organization.update": "Update organization",
   "organization.delete": "Delete organization",
@@ -60,6 +62,7 @@ export const CATEGORIES: { value: AuditCategory; label: string }[] = [
 const FILTER_ACTION_LABELS: Record<string, string> = {
   "user.run-action": "Run action (user)",
   "organization.run-action": "Run action (organization)",
+  "page.run-action": "Run action (page)",
 };
 
 export function getCategoryActions(category: AuditCategory) {

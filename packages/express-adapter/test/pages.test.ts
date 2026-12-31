@@ -13,8 +13,10 @@ import {
   adminPanel,
   customPage,
   menuLink,
+  pageRowAction,
   type PageResult,
 } from "../src/plugin/index.js";
+import { exportLimits } from "../src/plugin/csv.js";
 import { isSafeHref } from "../src/plugin/pages.js";
 import { ORIGIN, setup } from "./helpers.js";
 
@@ -345,10 +347,13 @@ describe("menu order and permissions", () => {
         label: "Payments",
         description: "All payments",
         search: "Search payments",
+        filters: [],
         columns: [
           { key: "customer", label: "Customer" },
           { key: "amount", label: "Amount" },
         ],
+        canExport: false,
+        rowActions: [],
       },
       { kind: "link", label: "Stripe", href: "https://dashboard.stripe.com" },
       { kind: "link", label: "Docs", href: "/docs" },
@@ -358,7 +363,10 @@ describe("menu order and permissions", () => {
         label: "Admin only",
         description: null,
         search: null,
+        filters: [],
         columns: [],
+        canExport: false,
+        rowActions: [],
       },
     ]);
 
@@ -370,10 +378,13 @@ describe("menu order and permissions", () => {
         label: "Payments",
         description: "All payments",
         search: "Search payments",
+        filters: [],
         columns: [
           { key: "customer", label: "Customer" },
           { key: "amount", label: "Amount" },
         ],
+        canExport: false,
+        rowActions: [],
       },
       { kind: "link", label: "Docs", href: "/docs" },
     ]);
@@ -964,5 +975,814 @@ describe("safe results, cell sanitization and error handling", () => {
     expect(res.status).toBe(200);
     const log = await app.get("/audit-log", app.admin);
     expect(log.body.entries).toEqual([]);
+  });
+});
+
+describe("custom page filters, row actions and CSV export", () => {
+  it("validates filters, rowActions, and export definitions at startup and init", async () => {
+    expect(() =>
+      adminPanel({
+        pages: [
+          customPage({
+            id: "bad-filter",
+            label: "Bad",
+            filters: { search: { options: ["a"] } },
+            load: () => ({}),
+          }),
+        ],
+      })
+    ).toThrow(/filter key "search" is reserved/);
+
+    expect(() =>
+      adminPanel({
+        pages: [
+          customPage({
+            id: "dup-option",
+            label: "Bad",
+            filters: { status: { options: ["paid", "paid"] } },
+            load: () => ({}),
+          }),
+        ],
+      })
+    ).toThrow(/duplicate option "paid"/);
+
+    expect(() =>
+      adminPanel({
+        pages: [
+          customPage({
+            id: "export-no-cols",
+            label: "Bad",
+            export: true,
+            load: () => ({}),
+          }),
+        ],
+      })
+    ).toThrow(/export requires columns/);
+
+    expect(() =>
+      adminPanel({
+        pages: [
+          customPage({
+            id: "action-no-cols",
+            label: "Bad",
+            rowActions: [
+              pageRowAction({
+                id: "refund",
+                label: "Refund",
+                run: () => {},
+              }),
+            ],
+            load: () => ({}),
+          }),
+        ],
+      })
+    ).toThrow(/rowActions requires columns/);
+
+    expect(() =>
+      adminPanel({
+        pages: [
+          customPage({
+            id: "reserved-col",
+            label: "Bad",
+            columns: { rowId: "Row ID", name: "Name" },
+            rowActions: [
+              pageRowAction({
+                id: "refund",
+                label: "Refund",
+                run: () => {},
+              }),
+            ],
+            load: () => ({}),
+          }),
+        ],
+      })
+    ).toThrow(/cannot use column key "rowId"/);
+
+    expect(() =>
+      adminPanel({
+        pages: [
+          customPage({
+            id: "reserved-audit-field",
+            label: "Bad",
+            columns: { name: "Name" },
+            rowActions: [
+              pageRowAction({
+                id: "refund",
+                label: "Refund",
+                fields: { rowId: { type: "string", audit: true } },
+                run: () => {},
+              }),
+            ],
+            load: () => ({}),
+          }),
+        ],
+      })
+    ).toThrow(/reserved in the audit log/);
+
+    await expect(
+      betterAuth({
+        secret: "test-secret-3f9a1c7e5b2d8f6a4c0e9b7d",
+        database: memoryAdapter({}),
+        plugins: [
+          admin({ roles, adminRoles: ["admin", "support"] }),
+          adminPanel({
+            pages: [
+              customPage({
+                id: "admin-only-page",
+                label: "Admin only",
+                roles: ["admin"],
+                columns: { name: "Name" },
+                rowActions: [
+                  pageRowAction({
+                    id: "refund",
+                    label: "Refund",
+                    roles: ["support"],
+                    run: () => {},
+                  }),
+                ],
+                load: () => ({}),
+              }),
+            ],
+          }),
+        ],
+      }).$context
+    ).rejects.toThrow(/includes role "support", which cannot open the page/);
+
+    await expect(
+      betterAuth({
+        secret: "test-secret-3f9a1c7e5b2d8f6a4c0e9b7d",
+        database: memoryAdapter({}),
+        plugins: [
+          admin({ roles, adminRoles: ["admin", "support"] }),
+          adminPanel({
+            pages: [
+              customPage({
+                id: "admin-only-export",
+                label: "Admin only",
+                roles: ["admin"],
+                columns: { name: "Name" },
+                export: { roles: ["support"] },
+                load: () => ({}),
+              }),
+            ],
+          }),
+        ],
+      }).$context
+    ).rejects.toThrow(/export includes role "support", which cannot open the page/);
+  });
+
+  it("validates and passes declared filters while ignoring unknown keys and undeclared values", async () => {
+    const received: Record<string, string | null>[] = [];
+    const app = await setup({
+      dashboard: {
+        pages: [
+          customPage({
+            id: "orders",
+            label: "Orders",
+            filters: {
+              status: {
+                label: "Status",
+                options: ["paid", "refunded"] as const,
+              },
+              plan: {
+                options: [
+                  { value: "pro", label: "Pro" },
+                  { value: "enterprise", label: "Enterprise" },
+                ] as const,
+              },
+            },
+            columns: { order: "Order" },
+            load: ({ filters }) => {
+              received.push({ ...filters });
+              return { rows: [{ order: filters.status ?? "all" }], total: 1 };
+            },
+          }),
+        ],
+      },
+    });
+
+    const valid = await app.get("/page", app.admin, {
+      id: "orders",
+      filters: JSON.stringify({
+        status: "paid",
+        plan: "enterprise",
+        evil: "injected",
+      }),
+    });
+    expect(valid.status).toBe(200);
+    expect(received[0]).toEqual({ status: "paid", plan: "enterprise" });
+    expect("evil" in received[0]).toBe(false);
+
+    const invalid = await app.get("/page", app.admin, {
+      id: "orders",
+      filters: JSON.stringify({ status: "not-allowed", plan: 123 }),
+    });
+    expect(invalid.status).toBe(200);
+    expect(received[1]).toEqual({ status: null, plan: null });
+
+    const malformed = await app.get("/page", app.admin, {
+      id: "orders",
+      filters: "{not-json",
+    });
+    expect(malformed.status).toBe(200);
+    expect(received[2]).toEqual({ status: null, plan: null });
+  });
+
+  it("runs row actions with validation, per-row filtering, role powers, identical 404s, and audit logging", async () => {
+    const items = [
+      { id: "pay-1", invoice: "INV-1", status: "Paid" },
+      { id: "pay-2", invoice: "INV-2", status: "Refunded" },
+    ];
+    const runs: any[] = [];
+
+    const app = await setup({
+      admin: { roles, adminRoles: ["admin", "support"] },
+      dashboard: {
+        auditLog: true,
+        pages: [
+          customPage({
+            id: "payments",
+            label: "Payments",
+            roles: ["admin", "support"],
+            columns: { invoice: "Invoice", status: "Status" },
+            rowActions: [
+              pageRowAction({
+                id: "refund",
+                label: "Refund",
+                description: "Marks a payment as refunded.",
+                roles: ["admin"],
+                destructive: true,
+                fields: {
+                  reason: {
+                    type: ["duplicate", "requested"] as const,
+                    audit: true,
+                  },
+                  secretNote: { type: "string", required: false },
+                },
+                run: ({ rowId, input, admin: actingAdmin, runId }) => {
+                  const target = items.find((item) => item.id === rowId);
+                  if (!target || target.status !== "Paid") {
+                    return { error: "Payment cannot be refunded" };
+                  }
+                  target.status = "Refunded";
+                  runs.push({ rowId, input, adminId: actingAdmin.id, runId });
+                  return { message: `Refunded ${target.invoice}` };
+                },
+              }),
+              pageRowAction({
+                id: "note",
+                label: "Flag",
+                roles: ["admin", "support"],
+                run: ({ rowId }) => ({ message: `Flagged ${rowId}` }),
+              }),
+            ],
+            load: () => ({
+              rows: items.map((item) => ({
+                rowId: item.id,
+                rowActions: item.status === "Paid" ? ["refund", "note"] : ["note"],
+                invoice: item.invoice,
+                status: item.status,
+              })),
+              total: items.length,
+            }),
+          }),
+        ],
+      },
+    });
+
+    const support = await app.signUp("support", "support");
+    const targetUser = await app.signUp("target");
+
+    // Admin sees both actions; support sees only "note" (and cannot assign admin role).
+    const adminPage = await app.get("/page", app.admin, { id: "payments" });
+    expect(adminPage.status).toBe(200);
+    expect(adminPage.body.rowMeta).toEqual([
+      { id: "pay-1", actions: ["refund", "note"] },
+      { id: "pay-2", actions: ["note"] },
+    ]);
+
+    const supportPage = await app.get("/page", support, { id: "payments" });
+    expect(supportPage.status).toBe(200);
+    expect(supportPage.body.rowMeta).toEqual([
+      { id: "pay-1", actions: ["note"] },
+      { id: "pay-2", actions: ["note"] },
+    ]);
+
+    // Support gets identical 404 for disallowed and unknown row actions without calling run.
+    const runId1 = "550e8400-e29b-41d4-a716-446655440001";
+    const forbidden = await app.post("/page/run-action", support, {
+      page: "payments",
+      action: "refund",
+      rowId: "pay-1",
+      input: { reason: "requested" },
+      runId: runId1,
+    });
+    const unknown = await app.post("/page/run-action", support, {
+      page: "payments",
+      action: "no-such",
+      rowId: "pay-1",
+      input: {},
+      runId: runId1,
+    });
+    expect(forbidden.status).toBe(404);
+    expect(unknown.status).toBe(404);
+    expect(forbidden.body).toEqual(unknown.body);
+    expect(forbidden.body.code).toBe("PAGE_ACTION_NOT_FOUND");
+    expect(runs).toEqual([]);
+
+    // Role escalation via protectHigherRoles is blocked for support.
+    const escalate = await app.request("POST", "/admin/set-role", {
+      user: support,
+      data: { userId: targetUser.id, role: "admin" },
+    });
+    expect(escalate.status).toBe(403);
+
+    // Admin runs refund successfully and audit log records page, action, rowId, and audit:true fields only.
+    const runId2 = "550e8400-e29b-41d4-a716-446655440002";
+    const ok = await app.post("/page/run-action", app.admin, {
+      page: "payments",
+      action: "refund",
+      rowId: "pay-1",
+      input: { reason: "duplicate", secretNote: "DO_NOT_AUDIT_VALUE" },
+      runId: runId2,
+    });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toEqual({ message: "Refunded INV-1" });
+    expect(runs).toHaveLength(1);
+    expect(runs[0].runId).toBe(runId2);
+
+    // Re-running on already refunded row returns expected 400 ACTION_REFUSED.
+    const refused = await app.post("/page/run-action", app.admin, {
+      page: "payments",
+      action: "refund",
+      rowId: "pay-1",
+      input: { reason: "duplicate" },
+      runId: "550e8400-e29b-41d4-a716-446655440003",
+    });
+    expect(refused.status).toBe(400);
+    expect(refused.body.code).toBe("ACTION_REFUSED");
+    expect(refused.body.message).toBe("Payment cannot be refunded");
+
+    const log = await app.get("/audit-log", app.admin, {
+      action: "page.run-action",
+    });
+    const successEntry = log.body.entries.find(
+      (e: any) => e.status === "success"
+    );
+    expect(successEntry).toBeDefined();
+    expect(successEntry.details).toEqual({
+      page: "payments",
+      action: "refund",
+      rowId: "pay-1",
+      reason: "duplicate",
+      fields: ["secretNote"],
+    });
+    expect(JSON.stringify(successEntry)).not.toContain("DO_NOT_AUDIT_VALUE");
+  });
+
+  it("exports filtered CSV safely with formula escaping, truncation, permissions, and audit logging", async () => {
+    const allItems = Array.from({ length: 8 }, (_, index) => ({
+      invoice: index === 0 ? "=SUM(A1:A2)" : `INV-${index + 1}`,
+      customer: { text: `User ${index + 1}`, userId: `u-${index + 1}` },
+      status: index % 2 === 0 ? "paid" : "refunded",
+      paidAt: new Date(Date.UTC(2026, 0, index + 1, 10, 0)),
+    }));
+
+    const app = await setup({
+      admin: { roles, adminRoles: ["admin", "support"] },
+      dashboard: {
+        auditLog: true,
+        pages: [
+          customPage({
+            id: "payments",
+            label: "Payments",
+            roles: ["admin", "support"],
+            search: true,
+            filters: {
+              status: { label: "Status", options: ["paid", "refunded"] },
+            },
+            export: { roles: ["admin"] },
+            columns: {
+              invoice: "Invoice",
+              customer: "Customer",
+              status: "Status",
+              paidAt: "Paid",
+            },
+            load: ({ search, filters, page, pageSize }) => {
+              const filtered = allItems.filter((item) => {
+                if (filters.status && item.status !== filters.status) return false;
+                if (
+                  search &&
+                  !item.invoice.toLowerCase().includes(search.toLowerCase())
+                ) {
+                  return false;
+                }
+                return true;
+              });
+              const start = (page - 1) * pageSize;
+              return {
+                rows: filtered.slice(start, start + pageSize),
+                total: filtered.length,
+              };
+            },
+          }),
+        ],
+      },
+    });
+
+    const support = await app.signUp("support", "support");
+
+    // Support can view page, but cannot export it (canExport: false, 404 on export endpoint).
+    const supportSession = await app.get("/session", support);
+    expect(supportSession.body.pages[0].canExport).toBe(false);
+    const deniedExport = await app.get("/page/export", support, {
+      id: "payments",
+    });
+    expect(deniedExport.status).toBe(404);
+
+    // Admin exports filtered "paid" rows with formula-injection escaping and plain link text.
+    const exported = await app.get("/page/export", app.admin, {
+      id: "payments",
+      filters: JSON.stringify({ status: "paid" }),
+    });
+    expect(exported.status).toBe(200);
+    expect(exported.body.rows).toBe(4);
+    expect(exported.body.isTruncated).toBe(false);
+    const lines = exported.body.csv.split("\r\n");
+    expect(lines[0]).toBe("Invoice,Customer,Status,Paid");
+    expect(lines[1]).toBe(
+      `"'=SUM(A1:A2)","User 1","paid","2026-01-01T10:00:00.000Z"`
+    );
+
+    // Truncation honors exportLimits.maxRows.
+    const previousMax = exportLimits.maxRows;
+    exportLimits.maxRows = 3;
+    try {
+      const truncated = await app.get("/page/export", app.admin, {
+        id: "payments",
+      });
+      expect(truncated.status).toBe(200);
+      expect(truncated.body.rows).toBe(3);
+      expect(truncated.body.isTruncated).toBe(true);
+    } finally {
+      exportLimits.maxRows = previousMax;
+    }
+
+    // Export is recorded in the audit log as page.export.
+    const log = await app.get("/audit-log", app.admin, {
+      action: "page.export",
+    });
+    expect(log.body.entries.length).toBeGreaterThanOrEqual(2);
+    const filteredEntry = log.body.entries.find(
+      (e: any) => e.details?.filters === "status=paid"
+    );
+    expect(filteredEntry?.details).toEqual({
+      page: "payments",
+      filters: "status=paid",
+      rows: 4,
+    });
+  });
+
+  it("paginates multi-page exports, stops after page 1 without total, and returns 404 when export is disabled", async () => {
+    const pagesRequested: { page: number; pageSize: number }[] = [];
+    let noTotalCalls = 0;
+    let disabledCalls = 0;
+
+    const app = await setup({
+      dashboard: {
+        pages: [
+          customPage({
+            id: "big-list",
+            label: "Big list",
+            export: true,
+            columns: { item: "Item" },
+            load: ({ page, pageSize }) => {
+              pagesRequested.push({ page, pageSize });
+              const total = 125;
+              const start = (page - 1) * pageSize;
+              const count = Math.max(0, Math.min(pageSize, total - start));
+              return {
+                rows: Array.from({ length: count }, (_, i) => ({
+                  item: `row-${start + i + 1}`,
+                })),
+                total,
+              };
+            },
+          }),
+          customPage({
+            id: "no-total",
+            label: "No total",
+            export: true,
+            columns: { item: "Item" },
+            load: () => {
+              noTotalCalls += 1;
+              return {
+                rows: Array.from({ length: 100 }, (_, i) => ({
+                  item: `item-${i + 1}`,
+                })),
+              };
+            },
+          }),
+          customPage({
+            id: "no-export",
+            label: "No export",
+            columns: { item: "Item" },
+            load: () => {
+              disabledCalls += 1;
+              return { rows: [{ item: "a" }], total: 1 };
+            },
+          }),
+        ],
+      },
+    });
+
+    // Multi-page export fetches page 1 (100 rows) and page 2 (25 rows) with pageSize=100.
+    const multi = await app.get("/page/export", app.admin, { id: "big-list" });
+    expect(multi.status).toBe(200);
+    expect(multi.body.rows).toBe(125);
+    expect(multi.body.isTruncated).toBe(false);
+    expect(pagesRequested).toEqual([
+      { page: 1, pageSize: 100 },
+      { page: 2, pageSize: 100 },
+    ]);
+
+    // Without total, export stops after page 1 even if 100 rows were returned.
+    const single = await app.get("/page/export", app.admin, { id: "no-total" });
+    expect(single.status).toBe(200);
+    expect(single.body.rows).toBe(100);
+    expect(noTotalCalls).toBe(1);
+
+    // Disabled export returns 404 PAGE_NOT_FOUND without calling load().
+    const disabled = await app.get("/page/export", app.admin, {
+      id: "no-export",
+    });
+    expect(disabled.status).toBe(404);
+    expect(disabled.body.code).toBe("PAGE_NOT_FOUND");
+    expect(disabledCalls).toBe(0);
+  });
+
+  it("counts row action and export powers for protectHigherRoles between equal-base roles", async () => {
+    const equalBase = ac.newRole({ user: ["list", "set-role", "ban"], session: [] });
+    const app = await setup({
+      admin: {
+        roles: {
+          admin: adminAc,
+          user: userAc,
+          support: equalBase,
+          billing: equalBase,
+          exporter: equalBase,
+        },
+        adminRoles: ["admin", "support", "billing", "exporter"],
+      },
+      dashboard: {
+        pages: [
+          customPage({
+            id: "payments",
+            label: "Payments",
+            roles: ["admin", "support", "billing", "exporter"],
+            columns: { invoice: "Invoice" },
+            export: { roles: ["admin", "exporter"] },
+            rowActions: [
+              pageRowAction({
+                id: "refund",
+                label: "Refund",
+                roles: ["admin", "billing"],
+                run: () => ({ message: "ok" }),
+              }),
+            ],
+            load: () => ({ rows: [{ rowId: "1", invoice: "INV-1" }], total: 1 }),
+          }),
+        ],
+      },
+    });
+
+    const support = await app.signUp("support", "support");
+    const billing = await app.signUp("billing", "billing");
+    const exporter = await app.signUp("exporter", "exporter");
+    const regular = await app.signUp("regular");
+
+    // Support cannot assign billing (rowAction power) or exporter (export power).
+    const assignBilling = await app.request("POST", "/admin/set-role", {
+      user: support,
+      data: { userId: regular.id, role: "billing" },
+    });
+    expect(assignBilling.status).toBe(403);
+    expect(assignBilling.body.code).toBe("ROLE_NOT_ASSIGNABLE");
+
+    const assignExporter = await app.request("POST", "/admin/set-role", {
+      user: support,
+      data: { userId: regular.id, role: "exporter" },
+    });
+    expect(assignExporter.status).toBe(403);
+    expect(assignExporter.body.code).toBe("ROLE_NOT_ASSIGNABLE");
+
+    // Support cannot act on users who have the rowAction or export power.
+    const banBilling = await app.request("POST", "/admin/ban-user", {
+      user: support,
+      data: { userId: billing.id },
+    });
+    expect(banBilling.status).toBe(403);
+    expect(banBilling.body.code).toBe("HIGHER_ROLE_PROTECTED");
+
+    const banExporter = await app.request("POST", "/admin/ban-user", {
+      user: support,
+      data: { userId: exporter.id },
+    });
+    expect(banExporter.status).toBe(403);
+    expect(banExporter.body.code).toBe("HIGHER_ROLE_PROTECTED");
+  });
+
+  it("does not leak hidden page filters or row action fields into failed audit log entries", async () => {
+    const app = await setup({
+      admin: { roles, adminRoles: ["admin", "auditor"] },
+      dashboard: {
+        auditLog: { viewerRoles: ["admin", "auditor"] },
+        pages: [
+          customPage({
+            id: "payouts",
+            label: "Payouts",
+            roles: ["admin"],
+            filters: { tier: { options: ["vip"] } },
+            export: true,
+            columns: { id: "ID" },
+            rowActions: [
+              pageRowAction({
+                id: "approve",
+                label: "Approve",
+                roles: ["admin"],
+                fields: {
+                  code: { type: ["ok"] as const, audit: true },
+                  secretField: { type: "string", required: false },
+                },
+                run: () => ({ message: "ok" }),
+              }),
+            ],
+            load: () => ({ rows: [], total: 0 }),
+          }),
+        ],
+      },
+    });
+
+    const auditor = await app.signUp("auditor", "auditor");
+
+    // Probe hidden page vs nonexistent page on export.
+    await app.get("/page/export", auditor, {
+      id: "payouts",
+      filters: JSON.stringify({ tier: "vip" }),
+    });
+    await app.get("/page/export", auditor, {
+      id: "nonexistent",
+      filters: JSON.stringify({ tier: "vip" }),
+    });
+
+    const exportLog = await app.get("/audit-log", auditor, {
+      action: "page.export",
+    });
+    const payoutsExport = exportLog.body.entries.find(
+      (e: any) => e.details?.page === "payouts"
+    );
+    const missingExport = exportLog.body.entries.find(
+      (e: any) => e.details?.page === "nonexistent"
+    );
+    expect(payoutsExport.details).toEqual({ page: "payouts" });
+    expect(missingExport.details).toEqual({ page: "nonexistent" });
+
+    // Probe hidden page row action vs nonexistent row action.
+    await app.post("/page/run-action", auditor, {
+      page: "payouts",
+      action: "approve",
+      rowId: "row-1",
+      input: { code: "ok", secretField: "x" },
+      runId: "550e8400-e29b-41d4-a716-446655440010",
+    });
+    await app.post("/page/run-action", auditor, {
+      page: "nonexistent",
+      action: "approve",
+      rowId: "row-1",
+      input: { code: "ok", secretField: "x" },
+      runId: "550e8400-e29b-41d4-a716-446655440011",
+    });
+
+    const actionLog = await app.get("/audit-log", auditor, {
+      action: "page.run-action",
+    });
+    const payoutsAction = actionLog.body.entries.find(
+      (e: any) => e.details?.page === "payouts"
+    );
+    const missingAction = actionLog.body.entries.find(
+      (e: any) => e.details?.page === "nonexistent"
+    );
+    expect(payoutsAction.details).toEqual({
+      page: "payouts",
+      action: "approve",
+      rowId: "row-1",
+    });
+    expect(missingAction.details).toEqual({
+      page: "nonexistent",
+      action: "approve",
+      rowId: "row-1",
+    });
+  });
+
+  it("rejects filter definitions whose worst-case serialized JSON exceeds the request limit", () => {
+    expect(() =>
+      adminPanel({
+        pages: [
+          customPage({
+            id: "huge-filter",
+            label: "Huge Filter",
+            filters: {
+              a: { options: ["x".repeat(2000)] },
+              b: { options: ["y".repeat(2000)] },
+            },
+            load: () => ({ stats: [] }),
+          }),
+        ],
+      })
+    ).toThrow(/4000-character filter limit/);
+  });
+
+  it("preserves exact opaque rowId padding on row actions while rejecting whitespace-only IDs", async () => {
+    const receivedRowIds: string[] = [];
+    const app = await setup({
+      dashboard: {
+        pages: [
+          customPage({
+            id: "padded",
+            label: "Padded",
+            columns: { name: "Name" },
+            rowActions: [
+              pageRowAction({
+                id: "touch",
+                label: "Touch",
+                run: ({ rowId }) => {
+                  receivedRowIds.push(rowId);
+                  return { message: `Touched [${rowId}]` };
+                },
+              }),
+            ],
+            load: () => ({
+              rows: [{ rowId: " a ", name: "Alpha" }],
+              total: 1,
+            }),
+          }),
+        ],
+      },
+    });
+
+    const pageRes = await app.get("/page", app.admin, { id: "padded" });
+    expect(pageRes.status).toBe(200);
+    expect(pageRes.body.rowMeta).toEqual([{ id: " a ", actions: ["touch"] }]);
+
+    const runRes = await app.post("/page/run-action", app.admin, {
+      page: "padded",
+      action: "touch",
+      rowId: " a ",
+      input: {},
+      runId: "550e8400-e29b-41d4-a716-446655440020",
+    });
+    expect(runRes.status).toBe(200);
+    expect(receivedRowIds).toEqual([" a "]);
+
+    const blankRes = await app.post("/page/run-action", app.admin, {
+      page: "padded",
+      action: "touch",
+      rowId: "   ",
+      input: {},
+      runId: "550e8400-e29b-41d4-a716-446655440021",
+    });
+    expect(blankRes.status).toBe(400);
+    expect(receivedRowIds).toEqual([" a "]);
+  });
+
+  it("marks CSV export as truncated when a short page stops with more total rows remaining", async () => {
+    let calls = 0;
+    const app = await setup({
+      dashboard: {
+        pages: [
+          customPage({
+            id: "short-page",
+            label: "Short page",
+            export: true,
+            columns: { name: "Name" },
+            load: () => {
+              calls += 1;
+              return {
+                rows: Array.from({ length: 25 }, (_, i) => ({
+                  name: `Row ${i + 1}`,
+                })),
+                total: 10500,
+              };
+            },
+          }),
+        ],
+      },
+    });
+
+    const res = await app.get("/page/export", app.admin, { id: "short-page" });
+    expect(res.status).toBe(200);
+    expect(calls).toBe(1);
+    expect(res.body.rows).toBe(25);
+    expect(res.body.isTruncated).toBe(true);
   });
 });

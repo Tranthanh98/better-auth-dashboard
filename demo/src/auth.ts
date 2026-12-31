@@ -17,6 +17,7 @@ import {
   menuLink,
   organizationAction,
   organizationSection,
+  pageRowAction,
   userAction,
   userSection,
   type ActionResult,
@@ -273,6 +274,17 @@ function createAuthInstance(
             description: "Subscription charges and refunds across accounts.",
             roles: ["admin", "support"],
             search: "Search by customer, email or invoice",
+            filters: {
+              status: {
+                label: "Status",
+                options: ["Paid", "Refunded", "Failed"] as const,
+              },
+              plan: {
+                label: "Plan",
+                options: ["pro", "enterprise"] as const,
+              },
+            },
+            export: true,
             columns: {
               invoice: "Invoice",
               customer: "Customer",
@@ -281,18 +293,56 @@ function createAuthInstance(
               status: "Status",
               date: "Date",
             },
-            load: async ({ search, page, pageSize }): Promise<PageResult> => {
+            rowActions: [
+              pageRowAction({
+                id: "refund",
+                label: "Refund",
+                description: "Marks this charge as refunded.",
+                destructive: true,
+                roles: ["admin"],
+                fields: {
+                  reason: {
+                    type: ["duplicate", "requested", "billing-error"],
+                    label: "Reason",
+                    audit: true,
+                  },
+                },
+                run: async ({ rowId }): Promise<ActionResult> => {
+                  const target = payments.find((entry) => entry.id === rowId);
+                  if (!target) return { error: "Payment not found" };
+                  if (target.status !== "Paid") {
+                    return { error: "Only paid charges can be refunded" };
+                  }
+                  target.status = "Refunded";
+                  return {
+                    message: `Refunded ${formatCurrency(target.amount)} on ${target.invoice}`,
+                  };
+                },
+              }),
+            ],
+            load: async ({
+              search,
+              filters,
+              page,
+              pageSize,
+            }): Promise<PageResult> => {
               const query = search.toLowerCase();
-              const filtered = query
-                ? payments.filter(
-                    (entry) =>
-                      entry.userName.toLowerCase().includes(query) ||
-                      entry.userEmail.toLowerCase().includes(query) ||
-                      entry.invoice.toLowerCase().includes(query) ||
-                      entry.plan.toLowerCase().includes(query) ||
-                      entry.status.toLowerCase().includes(query)
-                  )
-                : payments;
+              const filtered = payments.filter((entry) => {
+                if (filters.status && entry.status !== filters.status) {
+                  return false;
+                }
+                if (filters.plan && entry.plan !== filters.plan) {
+                  return false;
+                }
+                if (!query) return true;
+                return (
+                  entry.userName.toLowerCase().includes(query) ||
+                  entry.userEmail.toLowerCase().includes(query) ||
+                  entry.invoice.toLowerCase().includes(query) ||
+                  entry.plan.toLowerCase().includes(query) ||
+                  entry.status.toLowerCase().includes(query)
+                );
+              });
 
               let paidRevenue = 0;
               let paidCount = 0;
@@ -319,6 +369,8 @@ function createAuthInstance(
                   { label: "Failed", value: failedCount },
                 ],
                 rows: slice.map((entry) => ({
+                  rowId: entry.id,
+                  rowActions: entry.status === "Paid" ? ["refund"] : [],
                   invoice: entry.invoice,
                   customer: { text: entry.userName, userId: entry.userId },
                   plan: entry.plan,

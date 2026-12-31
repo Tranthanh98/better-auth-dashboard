@@ -228,7 +228,35 @@ async function check(origin, server, name) {
         name: "owner",
       },
     ]);
+    assert.deepEqual(pageBody.rowMeta, [{ id: ownerId, actions: ["ping-row"] }]);
     assert.equal(pageBody.total, 1);
+
+    const exportRes = await get(
+      `/admin-dashboard/page/export?id=directory&filters=${encodeURIComponent(
+        JSON.stringify({ role: "user" })
+      )}`,
+      admin
+    );
+    assert.equal(exportRes.status, 200);
+    const exportBody = await exportRes.json();
+    assert.equal(exportBody.rows, 1);
+    assert.match(exportBody.csv, /^Email,Name\r\n"owner@example\.com","owner"$/);
+
+    const rowActionRes = await post(
+      "/admin-dashboard/page/run-action",
+      {
+        page: "directory",
+        action: "ping-row",
+        rowId: ownerId,
+        input: { note: "hi" },
+        runId: randomUUID(),
+      },
+      admin
+    );
+    assert.equal(rowActionRes.status, 200);
+    assert.deepEqual(await rowActionRes.json(), {
+      message: `${ownerId}: hi`,
+    });
   } else {
     assert.deepEqual(session.sections, {
       hasUser: false,
@@ -316,6 +344,9 @@ async function check(origin, server, name) {
       "organization.delete success",
       "organization.update success",
       "user.run-action success",
+      ...(name === "hono"
+        ? ["page.run-action success", "page.export success"]
+        : []),
       "user.become-first-admin success",
     ]
   );

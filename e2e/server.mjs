@@ -19,6 +19,7 @@ import {
   menuLink,
   organizationAction,
   organizationSection,
+  pageRowAction,
   userAction,
   userSection,
 } from "better-auth-panel/plugin";
@@ -35,6 +36,7 @@ const pageState = {
   delayPaymentsMs: 0,
   linkedUser: null,
   linkedOrg: null,
+  refundedIds: [],
 };
 const sectionState = {
   failFlaky: null,
@@ -359,6 +361,16 @@ const config = {
             description: "Recent payments and balances.",
             roles: ["admin", "support", "auditor"],
             search: "Search by customer",
+            filters: {
+              status: {
+                label: "Status",
+                options: [
+                  { value: "paid", label: "Paid" },
+                  { value: "refunded", label: "Refunded" },
+                ],
+              },
+            },
+            export: { roles: ["admin"] },
             columns: {
               customer: "Customer",
               amount: "Amount",
@@ -367,7 +379,38 @@ const config = {
               org: "Organization",
               receipt: "Receipt",
             },
-            load: async ({ search, page, pageSize }) => {
+            rowActions: [
+              pageRowAction({
+                id: "refund",
+                label: "Refund",
+                description: "Marks this payment as refunded.",
+                roles: ["admin"],
+                destructive: true,
+                fields: {
+                  reason: {
+                    type: ["duplicate", "requested"],
+                    label: "Reason",
+                    audit: true,
+                  },
+                },
+                run: async ({ rowId, input }) => {
+                  if (pageState.refundedIds.includes(rowId)) {
+                    return { error: "Already refunded" };
+                  }
+                  pageState.refundedIds.push(rowId);
+                  return { message: `Refunded ${rowId} (${input.reason})` };
+                },
+              }),
+              pageRowAction({
+                id: "flag",
+                label: "Flag",
+                roles: ["admin", "support"],
+                run: async ({ rowId }) => ({
+                  message: `Flagged ${rowId}`,
+                }),
+              }),
+            ],
+            load: async ({ search, filters, page, pageSize }) => {
               if (pageState.delayPaymentsMs > 0) {
                 await new Promise((resolve) =>
                   setTimeout(resolve, pageState.delayPaymentsMs)
@@ -384,7 +427,14 @@ const config = {
               const all = Array.from({ length: 30 }, (_, index) => {
                 const n = index + 1;
                 const isFirst = n === 1;
+                const id = `pay-${n}`;
+                const status =
+                  n % 5 === 0 || pageState.refundedIds.includes(id)
+                    ? "refunded"
+                    : "paid";
                 return {
+                  id,
+                  status,
                   name: isFirst
                     ? (pageState.linkedUser?.email ?? "alice-01@example.com")
                     : `customer-${String(n).padStart(2, "0")}@example.com`,
@@ -410,13 +460,16 @@ const config = {
                       : { text: "App", href: "/" },
                 };
               });
-              const filtered = search
-                ? all.filter(
-                    (row) =>
-                      row.name.toLowerCase().includes(search.toLowerCase()) ||
-                      row.note.toLowerCase().includes(search.toLowerCase())
-                  )
-                : all;
+              const filtered = all.filter((row) => {
+                if (filters.status && row.status !== filters.status) {
+                  return false;
+                }
+                if (!search) return true;
+                return (
+                  row.name.toLowerCase().includes(search.toLowerCase()) ||
+                  row.note.toLowerCase().includes(search.toLowerCase())
+                );
+              });
               const start = (page - 1) * pageSize;
               const slice = filtered.slice(start, start + pageSize);
               return {
@@ -426,6 +479,9 @@ const config = {
                   { label: "Active customers", value: 18 },
                 ],
                 rows: slice.map((item) => ({
+                  rowId: item.id,
+                  rowActions:
+                    item.status === "paid" ? ["refund", "flag"] : ["flag"],
                   customer: item.userId
                     ? { text: item.name, userId: item.userId }
                     : item.name,
