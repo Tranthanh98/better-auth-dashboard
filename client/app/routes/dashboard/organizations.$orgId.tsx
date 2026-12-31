@@ -156,6 +156,15 @@ function OrganizationDetail({
     }
   }, [lastTeamsPage, teamsPage]);
 
+  const lastInvitationsPage = invitations.data
+    ? Math.max(Math.ceil(invitations.data.total / PAGE_SIZE), 1)
+    : null;
+  useEffect(() => {
+    if (lastInvitationsPage && invitationsPage > lastInvitationsPage) {
+      setInvitationsPage(lastInvitationsPage);
+    }
+  }, [lastInvitationsPage, invitationsPage]);
+
   const refresh = () => {
     setHistoryVersion((version) => version + 1);
     return Promise.all([

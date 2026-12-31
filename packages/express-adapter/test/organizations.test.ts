@@ -270,6 +270,42 @@ describe("managing members", () => {
     ]);
   });
 
+  it.each(["demote", "remove"])("keeps an owner when two admins %s different owners at once", async (action) => {
+    const app = await setup();
+    const user = await app.signUp("user");
+    const members = [
+      await app.memberId(app.org.id, app.owner.id),
+      await app.addMember(app.org.id, user.id, "admin,owner"),
+    ];
+    const responses = await Promise.all(
+      members.map((memberId) =>
+        action === "demote"
+          ? app.post("/organization/update-member-role", app.admin, { organizationId: app.org.id, memberId, role: "member" })
+          : app.post("/organization/remove-member", app.admin, { organizationId: app.org.id, memberId })
+      )
+    );
+    const refused = responses.filter(({ body }) => body.code === "ORGANIZATION_NEEDS_OWNER");
+    expect(refused.length).toBeGreaterThan(0);
+    // A refused member keeps every role.
+    const rows = await app.query("select id, role from member where role like '%owner%'");
+    expect(rows).toHaveLength(refused.length);
+  });
+
+  it("restores the role when the other owner leaves during a hook", async () => {
+    let leave = async () => {};
+    const app = await setup({
+      organization: { organizationHooks: { beforeRemoveMember: () => leave() } },
+    });
+    const user = await app.signUp("user");
+    const other = await app.addMember(app.org.id, user.id, "admin,owner");
+    leave = async () => {
+      await app.query("update member set role = 'member' where id <> ?", other);
+    };
+    const response = await app.post("/organization/remove-member", app.admin, { organizationId: app.org.id, memberId: other });
+    expect(response.body.code).toBe("ORGANIZATION_NEEDS_OWNER");
+    expect(await app.query("select role from member where id = ?", other)).toEqual([{ role: "admin,owner" }]);
+  });
+
   it("frees team seats when a member is removed", async () => {
     const app = await setup({ organization: { teams: { enabled: true } } });
     const user = await app.signUp("user");

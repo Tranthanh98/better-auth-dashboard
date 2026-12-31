@@ -3,6 +3,7 @@ import {
   APIError,
   createAuthEndpoint,
   createAuthMiddleware,
+  getSessionFromCtx,
 } from "better-auth/api";
 import * as z from "zod";
 import {
@@ -95,6 +96,30 @@ const securityMiddleware = createAuthMiddleware(async (ctx) => {
   }
 });
 
+/**
+ * The admin plugin's `/admin/update-user` writes any field, so it could turn
+ * two-factor authentication off without the checks above, and would leave the
+ * secret and the trusted devices behind.
+ */
+export const twoFactorFieldGuard = createAuthMiddleware(async (ctx) => {
+  const data = ctx.body?.data;
+  if (
+    !data ||
+    typeof data !== "object" ||
+    !Object.hasOwn(data, "twoFactorEnabled") ||
+    !hasPlugin(ctx.context, "two-factor")
+  ) {
+    return;
+  }
+  // Trusted server code. The endpoint refuses requests without a session.
+  if (!(await getSessionFromCtx(ctx, { disableCookieCache: true }))) return;
+  throw new APIError("FORBIDDEN", {
+    code: "TWO_FACTOR_FIELD_PROTECTED",
+    message:
+      "Use /admin-dashboard/user/disable-two-factor to turn off two-factor authentication",
+  });
+});
+
 async function requireUser(context: AuthContext, userId: string) {
   const user = await context.internalAdapter.findUserById(userId);
   if (!user) {
@@ -114,14 +139,32 @@ function requirePlugin(context: AuthContext, id: string) {
   }
 }
 
+type StoreIdentifier = NonNullable<
+  AuthContext["options"]["verification"]
+>["storeIdentifier"];
+
+/** Follows how Better Auth picks the option for an identifier. */
+function hasHashedDevices(option: StoreIdentifier) {
+  if (!option) return false;
+  if (typeof option === "object" && "default" in option) {
+    const override = Object.entries(option.overrides ?? {}).find(([prefix]) =>
+      TRUSTED_DEVICE_PREFIX.startsWith(prefix)
+    );
+    return (override ? override[1] : option.default) !== "plain";
+  }
+  return option !== "plain";
+}
+
 /**
  * Better Auth keeps these when two-factor authentication is turned off. They
- * would then skip the second step when the user sets it up again.
+ * would then skip the second step when the user sets it up again. Returns false
+ * when the app stores them in a way that cannot be searched.
  */
 async function forgetTrustedDevices(context: AuthContext, userId: string) {
   const { secondaryStorage, verification } = context.options;
   // Then there is no table, and secondary storage cannot be searched.
-  if (secondaryStorage && !verification?.storeInDatabase) return;
+  if (secondaryStorage && !verification?.storeInDatabase) return false;
+  if (hasHashedDevices(verification?.storeIdentifier)) return false;
   await context.adapter.deleteMany({
     model: "verification",
     where: [
@@ -133,6 +176,7 @@ async function forgetTrustedDevices(context: AuthContext, userId: string) {
       },
     ],
   });
+  return true;
 }
 
 export function createUserSecurityEndpoints(
@@ -152,10 +196,17 @@ export function createUserSecurityEndpoints(
         await requireUser(ctx.context, userId);
         // In this order, a failure never locks the user out, and the admin can
         // try again.
-        await forgetTrustedDevices(ctx.context, userId);
+        const hasForgottenDevices = await forgetTrustedDevices(
+          ctx.context,
+          userId
+        );
         await internalAdapter.updateUser(userId, { twoFactorEnabled: false });
         await adapter.deleteMany({ model: "twoFactor", where: byUser(userId) });
-        return ctx.json({ success: true });
+        return ctx.json({
+          success: true,
+          /** The dashboard warns the admin when this is false. */
+          hasForgottenDevices,
+        });
       }
     ),
 

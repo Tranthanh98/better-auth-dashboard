@@ -123,6 +123,8 @@ userAction({
 });
 ```
 
+If the action changes a number, such as a balance, let the database add to it. Reading `user.credits` and writing back the sum loses one of two changes that happen at the same time. "Grant credits" in [`server/src/auth.ts`](../server/src/auth.ts) does both: it stores the `runId` and adds the credits in one transaction.
+
 ## Audit log
 
 When the [audit log](./audit-log.md) is on, every attempt is recorded as `user.run-action` or `organization.run-action` with the admin, target, action `id` and the names of filled-in fields.

@@ -29,33 +29,35 @@ export default function WorldMap({
         aria-label="World map of users by country. The list has the same numbers."
         className="block h-auto w-full"
       >
-        {map.countries.map(({ code, name, path }, index) => {
-          const count = getCount(code);
-          return (
+        <g transform={`scale(${1 / map.pathScale})`}>
+          {map.countries.map(({ code, name, path }, index) => {
+            const count = getCount(code);
+            return (
+              <path
+                key={name}
+                d={path}
+                data-country={code}
+                onPointerEnter={() => setHovered(index)}
+                className="stroke-background"
+                strokeWidth={0.6 * map.pathScale}
+                // The square root keeps small countries visible next to big ones.
+                style={{
+                  fill: count
+                    ? `color-mix(in srgb, var(--brand) ${Math.round(18 + 82 * Math.sqrt(count / highest))}%, var(--background))`
+                    : "var(--accent)",
+                }}
+              />
+            );
+          })}
+          {active && (
             <path
-              key={name}
-              d={path}
-              data-country={code}
-              onPointerEnter={() => setHovered(index)}
-              className="stroke-background"
-              strokeWidth={0.6}
-              // The square root keeps small countries visible next to big ones.
-              style={{
-                fill: count
-                  ? `color-mix(in srgb, var(--brand) ${Math.round(18 + 82 * Math.sqrt(count / highest))}%, var(--background))`
-                  : "var(--accent)",
-              }}
+              d={active.path}
+              className="stroke-foreground pointer-events-none fill-none"
+              strokeWidth={1.6 * map.pathScale}
+              strokeLinejoin="round"
             />
-          );
-        })}
-        {active && (
-          <path
-            d={active.path}
-            className="stroke-foreground pointer-events-none fill-none"
-            strokeWidth={1.6}
-            strokeLinejoin="round"
-          />
-        )}
+          )}
+        </g>
       </svg>
       {active && (
         <div

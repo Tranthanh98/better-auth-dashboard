@@ -89,3 +89,25 @@ test("admins cannot change their own sign-in security here", async ({ page, asAd
   await expect(security).toContainText("Passkeys");
   await expect(security.getByRole("button")).toHaveCount(0);
 });
+
+test("the admin is told when trusted devices cannot be removed", async ({ page, asAdmin, createUser }) => {
+  const user = await createUser("Lost");
+  // As in an app that keeps verification values only in secondary storage.
+  await page.route("**/admin-dashboard/user/summary*", async (route) => {
+    const response = await route.fetch();
+    const summary = await response.json();
+    summary.security.twoFactor.isEnabled = true;
+    await route.fulfill({ response, json: summary });
+  });
+  await page.route("**/admin-dashboard/user/disable-two-factor", (route) =>
+    route.fulfill({ json: { success: true, hasForgottenDevices: false } })
+  );
+  await asAdmin(`/users/${user.id}`);
+  const security = page.getByRole("region", { name: "Sign-in security" });
+  await security.getByRole("button", { name: "Turn off" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Turn off" }).click();
+  const warning = security.getByRole("status");
+  await expect(warning).toContainText("trusted devices");
+  await warning.getByRole("button", { name: "Dismiss" }).click();
+  await expect(warning).toBeHidden();
+});

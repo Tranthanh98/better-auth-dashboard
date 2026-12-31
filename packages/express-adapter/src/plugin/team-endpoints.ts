@@ -28,6 +28,7 @@ import {
   toTeam,
   toTeamMember,
 } from "./organization-store.js";
+import { findPage } from "./paging.js";
 
 const id = idSchema;
 const page = pageSchema;
@@ -53,7 +54,7 @@ export function createTeamEndpoints(
         await requireOrganization(ctx.context, organizationId);
         const where = [{ field: "organizationId", value: organizationId }];
         const [rows, total] = await Promise.all([
-          ctx.context.adapter.findMany<Team & Record<string, any>>({
+          findPage<Team & Record<string, any>>(ctx.context, {
             model: "team",
             where,
             limit,
@@ -115,7 +116,7 @@ export function createTeamEndpoints(
         await requireTeam(ctx.context, options, organizationId, teamId);
         const where = [{ field: "teamId", value: teamId }];
         const [members, total] = await Promise.all([
-          ctx.context.adapter.findMany<TeamMember>({
+          findPage<TeamMember>(ctx.context, {
             model: "teamMember",
             where,
             limit,
@@ -497,30 +498,33 @@ export function createTeamEndpoints(
             "User is not a member of the team"
           );
         }
+        // Databases without foreign keys keep team members of deleted users.
+        // Hooks expect a user, so they do not run for these.
         const targetUser =
           await ctx.context.internalAdapter.findUserById(userId);
-        if (!targetUser) {
-          throw badRequest("USER_NOT_FOUND", "User not found");
-        }
 
-        await hooks?.beforeRemoveTeamMember?.({
-          teamMember,
-          team,
-          user: targetUser,
-          organization,
-        });
+        if (targetUser) {
+          await hooks?.beforeRemoveTeamMember?.({
+            teamMember,
+            team,
+            user: targetUser,
+            organization,
+          });
+        }
         await orgAdapter.removeTeamMember({ teamId: team.id, userId });
         if (caller.user.id === userId && caller.activeTeamId === team.id) {
           await ctx.context.internalAdapter.updateSession(caller.sessionToken, {
             activeTeamId: null,
           });
         }
-        await hooks?.afterRemoveTeamMember?.({
-          teamMember,
-          team,
-          user: targetUser,
-          organization,
-        });
+        if (targetUser) {
+          await hooks?.afterRemoveTeamMember?.({
+            teamMember,
+            team,
+            user: targetUser,
+            organization,
+          });
+        }
         return ctx.json({ success: true });
       }
     ),

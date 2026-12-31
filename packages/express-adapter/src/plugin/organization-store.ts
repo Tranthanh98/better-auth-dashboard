@@ -305,6 +305,34 @@ export async function assertAnotherOwner(
   );
 }
 
+/**
+ * Takes the owner role from a member. Two admins can do this to different
+ * owners at the same moment, so it checks again after the write and restores
+ * the role if nobody else has it. This also works without transactions, which
+ * several adapters do not use by default.
+ */
+export async function replaceOwnerRole(
+  context: AuthContext,
+  options: OrganizationOptions,
+  member: Member,
+  role: string
+) {
+  const setRole = (value: string) =>
+    context.adapter.update<Member>({
+      model: "member",
+      where: [{ field: "id", value: member.id }],
+      update: { role: value },
+    });
+  const updated = await setRole(role);
+  try {
+    await assertAnotherOwner(context, options, member);
+  } catch (error) {
+    await setRole(member.role);
+    throw error;
+  }
+  return updated;
+}
+
 export async function resolveRoles(
   context: AuthContext,
   options: OrganizationOptions,

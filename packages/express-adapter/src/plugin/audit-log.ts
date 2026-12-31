@@ -23,6 +23,7 @@ import { createUnless } from "./create-unless.js";
 import { exportLimits, toCsv } from "./csv.js";
 import { auditActions, type AuditDescription } from "./audit-actions.js";
 import type { ActionRegistry } from "./actions.js";
+import { findPage } from "./paging.js";
 
 const MODEL = "adminAuditLog";
 const DAY = 24 * 60 * 60 * 1000;
@@ -584,7 +585,7 @@ export function createAuditLogEndpoints(
         const { limit, offset, ...query } = ctx.query;
         const where = createFilter(query, config);
         const [entries, total] = await Promise.all([
-          ctx.context.adapter.findMany<AuditLogEntry>({
+          findPage<AuditLogEntry>(ctx.context, {
             model: MODEL,
             where,
             limit,

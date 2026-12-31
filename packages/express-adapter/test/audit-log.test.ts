@@ -154,6 +154,16 @@ describe("recording", () => {
     expect(stored).not.toContain(session.token);
   });
 
+  it("records the role of a new user wherever it was sent", async () => {
+    const app = await setupLog();
+    const send = (name: string, data: object) =>
+      call(app, "/admin/create-user", app.admin, { email: `${name}@example.com`, name, password: SECRET, ...data });
+    expect((await send("one", { role: "admin" })).status).toBe(200);
+    expect((await send("two", { data: { role: "admin" } })).body.user.role).toBe("admin");
+    const { entries } = (await app.get("/audit-log", app.admin)).body;
+    expect(entries.map((entry: any) => entry.details)).toEqual([{ role: "admin" }, { role: "admin" }]);
+  });
+
   it("records organization actions", async () => {
     const app = await setupLog();
     const user = await app.signUp("user");

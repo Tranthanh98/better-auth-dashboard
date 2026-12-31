@@ -194,7 +194,8 @@ export const auditActions: Record<string, AuditAction> = {
     name: "user.create",
     describe: ({ body }) => ({
       target: { type: "user", id: null, label: body.email },
-      details: { role: toRole(body.role) },
+      // Better Auth accepts the role in both places.
+      details: { role: toRole(body.role ?? (body.data as Row | undefined)?.role) },
     }),
     describeResult: (result) => ({
       target: {

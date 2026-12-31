@@ -11,5 +11,10 @@ export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("./app", import.meta.url)) },
   },
-  build: { modulePreload: { polyfill: false } },
+  // Terser takes a few seconds longer than esbuild and saves about 4%.
+  build: {
+    modulePreload: { polyfill: false },
+    minify: "terser",
+    terserOptions: { compress: { passes: 2 } },
+  },
 });

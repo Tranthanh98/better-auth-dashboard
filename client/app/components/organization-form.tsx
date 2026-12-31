@@ -143,7 +143,8 @@ export function OrganizationForm({
             {(control) => (
               <Input
                 {...control}
-                type="url"
+                // Not type="url": apps can also store a path like /logo.png.
+                inputMode="url"
                 value={form.logo}
                 onChange={(event) =>
                   setForm({ ...form, logo: event.target.value })

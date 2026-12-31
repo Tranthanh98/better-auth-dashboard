@@ -15,6 +15,7 @@ import {
   getCustomFieldDefinitions,
   getCustomFieldValues,
 } from "./custom-fields.js";
+import { findPage } from "./paging.js";
 import { getUserSecurity } from "./user-security.js";
 import { createUserFilter, USER_STATUSES } from "./user-filter.js";
 
@@ -87,7 +88,7 @@ export function createUserEndpoints(
         const where = await createUserFilter(ctx.context, search, status);
         if (!where) return ctx.json({ users: [], total: 0, limit, offset });
         const [users, total] = await Promise.all([
-          ctx.context.adapter.findMany<UserRow>({
+          findPage<UserRow>(ctx.context, {
             model: "user",
             where,
             limit,

@@ -81,6 +81,48 @@ test("editing the name keeps a slug in another format", async ({
   await expect(page.getByText(slug, { exact: true })).toBeVisible();
 });
 
+test("an organization with a relative logo can be edited", async ({ page, id, asAdmin, createUser, createOrganization }) => {
+  const organization = await createOrganization("Logo", await createUser("Olivia"));
+  await asAdmin(`/organizations/${organization.id}/edit`);
+  await page.getByLabel("Logo URL").fill("/uploads/acme.png");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("heading", { name: `Logo ${id}` })).toBeVisible();
+
+  await page.getByRole("link", { name: "Edit" }).click();
+  await expect(page.getByLabel("Logo URL")).toHaveValue("/uploads/acme.png");
+  await page.getByLabel("Name").fill(`Renamed ${id}`);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("heading", { name: `Renamed ${id}` })).toBeVisible();
+});
+
+test("canceling the last invitation of a page goes back to the previous one", async ({
+  page,
+  id,
+  asAdmin,
+  createUser,
+  createOrganization,
+}) => {
+  const organization = await createOrganization("Invites", await createUser("Olivia"));
+  await asAdmin(`/organizations/${organization.id}`);
+  const invitations = page.getByRole("region", { name: "Pending invitations" });
+  await expect(invitations).toContainText("No pending invitations");
+  const { origin } = new URL(page.url());
+  for (let index = 0; index < 21; index++) {
+    const response = await page.request.post("/api/auth/admin-dashboard/organization/invite", {
+      headers: { origin },
+      data: { organizationId: organization.id, email: `guest-${index}-${id}@example.com`, role: "member" },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+  }
+  await page.reload();
+  const cancel = invitations.getByRole("button", { name: "Cancel invitation" });
+  await expect(cancel).toHaveCount(20);
+  await invitations.getByRole("button", { name: "Next" }).click();
+  await expect(cancel).toHaveCount(1);
+  await cancel.click();
+  await expect(cancel).toHaveCount(20);
+});
+
 test("only a taken slug blocks the form", async ({ page, id, asAdmin, createUser, createOrganization }) => {
   await createOrganization("Taken", await createUser("Olivia"));
   await asAdmin("/organizations/new");
