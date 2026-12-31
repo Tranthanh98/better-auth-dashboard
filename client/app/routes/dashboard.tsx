@@ -1,6 +1,6 @@
-import { LogOut, Search } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet } from "react-router";
+import { ExternalLink, LogOut, Search } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { Avatar } from "@/components/avatar";
 import { QuickSearch } from "@/components/quick-search";
 import { RequireAdmin } from "@/components/require-admin";
@@ -18,6 +18,7 @@ import { useAccess, useAuth } from "../contexts/auth-context";
 import { config } from "../lib/config";
 import { getErrorMessage } from "../lib/hooks";
 import { setMode, useMode, type Mode } from "../lib/theme";
+import { isExternalHref } from "../lib/utils";
 
 const isApple = /Mac|iPhone|iPad/.test(navigator.userAgent);
 
@@ -112,15 +113,42 @@ function AccountMenu() {
   );
 }
 
+const NAV_LINK_CLASS =
+  "text-muted-foreground hover:text-foreground aria-[current=page]:border-brand aria-[current=page]:text-foreground flex h-11 items-center gap-1 border-b-2 border-transparent px-2.5 whitespace-nowrap focus-visible:-outline-offset-2 aria-[current=page]:font-medium";
+
 function DashboardShell() {
-  const { canViewAuditLog, isImpersonated } = useAccess();
+  const { canViewAuditLog, isImpersonated, pages: customPages } = useAccess();
   const [isSearching, setIsSearching] = useState(false);
-  const pages = [
+  const { pathname } = useLocation();
+  const navRef = useRef<HTMLElement>(null);
+  const builtInPages = [
     { name: "Overview", href: "/" },
     { name: "Users", href: "/users" },
     { name: "Organizations", href: "/organizations" },
     ...(canViewAuditLog ? [{ name: "Audit log", href: "/audit-log" }] : []),
   ];
+  const searchablePages = [
+    ...builtInPages,
+    ...customPages
+      .filter((entry) => entry.kind === "page")
+      .map((entry) => ({
+        name: entry.label,
+        href: `/pages/${encodeURIComponent(entry.id)}`,
+      })),
+  ];
+
+  // On small screens the open tab can be outside the visible part of the menu.
+  useEffect(() => {
+    const nav = navRef.current;
+    const tab = nav?.querySelector("[aria-current=page]");
+    if (!nav || !tab) return;
+    const outer = nav.getBoundingClientRect();
+    const inner = tab.getBoundingClientRect();
+    if (inner.left < outer.left || inner.right > outer.right) {
+      nav.scrollLeft +=
+        inner.left - outer.left - (outer.width - inner.width) / 2;
+    }
+  }, [pathname]);
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
@@ -162,26 +190,60 @@ function DashboardShell() {
           <AccountMenu />
         </div>
         <nav
+          ref={navRef}
           aria-label="Main"
           className="mx-auto flex max-w-[90rem] overflow-x-auto px-1.5 pt-1 sm:px-3.5"
         >
-          {pages.map((page) => (
+          {builtInPages.map((page) => (
             <NavLink
               key={page.href}
               to={page.href}
               end={page.href === "/"}
-              className="text-muted-foreground hover:text-foreground aria-[current=page]:border-brand aria-[current=page]:text-foreground flex h-11 items-center border-b-2 border-transparent px-2.5 whitespace-nowrap focus-visible:-outline-offset-2 aria-[current=page]:font-medium"
+              className={NAV_LINK_CLASS}
             >
               {page.name}
             </NavLink>
           ))}
+          {customPages.map((entry, index) => {
+            if (entry.kind === "page") {
+              return (
+                <NavLink
+                  key={`page:${entry.id}`}
+                  to={`/pages/${encodeURIComponent(entry.id)}`}
+                  className={NAV_LINK_CLASS}
+                >
+                  {entry.label}
+                </NavLink>
+              );
+            }
+            const isExternal = isExternalHref(entry.href);
+            return (
+              <a
+                key={`link:${index}:${entry.href}`}
+                href={entry.href}
+                {...(isExternal && {
+                  target: "_blank",
+                  rel: "noopener noreferrer",
+                })}
+                className={NAV_LINK_CLASS}
+              >
+                {entry.label}
+                {isExternal && (
+                  <ExternalLink aria-hidden className="size-3.5 opacity-60" />
+                )}
+              </a>
+            );
+          })}
         </nav>
       </header>
       <main className="mx-auto max-w-[90rem] px-4 py-6 sm:px-6">
         <Outlet />
       </main>
       {isSearching && (
-        <QuickSearch pages={pages} onClose={() => setIsSearching(false)} />
+        <QuickSearch
+          pages={searchablePages}
+          onClose={() => setIsSearching(false)}
+        />
       )}
     </>
   );

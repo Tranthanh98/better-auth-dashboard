@@ -115,12 +115,13 @@ export interface AccessRoles {
   managerRoles: string[];
   viewerRoles: string[];
   actionRoles: ActionPowerRule[];
+  pageRoles?: ActionPowerRule[];
 }
 
 /** Permissions of roles, and what they allow in the dashboard. */
 export function getRolePowers(
   context: AuthContext,
-  { managerRoles, viewerRoles, actionRoles }: AccessRoles,
+  { managerRoles, viewerRoles, actionRoles, pageRoles }: AccessRoles,
   roles: string[]
 ): Powers {
   const options = getPluginOptions<AdminPluginOptions>(context, "admin");
@@ -140,6 +141,9 @@ export function getRolePowers(
     if (hasRole(managerRoles)) powers.add("dashboard:manage-organizations");
     if (hasRole(viewerRoles)) powers.add("dashboard:view-audit-log");
     for (const { power, roles: allowed } of actionRoles) {
+      if (hasRole(allowed)) powers.add(power);
+    }
+    for (const { power, roles: allowed } of pageRoles ?? []) {
       if (hasRole(allowed)) powers.add(power);
     }
   }

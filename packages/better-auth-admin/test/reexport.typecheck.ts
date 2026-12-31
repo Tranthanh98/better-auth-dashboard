@@ -8,6 +8,8 @@ import defaultExport, {
 import {
   adminDashboard,
   adminPanel,
+  customPage,
+  menuLink,
   organizationAction,
   userAction,
   type ActionResult,
@@ -15,6 +17,7 @@ import {
   type AdminDashboardPlugin,
   type AdminPanelOptions,
   type AdminPanelPlugin,
+  type PageResult,
 } from "better-auth-admin/plugin";
 
 type Equal<A, B> =
@@ -64,6 +67,19 @@ const options: AdminDashboardOptions = {
         return { message: org.name };
       },
     }),
+  ],
+  pages: [
+    customPage({
+      id: "payments",
+      label: "Payments",
+      columns: { customer: "Customer", amount: "Amount" },
+      load: async ({ page, pageSize }): Promise<PageResult> => ({
+        stats: [{ label: "Page", value: page }],
+        rows: [{ customer: "Alice", amount: pageSize }],
+        total: 1,
+      }),
+    }),
+    menuLink({ label: "Stripe", href: "https://dashboard.stripe.com" }),
   ],
 };
 

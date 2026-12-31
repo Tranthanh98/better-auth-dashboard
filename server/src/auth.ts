@@ -10,10 +10,14 @@ import {
 } from "better-auth/plugins/admin/access";
 import {
   adminPanel,
+  customPage,
+  menuLink,
   organizationAction,
   userAction,
   type ActionResult,
+  type PageResult,
 } from "better-auth-panel/plugin";
+import { desc, ilike, or, sql } from "drizzle-orm";
 import { db, schema } from "./db/index.js";
 
 const ac = createAccessControl(defaultStatements);
@@ -145,6 +149,77 @@ export const auth = betterAuth({
             });
             return { message: `Reset ${org.name} to 5 seats` };
           },
+        }),
+      ],
+      pages: [
+        customPage({
+          id: "credits",
+          label: "Credits",
+          description: "Credit balances for all users.",
+          roles: ["admin", "support"],
+          search: "Search by name or email",
+          columns: {
+            user: "User",
+            plan: "Plan",
+            credits: "Credits",
+            joined: "Joined",
+          },
+          load: async ({ search, page, pageSize }): Promise<PageResult> => {
+            const pattern = search
+              ? `%${search.replace(/[\\%_]/g, "\\$&")}%`
+              : null;
+            const filter = pattern
+              ? or(
+                  ilike(schema.user.name, pattern),
+                  ilike(schema.user.email, pattern)
+                )
+              : undefined;
+            const [users, [summary]] = await Promise.all([
+              db
+                .select({
+                  id: schema.user.id,
+                  name: schema.user.name,
+                  email: schema.user.email,
+                  plan: schema.user.plan,
+                  credits: schema.user.credits,
+                  createdAt: schema.user.createdAt,
+                })
+                .from(schema.user)
+                .where(filter)
+                .orderBy(desc(schema.user.credits), desc(schema.user.createdAt))
+                .limit(pageSize)
+                .offset((page - 1) * pageSize),
+              db
+                .select({
+                  total: sql<number>`count(*)::int`,
+                  totalCredits: sql<number>`coalesce(sum(${schema.user.credits}), 0)::int`,
+                  withCredits: sql<number>`count(*) filter (where ${schema.user.credits} > 0)::int`,
+                })
+                .from(schema.user)
+                .where(filter),
+            ]);
+            return {
+              stats: [
+                { label: "Total credits", value: summary?.totalCredits ?? 0 },
+                {
+                  label: "Users with credits",
+                  value: summary?.withCredits ?? 0,
+                },
+              ],
+              rows: users.map((u) => ({
+                user: { text: u.name || u.email, userId: u.id },
+                plan: u.plan ?? "free",
+                credits: u.credits ?? 0,
+                joined: u.createdAt,
+              })),
+              total: summary?.total ?? 0,
+            };
+          },
+        }),
+        menuLink({
+          label: "Better Auth docs",
+          href: "https://better-auth.com/docs",
+          roles: ["admin", "support"],
         }),
       ],
       auditLog: { accountEvents: true },

@@ -47,6 +47,52 @@ export interface CustomAction {
   fields: CustomActionField[];
 }
 
+export interface CustomPageColumn {
+  key: string;
+  label: string;
+}
+
+export type MenuEntry =
+  | {
+      kind: "page";
+      id: string;
+      label: string;
+      description: string | null;
+      search: string | null;
+      columns: CustomPageColumn[];
+    }
+  | {
+      kind: "link";
+      label: string;
+      href: string;
+    };
+
+export type CustomPageEntry = Extract<MenuEntry, { kind: "page" }>;
+
+export interface CustomPageStat {
+  label: string;
+  value: string | number;
+}
+
+export type CustomPageCell =
+  | string
+  | number
+  | boolean
+  | null
+  | { type: "date"; value: string }
+  | { type: "user"; text: string; userId: string }
+  | { type: "organization"; text: string; organizationId: string }
+  | { type: "link"; text: string; href: string };
+
+export interface CustomPageData {
+  id: string;
+  stats: CustomPageStat[];
+  rows: Record<string, CustomPageCell>[];
+  total: number | null;
+  page: number;
+  pageSize: number;
+}
+
 export interface Access {
   user: Pick<User, "id" | "name" | "email" | "image" | "role">;
   canListUsers: boolean;
@@ -79,6 +125,7 @@ export interface Access {
     hasUser: boolean;
     hasOrganization: boolean;
   };
+  pages: MenuEntry[];
   /**
    * False when the server lacks the adminPanel() plugin. That only happens
    * with the deprecated Express adapter or a standalone build.
@@ -374,16 +421,18 @@ function post<T>(path: string, body: object, options?: FetchOptions) {
 export async function fetchAccess(): Promise<Access | null> {
   try {
     const session = await get<
-      Omit<Access, "hasPlugin" | "actions"> & {
+      Omit<Access, "hasPlugin" | "actions" | "pages"> & {
         actions?: { hasUser?: boolean; hasOrganization?: boolean };
+        pages?: MenuEntry[];
       }
-    >("/session");
+    >("/session", {}, plainJson);
     return {
       ...session,
       actions: {
         hasUser: Boolean(session.actions?.hasUser),
         hasOrganization: Boolean(session.actions?.hasOrganization),
       },
+      pages: Array.isArray(session.pages) ? session.pages : [],
       hasPlugin: true,
     };
   } catch (error) {
@@ -412,6 +461,7 @@ export async function fetchAccess(): Promise<Access | null> {
     organizations: null,
     customFields: { user: [], organization: [], member: [], team: [] },
     actions: { hasUser: false, hasOrganization: false },
+    pages: [],
     hasPlugin: false,
   };
 }
@@ -654,6 +704,11 @@ export const organizations = {
       userId,
     }),
 };
+
+export const fetchCustomPage = (
+  id: string,
+  query: { search?: string; page?: number } = {}
+) => get<CustomPageData>("/page", { id, ...query }, plainJson);
 
 export const auditLog = {
   list: (query: AuditLogQuery & Page) =>

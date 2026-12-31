@@ -22,6 +22,7 @@ adminPanel({
 | `analytics` | `false` | Counts sign-ins, active users and countries. See [Analytics](./analytics.md). |
 | `editableFields` | none | Additional fields with `input: false` that admins may change. See [Additional fields](#additional-fields). |
 | `actions` | none | Custom actions on users and organizations, made with `userAction()` and `organizationAction()`. See [Custom actions](./actions.md). |
+| `pages` | none | Custom pages and menu links, made with `customPage()` and `menuLink()`. See [Custom pages](./pages.md). |
 
 Set `loginUrl` if your admins use social login, passkeys or two-factor authentication. The built-in form only supports email and password.
 

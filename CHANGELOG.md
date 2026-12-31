@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Custom pages and menu links with the `pages` option and the `customPage()` and `menuLink()` helpers: figures, searchable and paginated tables, links to users, organizations and external or app addresses, per-page `roles` with higher-role protection, and server-side result checking.
+
 ## 0.5.0 (2026-12-30)
 
 ### Added

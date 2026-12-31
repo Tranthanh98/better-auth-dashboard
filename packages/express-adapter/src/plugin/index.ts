@@ -61,6 +61,26 @@ import { createFirstAdminEndpoints, SETUP_PATH } from "./first-admin.js";
 import { createOrganizationEndpoints } from "./organization-endpoints.js";
 import { getCreatorRole } from "./organization-store.js";
 import { createOverviewEndpoints } from "./overview.js";
+import {
+  createPageEndpoints,
+  createPageRegistry,
+  customPage,
+  menuLink,
+  validatePagesContext,
+  type CustomPageDefinition,
+  type CustomPageOptions,
+  type MenuLinkDefinition,
+  type MenuLinkOptions,
+  type PageAdmin,
+  type PageCell,
+  type PageCellLink,
+  type PageColumns,
+  type PageDefinition,
+  type PageLoadContext,
+  type PageResult,
+  type PageRow,
+  type PageStat,
+} from "./pages.js";
 import { createRequestTracker } from "./request-tracker.js";
 import { createRoleGuard, guardedActions } from "./role-guard.js";
 import { createTeamEndpoints } from "./team-endpoints.js";
@@ -126,9 +146,14 @@ export interface AdminPanelOptions {
    * `userAction()` and `organizationAction()`.
    */
   actions?: ActionDefinition[];
+  /**
+   * Custom pages and links shown in the menu. Create them with `customPage()`
+   * and `menuLink()`.
+   */
+  pages?: PageDefinition[];
 }
 
-export { organizationAction, userAction };
+export { customPage, menuLink, organizationAction, userAction };
 export type {
   ActionAdmin,
   ActionDefinition,
@@ -140,11 +165,24 @@ export type {
   ActionUser,
   AnalyticsOptions,
   AuditLogOptions,
+  CustomPageDefinition,
+  CustomPageOptions,
   EditableFieldsOptions,
   InferActionInput,
+  MenuLinkDefinition,
+  MenuLinkOptions,
   OrganizationActionAvailabilityContext,
   OrganizationActionContext,
   OrganizationActionOptions,
+  PageAdmin,
+  PageCell,
+  PageCellLink,
+  PageColumns,
+  PageDefinition,
+  PageLoadContext,
+  PageResult,
+  PageRow,
+  PageStat,
   ThemeOptions,
   UserActionAvailabilityContext,
   UserActionContext,
@@ -200,6 +238,7 @@ export const adminPanel = (
   validateEditableFieldsOption(options.editableFields);
   const editableFields = options.editableFields;
   const actionRegistry = createActionRegistry(options.actions);
+  const pageRegistry = createPageRegistry(options.pages);
   const managerRoles = options.organizationManagerRoles ?? ["admin"];
   const auditLog = resolveAuditLogOptions(options.auditLog);
   const analytics = resolveAnalyticsOptions(options.analytics);
@@ -207,6 +246,7 @@ export const adminPanel = (
     managerRoles: managerRoles.map((role) => role.trim()),
     viewerRoles: auditLog?.viewerRoles ?? [],
     actionRoles: actionRegistry.getPowerRules(),
+    pageRoles: pageRegistry.getPowerRules(),
   };
   const access = createAccessMiddleware(roles);
   const protectHigherRoles = options.protectHigherRoles ?? true;
@@ -257,6 +297,7 @@ export const adminPanel = (
       }
       validateEditableFields(context, editableFields);
       validateActionsContext(context, actionRegistry);
+      validatePagesContext(context, pageRegistry);
       attachMiddleware(
         context,
         ["admin", "organization", "admin-dashboard"],
@@ -346,6 +387,7 @@ export const adminPanel = (
                 Boolean(organization) &&
                 actionRegistry.hasAllowed(powers, "organization"),
             },
+            pages: pageRegistry.getVisibleMenu(ctx.context, ctx.context.access),
           });
         }
       ),
@@ -353,6 +395,7 @@ export const adminPanel = (
         protectHigherRoles,
         roles,
       }),
+      ...createPageEndpoints(access, pageRegistry),
       ...createFirstAdminEndpoints({
         isEnabled: options.firstAdminSetup ?? true,
         recorder,

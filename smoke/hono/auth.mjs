@@ -1,6 +1,11 @@
 import { betterAuth } from "better-auth";
 import { admin, organization } from "better-auth/plugins";
-import { adminPanel, userAction } from "better-auth-panel/plugin";
+import {
+  adminPanel,
+  customPage,
+  menuLink,
+  userAction,
+} from "better-auth-panel/plugin";
 import pg from "pg";
 
 // run.mjs sets DATABASE_URL, BETTER_AUTH_URL and BETTER_AUTH_SECRET.
@@ -22,6 +27,45 @@ export const auth = betterAuth({
             message: `${user.email}: ${input.note}`,
           }),
         }),
+      ],
+      pages: [
+        customPage({
+          id: "directory",
+          label: "Directory",
+          search: true,
+          columns: { email: "Email", name: "Name" },
+          load: async ({ search, page, pageSize, context }) => {
+            const where = search
+              ? [
+                  {
+                    field: "email",
+                    operator: "contains",
+                    value: search,
+                    mode: "insensitive",
+                  },
+                ]
+              : [];
+            const [users, total] = await Promise.all([
+              context.adapter.findMany({
+                model: "user",
+                where,
+                limit: pageSize,
+                offset: (page - 1) * pageSize,
+                sortBy: { field: "email", direction: "asc" },
+              }),
+              context.adapter.count({ model: "user", where }),
+            ]);
+            return {
+              stats: [{ label: "Matched users", value: total }],
+              rows: users.map((user) => ({
+                email: { text: user.email, userId: user.id },
+                name: user.name,
+              })),
+              total,
+            };
+          },
+        }),
+        menuLink({ label: "App home", href: "/" }),
       ],
     }),
   ],

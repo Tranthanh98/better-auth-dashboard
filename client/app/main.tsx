@@ -14,6 +14,7 @@ import EditOrganizationPage from "./routes/dashboard/organizations.$orgId.edit";
 import TeamDetailPage from "./routes/dashboard/organizations.$orgId.teams.$teamId";
 import OrganizationsListPage from "./routes/dashboard/organizations.index";
 import CreateOrganizationPage from "./routes/dashboard/organizations.new";
+import CustomPage from "./routes/dashboard/pages.$pageId";
 import UserDetailPage from "./routes/dashboard/users.$userId";
 import UsersListPage from "./routes/dashboard/users.index";
 import CreateUserPage from "./routes/dashboard/users.new";
@@ -69,6 +70,7 @@ const router = createBrowserRouter(
               element: <TeamDetailPage />,
             },
             { path: "audit-log", element: <AuditLogPage /> },
+            { path: "pages/:pageId", element: <CustomPage /> },
             { path: "*", element: <NotFoundPage /> },
           ],
         },

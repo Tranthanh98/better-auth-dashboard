@@ -116,7 +116,7 @@ async function waitForCode(server) {
   throw new Error("The log has no code for the first admin");
 }
 
-async function check(origin, server) {
+async function check(origin, server, name) {
   const api = `${origin}/api/auth`;
   const get = (path, cookie = "") => fetch(api + path, { headers: { cookie } });
   const post = (path, body, cookie = "") =>
@@ -166,6 +166,43 @@ async function check(origin, server) {
 
   const session = await (await get("/admin-dashboard/session", admin)).json();
   assert.deepEqual(session.actions, { hasUser: true, hasOrganization: false });
+  if (name === "hono") {
+    assert.deepEqual(
+      session.pages.map((entry) =>
+        entry.kind === "page"
+          ? { kind: "page", id: entry.id, label: entry.label }
+          : entry
+      ),
+      [
+        { kind: "page", id: "directory", label: "Directory" },
+        { kind: "link", label: "App home", href: "/" },
+      ]
+    );
+    assert.equal(
+      (await get("/admin-dashboard/page?id=directory", owner)).status,
+      403
+    );
+    const pageRes = await get(
+      "/admin-dashboard/page?id=directory&search=owner&page=1",
+      admin
+    );
+    assert.equal(pageRes.status, 200);
+    const pageBody = await pageRes.json();
+    assert.deepEqual(pageBody.stats, [{ label: "Matched users", value: 1 }]);
+    assert.deepEqual(pageBody.rows, [
+      {
+        email: { type: "user", text: "owner@example.com", userId: ownerId },
+        name: "owner",
+      },
+    ]);
+    assert.equal(pageBody.total, 1);
+  } else {
+    assert.deepEqual(session.pages, []);
+    assert.equal(
+      (await get("/admin-dashboard/page?id=directory", admin)).status,
+      404
+    );
+  }
   const actionsRes = await (
     await get(
       `/admin-dashboard/user/actions?userId=${encodeURIComponent(ownerId)}`,
@@ -342,7 +379,7 @@ async function testApp(name, workDir, { panelTarball, legacyTarball }) {
     server = start(dir, env);
     await waitUntilReady(`${origin}/api/auth/dashboard`, server);
     try {
-      await check(origin, server);
+      await check(origin, server, name);
     } catch (error) {
       error.message += `\nServer output:\n${server.output()}`;
       throw error;

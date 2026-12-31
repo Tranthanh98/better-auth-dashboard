@@ -7,6 +7,8 @@ import defaultBetterAuthAdmin, { betterAuthAdmin } from "better-auth-admin";
 import {
   adminDashboard,
   adminPanel,
+  customPage,
+  menuLink,
   organizationAction,
   userAction,
 } from "better-auth-admin/plugin";
@@ -31,6 +33,8 @@ describe("better-auth-admin compatibility package", () => {
     expect(defaultBetterAuthAdmin).toBe(betterAuthAdmin);
     expect(typeof userAction).toBe("function");
     expect(typeof organizationAction).toBe("function");
+    expect(typeof customPage).toBe("function");
+    expect(typeof menuLink).toBe("function");
   });
 
   it("works from CommonJS require() for both root and ./plugin", () => {
@@ -39,6 +43,8 @@ describe("better-auth-admin compatibility package", () => {
     expect(cjsRoot.betterAuthAdmin).toBe(cjsRoot.default);
     expect(cjsPlugin.adminDashboard).toBe(cjsPlugin.adminPanel);
     expect(typeof cjsPlugin.userAction).toBe("function");
+    expect(typeof cjsPlugin.customPage).toBe("function");
+    expect(typeof cjsPlugin.menuLink).toBe("function");
   });
 
   it("runs a Better Auth app with adminDashboard() from better-auth-admin/plugin", async () => {

@@ -15,6 +15,8 @@ import {
 } from "better-auth/plugins/admin/access";
 import {
   adminPanel,
+  customPage,
+  menuLink,
   organizationAction,
   userAction,
 } from "better-auth-panel/plugin";
@@ -23,7 +25,14 @@ import Database from "better-sqlite3";
 const port = Number(process.env.PORT);
 const withCustomFields = process.env.CUSTOM_FIELDS === "1";
 const withCustomActions = process.env.CUSTOM_ACTIONS === "1";
+const withCustomPages = process.env.CUSTOM_PAGES === "1";
 const actionRuns = [];
+const pageState = {
+  failOnce: null,
+  delayPaymentsMs: 0,
+  linkedUser: null,
+  linkedOrg: null,
+};
 const db = new Database(":memory:");
 const ac = createAccessControl(defaultStatements);
 const roles = {
@@ -32,6 +41,9 @@ const roles = {
   support: ac.newRole({
     user: ["list", "get", "update", "ban"],
     session: ["list"],
+  }),
+  ...(withCustomPages && {
+    auditor: ac.newRole({ user: [], session: [] }),
   }),
 };
 /** What a developer would see in the terminal. */
@@ -82,7 +94,13 @@ const config = {
     },
   },
   plugins: [
-    admin({ ac, roles, adminRoles: ["admin", "support"] }),
+    admin({
+      ac,
+      roles,
+      adminRoles: withCustomPages
+        ? ["admin", "support", "auditor"]
+        : ["admin", "support"],
+    }),
     organization(
       withCustomFields
         ? {
@@ -325,6 +343,159 @@ const config = {
           }),
         ],
       }),
+      ...(withCustomPages && {
+        pages: [
+          customPage({
+            id: "payments",
+            label: "Payments",
+            description: "Recent payments and balances.",
+            roles: ["admin", "support", "auditor"],
+            search: "Search by customer",
+            columns: {
+              customer: "Customer",
+              amount: "Amount",
+              paidAt: "Paid",
+              note: "Note",
+              org: "Organization",
+              receipt: "Receipt",
+            },
+            load: async ({ search, page, pageSize }) => {
+              if (pageState.delayPaymentsMs > 0) {
+                await new Promise((resolve) =>
+                  setTimeout(resolve, pageState.delayPaymentsMs)
+                );
+              }
+              if (pageState.failOnce === "throw") {
+                pageState.failOnce = null;
+                throw new Error("SECRET_PAYMENT_PROVIDER_KEY");
+              }
+              if (pageState.failOnce === "expected") {
+                pageState.failOnce = null;
+                return { error: "Stripe is not connected" };
+              }
+              const all = Array.from({ length: 30 }, (_, index) => {
+                const n = index + 1;
+                const isFirst = n === 1;
+                return {
+                  name: isFirst
+                    ? (pageState.linkedUser?.email ?? "alice-01@example.com")
+                    : `customer-${String(n).padStart(2, "0")}@example.com`,
+                  userId: isFirst ? (pageState.linkedUser?.id ?? null) : null,
+                  amount: n * 100,
+                  paidAt: new Date(Date.UTC(2026, 0, Math.min(n, 28), 10, 0)),
+                  note:
+                    n === 1
+                      ? "2026-01-31T10:00:00.000Z"
+                      : n === 2
+                        ? "<b>Hi</b>"
+                        : `Invoice #${n}`,
+                  org:
+                    isFirst && pageState.linkedOrg
+                      ? {
+                          text: pageState.linkedOrg.name,
+                          organizationId: pageState.linkedOrg.id,
+                        }
+                      : "—",
+                  receipt:
+                    n === 1
+                      ? { text: "Stripe", href: "https://dashboard.stripe.com" }
+                      : { text: "App", href: "/" },
+                };
+              });
+              const filtered = search
+                ? all.filter(
+                    (row) =>
+                      row.name.toLowerCase().includes(search.toLowerCase()) ||
+                      row.note.toLowerCase().includes(search.toLowerCase())
+                  )
+                : all;
+              const start = (page - 1) * pageSize;
+              const slice = filtered.slice(start, start + pageSize);
+              return {
+                stats: [
+                  { label: "Total payments", value: filtered.length },
+                  { label: "Revenue", value: "$46,500" },
+                  { label: "Active customers", value: 18 },
+                ],
+                rows: slice.map((item) => ({
+                  customer: item.userId
+                    ? { text: item.name, userId: item.userId }
+                    : item.name,
+                  amount: item.amount,
+                  paidAt: item.paidAt,
+                  note: item.note,
+                  org: item.org,
+                  receipt: item.receipt,
+                })),
+                total: filtered.length,
+              };
+            },
+          }),
+          menuLink({
+            label: "Stripe",
+            href: "https://dashboard.stripe.com",
+            roles: ["admin", "support"],
+          }),
+          menuLink({
+            label: "App home",
+            href: "/",
+            roles: ["admin", "support"],
+          }),
+          customPage({
+            id: "notes",
+            label: "Notes",
+            description: "Wide operational report.",
+            roles: ["admin", "support"],
+            search: true,
+            columns: {
+              title: "Title",
+              owner: "Owner",
+              region: "Region",
+              status: "Status",
+              entries: "Entries",
+              updated: "Updated",
+            },
+            load: async ({ search }) => {
+              const items = [
+                {
+                  title: "Quarterly review",
+                  owner: "ops-team@example.com",
+                  region: "North America & Europe",
+                  status: "Completed without issues",
+                  entries: 1234,
+                  updated: new Date("2026-02-10T15:30:00.000Z"),
+                },
+                {
+                  title: "Billing reconciliation",
+                  owner: "finance@example.com",
+                  region: "Asia Pacific",
+                  status: "Pending verification",
+                  entries: 56,
+                  updated: new Date("2026-02-11T09:15:00.000Z"),
+                },
+              ];
+              const filtered = search
+                ? items.filter((item) =>
+                    item.title.toLowerCase().includes(search.toLowerCase())
+                  )
+                : items;
+              return {
+                stats: [{ label: "Notes", value: filtered.length }],
+                rows: filtered,
+                total: filtered.length,
+              };
+            },
+          }),
+          customPage({
+            id: "admin-only",
+            label: "Admin only",
+            columns: { secret: "Secret" },
+            load: async () => ({
+              rows: [{ secret: "Top secret" }],
+            }),
+          }),
+        ],
+      }),
     }),
   ],
 };
@@ -333,6 +504,10 @@ const auth = betterAuth(config);
 
 const actions = {
   log: () => log,
+  pageState: (next) => {
+    Object.assign(pageState, next);
+    return pageState;
+  },
   actionRuns: ({ targetId }) =>
     actionRuns.filter(
       (entry) => entry.userId === targetId || entry.organizationId === targetId

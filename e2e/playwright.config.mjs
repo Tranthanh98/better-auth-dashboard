@@ -7,6 +7,8 @@ const EMPTY_APP_PORT = 4301;
 const CUSTOM_FIELDS_PORT = 4302;
 /** An app with custom actions on users and organizations. */
 const CUSTOM_ACTIONS_PORT = 4303;
+/** An app with custom pages and menu links. */
+const CUSTOM_PAGES_PORT = 4304;
 
 const startServer = (port, extra = {}) => ({
   command: "node server.mjs",
@@ -30,5 +32,6 @@ export default defineConfig({
     startServer(EMPTY_APP_PORT),
     startServer(CUSTOM_FIELDS_PORT, { CUSTOM_FIELDS: "1" }),
     startServer(CUSTOM_ACTIONS_PORT, { CUSTOM_ACTIONS: "1" }),
+    startServer(CUSTOM_PAGES_PORT, { CUSTOM_PAGES: "1" }),
   ],
 });

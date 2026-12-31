@@ -71,6 +71,11 @@ const endpoints: Record<
   dashboardGetOverview: { write: false, data: {} },
   dashboardGetAttention: { write: false, data: {} },
   dashboardGetAnalytics: { write: false, data: {} },
+  dashboardGetPage: {
+    write: false,
+    supportStatus: 404,
+    data: { id: "payments" },
+  },
   dashboardListOrganizations: { write: false, data: {} },
   dashboardGetOrganization: { write: false, data: {} },
   dashboardListMembers: { write: false, data: {} },
