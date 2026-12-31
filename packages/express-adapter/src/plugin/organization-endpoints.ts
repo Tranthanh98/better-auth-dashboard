@@ -30,13 +30,16 @@ import {
   getOrganizationOptions,
   idSchema,
   pageSchema,
+  replaceOwnerRole,
   requireMember,
   requireOrganization,
   resolveRoles,
+  restoreDemotedOwnerRole,
   toInvitation,
   toMember,
   toOrganization,
 } from "./organization-store.js";
+import { findPage } from "./paging.js";
 
 const DEFAULT_INVITATION_LIFETIME_SECONDS = 60 * 60 * 48;
 const DEFAULT_INVITATION_LIMIT = 100;
@@ -90,7 +93,7 @@ export function createOrganizationEndpoints(
         }
 
         const [rows, total] = await Promise.all([
-          ctx.context.adapter.findMany<Organization>({
+          findPage<Organization>(ctx.context, {
             model: "organization",
             where,
             limit,
@@ -146,7 +149,7 @@ export function createOrganizationEndpoints(
         await requireOrganization(ctx.context, organizationId);
         const where = [{ field: "organizationId", value: organizationId }];
         const [members, total] = await Promise.all([
-          ctx.context.adapter.findMany<Member>({
+          findPage<Member>(ctx.context, {
             model: "member",
             where,
             limit,
@@ -194,7 +197,7 @@ export function createOrganizationEndpoints(
         ];
         if (status) where.push({ field: "status", value: status });
         const [invitations, total] = await Promise.all([
-          ctx.context.adapter.findMany<Invitation>({
+          findPage<Invitation>(ctx.context, {
             model: "invitation",
             where,
             limit,
@@ -398,17 +401,26 @@ export function createOrganizationEndpoints(
         if (result?.data?.role) roles = parseRoleList(result.data.role);
 
         const creatorRole = getCreatorRole(options);
+        const newRole = roles.join(",");
+        let updated: Member | null;
         if (
           parseRoleList(member.role).includes(creatorRole) &&
           !roles.includes(creatorRole)
         ) {
           await assertAnotherOwner(ctx.context, options, member);
+          updated = await replaceOwnerRole(
+            ctx.context,
+            options,
+            member,
+            newRole
+          );
+        } else {
+          updated = await ctx.context.adapter.update<Member>({
+            model: "member",
+            where: [{ field: "id", value: memberId }],
+            update: { role: newRole },
+          });
         }
-        const updated = await ctx.context.adapter.update<Member>({
-          model: "member",
-          where: [{ field: "id", value: memberId }],
-          update: { role: roles.join(",") },
-        });
         if (!updated) throw badRequest("MEMBER_NOT_FOUND", "Member not found");
         await hooks?.afterUpdateMemberRole?.({
           member: updated,
@@ -487,16 +499,43 @@ export function createOrganizationEndpoints(
           organizationId,
           memberId
         );
-        if (parseRoleList(member.role).includes(getCreatorRole(options))) {
-          await assertAnotherOwner(ctx.context, options, member);
-        }
+        const creatorRole = getCreatorRole(options);
+        const currentRoles = parseRoleList(member.role);
+        const isOwner = currentRoles.includes(creatorRole);
+        if (isOwner) await assertAnotherOwner(ctx.context, options, member);
+        // Databases without foreign keys keep members of deleted users. Hooks
+        // expect a user, so they do not run for these.
         const user = await ctx.context.internalAdapter.findUserById(
           member.userId
         );
-        if (!user) throw badRequest("USER_NOT_FOUND", "User not found");
 
-        await hooks?.beforeRemoveMember?.({ member, user, organization });
-        await deleteMember(ctx.context, options, member);
+        if (user) {
+          await hooks?.beforeRemoveMember?.({ member, user, organization });
+        }
+        const demotedRole = currentRoles
+          .filter((item) => item !== creatorRole)
+          .join(",");
+        if (isOwner) {
+          const updated = await replaceOwnerRole(
+            ctx.context,
+            options,
+            member,
+            demotedRole
+          );
+          if (!updated) throw badRequest("MEMBER_NOT_FOUND", "Member not found");
+        }
+        try {
+          await deleteMember(ctx.context, options, member);
+        } catch (error) {
+          if (isOwner) {
+            await restoreDemotedOwnerRole(
+              ctx.context,
+              member,
+              demotedRole
+            ).catch(() => {});
+          }
+          throw error;
+        }
         if (
           caller.user.id === member.userId &&
           caller.activeOrganizationId === organizationId
@@ -506,7 +545,9 @@ export function createOrganizationEndpoints(
             ...(options.teams?.enabled ? { activeTeamId: null } : {}),
           });
         }
-        await hooks?.afterRemoveMember?.({ member, user, organization });
+        if (user) {
+          await hooks?.afterRemoveMember?.({ member, user, organization });
+        }
         return ctx.json({ success: true });
       }
     ),

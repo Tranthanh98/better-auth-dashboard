@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { StatusMessage } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/card";
 import { Status } from "@/components/user-status";
@@ -36,6 +37,7 @@ export function UserSecurity({
   ) => (form: FormData) => Promise<void>;
 }) {
   const [dialog, setDialog] = useState<"two-factor" | Passkey | null>(null);
+  const [keepsDevices, setKeepsDevices] = useState(false);
   const { twoFactor, passkeys } = security;
   if (!twoFactor && !passkeys) return null;
 
@@ -49,6 +51,16 @@ export function UserSecurity({
 
   return (
     <Panel title="Sign-in security">
+      {keepsDevices && (
+        <div className="p-4 pb-1">
+          <StatusMessage onDismiss={() => setKeepsDevices(false)}>
+            Two-factor is off, but this app stores trusted devices where they
+            cannot be removed. If the user turns it on again, devices that they
+            trusted before still skip the code until that trust ends. If a device
+            was stolen, also set a new password.
+          </StatusMessage>
+        </div>
+      )}
       <div className="divide-y">
         {twoFactor && (
           <div className={ROW_CLASS}>
@@ -135,7 +147,11 @@ export function UserSecurity({
           description="Make sure that the request really comes from this user. They can then sign in without a code, and need to set it up again. If their phone was stolen, also sign them out everywhere."
           confirmLabel="Turn off"
           onClose={close}
-          onConfirm={confirm(() => userSecurity.disableTwoFactor(userId))}
+          onConfirm={confirm(async () => {
+            const { hasForgottenDevices } =
+              await userSecurity.disableTwoFactor(userId);
+            setKeepsDevices(!hasForgottenDevices);
+          })}
         />
       )}
       {dialog && dialog !== "two-factor" && (

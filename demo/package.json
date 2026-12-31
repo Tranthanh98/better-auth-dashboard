@@ -31,6 +31,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.0.0",
     "tailwindcss": "^4.1.13",
+    "terser": "^5.51.4",
     "typescript": "^5.9.2",
     "vite": "^7.3.8",
     "world-atlas": "^2.0.2"

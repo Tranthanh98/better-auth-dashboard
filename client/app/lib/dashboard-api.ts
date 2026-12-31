@@ -375,12 +375,12 @@ export const bulkUserApi = {
     callAdmin((fetchOptions) => adminApi.removeUser({ userId }, fetchOptions)),
 };
 
-type FetchOptions = {
-  retry?: number;
-  jsonParser?: (text: string) => unknown;
-};
+type FetchOptions = { retry?: number };
 
-/** Parses JSON without Better Auth's date reviver, so ISO strings stay text. */
+/**
+ * Parses JSON without Better Auth's date reviver. Custom fields can hold text
+ * that looks like a date, and it must stay as it is.
+ */
 function parsePlainJson(text: string) {
   if (!text) return null;
   try {
@@ -389,8 +389,6 @@ function parsePlainJson(text: string) {
     return text;
   }
 }
-
-const plainJson = { jsonParser: parsePlainJson };
 
 function get<T>(path: string, query: object = {}, options?: FetchOptions) {
   const defined = Object.fromEntries(
@@ -402,6 +400,7 @@ function get<T>(path: string, query: object = {}, options?: FetchOptions) {
     authClient.$fetch<T>(`/admin-dashboard${path}`, {
       method: "GET",
       query: defined,
+      jsonParser: parsePlainJson,
       ...options,
     }) as Promise<Result<T>>
   );
@@ -412,6 +411,7 @@ function post<T>(path: string, body: object, options?: FetchOptions) {
     authClient.$fetch<T>(`/admin-dashboard${path}`, {
       method: "POST",
       body,
+      jsonParser: parsePlainJson,
       ...options,
     }) as Promise<Result<T>>
   );
@@ -425,7 +425,7 @@ export async function fetchAccess(): Promise<Access | null> {
         actions?: { hasUser?: boolean; hasOrganization?: boolean };
         pages?: MenuEntry[];
       }
-    >("/session", {}, plainJson);
+    >("/session");
     return {
       ...session,
       actions: {
@@ -533,7 +533,9 @@ export const fetchUserSummary = (userId: string) =>
 
 export const userSecurity = {
   disableTwoFactor: (userId: string) =>
-    post("/user/disable-two-factor", { userId }),
+    post<{ hasForgottenDevices: boolean }>("/user/disable-two-factor", {
+      userId,
+    }),
   unlockTwoFactor: (userId: string) =>
     post("/user/unlock-two-factor", { userId }),
   deletePasskey: (userId: string, passkeyId: string) =>
@@ -556,8 +558,7 @@ export const customActions = {
   listForUser: (userId: string) =>
     get<{ actions: CustomAction[] }>(
       "/user/actions",
-      { userId },
-      plainJson
+      { userId }
     ).then(({ actions }) => actions),
   runForUser: (
     userId: string,
@@ -568,13 +569,12 @@ export const customActions = {
     post<{ message: string | null }>(
       "/user/run-action",
       { userId, action, input, runId },
-      { retry: 0, ...plainJson }
+      { retry: 0 }
     ),
   listForOrganization: (organizationId: string) =>
     get<{ actions: CustomAction[] }>(
       "/organization/actions",
-      { organizationId },
-      plainJson
+      { organizationId }
     ).then(({ actions }) => actions),
   runForOrganization: (
     organizationId: string,
@@ -585,7 +585,7 @@ export const customActions = {
     post<{ message: string | null }>(
       "/organization/run-action",
       { organizationId, action, input, runId },
-      { retry: 0, ...plainJson }
+      { retry: 0 }
     ),
 };
 
@@ -708,7 +708,7 @@ export const organizations = {
 export const fetchCustomPage = (
   id: string,
   query: { search?: string; page?: number } = {}
-) => get<CustomPageData>("/page", { id, ...query }, plainJson);
+) => get<CustomPageData>("/page", { id, ...query });
 
 export const auditLog = {
   list: (query: AuditLogQuery & Page) =>

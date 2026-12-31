@@ -29,6 +29,19 @@ function toSlug(text: string) {
     .replace(/^-|-$/g, "");
 }
 
+function validateLogoUrl(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (/^\/(?![/\\])/.test(trimmed)) return null;
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol === "http:" || url.protocol === "https:") return null;
+  } catch {
+    // Fall through to validation error.
+  }
+  return "Enter an http(s) URL or a path starting with /";
+}
+
 /** Creates or edits an organization. New ones get a slug from their name. */
 export function OrganizationForm({
   initial,
@@ -51,6 +64,7 @@ export function OrganizationForm({
   const [customDraft, setCustomDraft] =
     useState<CustomFieldDraft>(initialDraft);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [logoError, setLogoError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,9 +83,19 @@ export function OrganizationForm({
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    const values: OrganizationValues = { ...form, slug: currentSlug };
+    const values: OrganizationValues = {
+      ...form,
+      slug: currentSlug,
+      logo: form.logo.trim(),
+    };
     if (values.slug !== initial?.slug && values.slug.length < 2) {
       setError("The slug needs at least 2 characters");
+      return;
+    }
+    const nextLogoError = validateLogoUrl(values.logo);
+    if (nextLogoError) {
+      setLogoError(nextLogoError);
+      setError(nextLogoError);
       return;
     }
     if (editableFields.length > 0) {
@@ -91,6 +115,7 @@ export function OrganizationForm({
     }
     setIsSubmitting(true);
     setError(null);
+    setLogoError(null);
     setFieldErrors({});
     try {
       await onSubmit(values);
@@ -139,15 +164,21 @@ export function OrganizationForm({
               />
             )}
           </Field>
-          <Field label="Logo URL" hint="Optional">
+          <Field
+            label="Logo URL"
+            hint="Optional. Enter an http(s) URL or a path starting with /."
+            error={logoError}
+          >
             {(control) => (
               <Input
                 {...control}
-                type="url"
+                // Not type="url": apps can also store a path like /logo.png.
+                inputMode="url"
                 value={form.logo}
-                onChange={(event) =>
-                  setForm({ ...form, logo: event.target.value })
-                }
+                onChange={(event) => {
+                  setForm({ ...form, logo: event.target.value });
+                  if (logoError) setLogoError(null);
+                }}
               />
             )}
           </Field>

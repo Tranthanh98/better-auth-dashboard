@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- `/admin/update-user` no longer changes `twoFactorEnabled` for requests with a session. It skipped the checks for turning off two-factor authentication and left the secret and trusted devices behind. Use the dashboard or `/admin-dashboard/user/disable-two-factor`. Server code without a session is not affected.
+- The audit log records the role of a new user also when it was sent as `data.role`.
+- Turning off two-factor authentication warns the admin when the app stores trusted devices where they cannot be removed.
+
+### Fixed
+
+- Two admins who remove or demote different owners at the same moment can no longer leave an organization without an owner.
+- Members and team members whose user no longer exists can be removed. Hooks do not run for them.
+- Lists show every row once when many rows have the same date or name, for example after an import.
+- Custom fields with text that looks like a date are shown and saved unchanged.
+- Organizations with a relative logo path can be edited.
+- Canceling the last invitation of a page shows the previous page instead of an empty list.
+- The example's "Grant credits" action adds credits in the database and ignores repeated requests. Run `pnpm --filter server db:push` for its new table.
+
+### Changed
+
+- Smaller package: the UI is 212.1 KB gzipped instead of 230.1 KB, and the CommonJS build no longer contains it twice.
+
 ## 0.6.0 (2026-12-31)
 
 ### Added

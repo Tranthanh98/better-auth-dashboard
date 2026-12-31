@@ -9,7 +9,7 @@ const DEMO_CSS = fileURLToPath(new URL("./src/demo.css", import.meta.url));
 
 /**
  * The demo renders the client directly, so the plugin's UI endpoints never need
- * the 230 KB embedded UI bundle. Also redirect the client's stylesheet import
+ * the embedded UI bundle. Also redirect the client's stylesheet import
  * to demo.css so Tailwind scans client/app/ once without emitting a second CSS file.
  */
 function demoAliases(): Plugin {
@@ -61,7 +61,7 @@ export default defineConfig({
   },
   build: {
     sourcemap: false,
-    minify: "esbuild",
+    minify: "terser",
     modulePreload: { polyfill: false },
     rollupOptions: {
       output: {

@@ -28,6 +28,19 @@ export const user = pgTable("user", {
   credits: integer("credits").default(0),
 });
 
+// One row per "Grant credits" action, so that a repeated request adds nothing.
+export const creditGrant = pgTable("credit_grant", {
+  /** The `runId` of the action. */
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  amount: integer("amount").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
 // Session table - extended with organization fields
 export const session = pgTable("session", {
   id: text("id").primaryKey(),

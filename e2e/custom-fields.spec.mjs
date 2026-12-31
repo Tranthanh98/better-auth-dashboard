@@ -21,6 +21,25 @@ test("pages do not mention custom fields when none are configured", async ({
 test.describe("with additional fields", () => {
   test.use({ baseURL: "http://localhost:4302" });
 
+  test("text that looks like a date stays as it is", async ({ page, id, asAdmin }) => {
+    // SQLite apps get list items back in this format from Better Auth.
+    const text = "2026-01-01T00:00:00.000Z";
+    await asAdmin("/users/new");
+    await page.getByLabel("Name", { exact: true }).fill(`Dates ${id}`);
+    await page.getByLabel("Email address").fill(`dates-${id}@example.com`);
+    await page.getByLabel("Password", { exact: true }).fill("first-password");
+    await page.getByLabel("Confirm password").fill("first-password");
+    await page.getByLabel("Company name").fill(text);
+    await page.getByLabel("Tags").fill(`${text}\nbeta`);
+    await page.getByRole("button", { name: "Create user" }).click();
+
+    const panel = page.getByRole("region", { name: "Custom fields" });
+    await expect(panel).toContainText(`${text}, beta`);
+    await panel.getByRole("button", { name: "Edit" }).click();
+    await expect(page.getByLabel("Company name")).toHaveValue(text);
+    await expect(page.getByLabel("Tags")).toHaveValue(`${text}\nbeta`);
+  });
+
   test("create a user with custom fields, validate them and edit them", async ({
     page,
     id,

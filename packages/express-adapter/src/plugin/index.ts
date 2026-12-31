@@ -84,7 +84,10 @@ import {
 import { createRequestTracker } from "./request-tracker.js";
 import { createRoleGuard, guardedActions } from "./role-guard.js";
 import { createTeamEndpoints } from "./team-endpoints.js";
-import { createUserSecurityEndpoints } from "./user-security.js";
+import {
+  createUserSecurityEndpoints,
+  twoFactorFieldGuard,
+} from "./user-security.js";
 import { validateTheme, type ThemeOptions } from "./theme.js";
 import { createUiEndpoints } from "./ui-endpoints.js";
 import { createUserEndpoints } from "./user-endpoints.js";
@@ -274,6 +277,9 @@ export const adminPanel = (
                 position: "first" as const,
               },
             ]
+          : []),
+        ...(path === "/admin/update-user"
+          ? [{ middleware: twoFactorFieldGuard, position: "last" as const }]
           : []),
         ...(protectHigherRoles && Object.hasOwn(guardedActions, path)
           ? [

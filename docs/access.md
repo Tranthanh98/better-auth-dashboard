@@ -65,7 +65,8 @@ Good to know:
 - These actions need the `set-password` permission for users, because they are equally powerful. Roles without it only see the status.
 - Admins cannot use them on their own account. They change it in your app, which asks for their password.
 - The user is not told. Send them an email if your policy requires it.
-- Turning off two-factor authentication also forgets the user's trusted devices. This is not possible if your app keeps verification values only in secondary storage or stores them hashed. If the user turns it on again, devices that they trusted before then skip the second step until that trust ends, after 30 days by default.
+- Turning off two-factor authentication also forgets the user's trusted devices. This is not possible if your app keeps verification values only in secondary storage or stores them hashed. If the user turns it on again, devices that they trusted before then skip the second step until that trust ends, after 30 days by default. The dashboard shows a warning in that case.
+- `/admin/update-user` refuses to change `twoFactorEnabled`, because that would skip these rules. Your own server code can still do it.
 
 ## Security model
 

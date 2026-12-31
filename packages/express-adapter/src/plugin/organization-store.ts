@@ -305,6 +305,91 @@ export async function assertAnotherOwner(
   );
 }
 
+const MAX_RESTORE_ATTEMPTS = 8;
+
+/**
+ * Restores ownership on a member whose demotion had to be rolled back,
+ * without overwriting newer role changes made by concurrent requests.
+ */
+async function restoreOwnerRole(
+  context: AuthContext,
+  options: OrganizationOptions,
+  member: Member,
+  writtenRole: string
+) {
+  const creatorRole = getCreatorRole(options);
+  for (let attempt = 0; attempt < MAX_RESTORE_ATTEMPTS; attempt++) {
+    const current = await context.adapter.findOne<Member>({
+      model: "member",
+      where: [{ field: "id", value: member.id }],
+    });
+    if (!current) return;
+    let nextRole: string;
+    if (current.role === writtenRole) {
+      nextRole = member.role;
+    } else {
+      const currentRoles = parseRoleList(current.role);
+      if (currentRoles.includes(creatorRole)) return;
+      nextRole = [...currentRoles, creatorRole].join(",");
+    }
+    const changed = await context.adapter.updateMany({
+      model: "member",
+      where: [
+        { field: "id", value: member.id },
+        { field: "role", value: current.role },
+      ],
+      update: { role: nextRole },
+    });
+    if (changed > 0) return;
+  }
+}
+
+/**
+ * Restores a demoted owner's previous role after a failed deletion, only if no
+ * concurrent request has changed the role in the meantime.
+ */
+export async function restoreDemotedOwnerRole(
+  context: AuthContext,
+  member: Member,
+  demotedRole: string
+) {
+  await context.adapter.updateMany({
+    model: "member",
+    where: [
+      { field: "id", value: member.id },
+      { field: "role", value: demotedRole },
+    ],
+    update: { role: member.role },
+  });
+}
+
+/**
+ * Takes the owner role from a member. Two admins can do this to different
+ * owners at the same moment, so it checks again after the write and restores
+ * the role if nobody else has it. This also works without transactions, which
+ * several adapters do not use by default.
+ */
+export async function replaceOwnerRole(
+  context: AuthContext,
+  options: OrganizationOptions,
+  member: Member,
+  role: string
+) {
+  const updated = await context.adapter.update<Member>({
+    model: "member",
+    where: [{ field: "id", value: member.id }],
+    update: { role },
+  });
+  if (!updated) return null;
+  try {
+    await assertAnotherOwner(context, options, member);
+  } catch (error) {
+    await restoreOwnerRole(context, options, member, role);
+    throw error;
+  }
+  return updated;
+}
+
 export async function resolveRoles(
   context: AuthContext,
   options: OrganizationOptions,

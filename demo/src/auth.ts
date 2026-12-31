@@ -49,6 +49,7 @@ function createAuthInstance(
   origin: string
 ) {
   let nextInvoice = 2081;
+  const grantedRuns = new Set<string>();
 
   return betterAuth({
     database: memoryAdapter(db),
@@ -146,17 +147,36 @@ function createAuthInstance(
                 required: false,
               },
             },
-            run: async ({ user, input, context }): Promise<ActionResult> => {
-              if (input.amount <= 0 || input.amount > 1000) {
-                return { error: "Enter an amount between 1 and 1000 credits" };
+            run: async ({
+              user,
+              input,
+              runId,
+              context,
+            }): Promise<ActionResult> => {
+              const { amount } = input;
+              if (!Number.isInteger(amount) || amount < 1 || amount > 1000) {
+                return { error: "Enter a whole number between 1 and 1000" };
               }
-              const next = Number(user.credits ?? 0) + input.amount;
-              await context.internalAdapter.updateUser(user.id, {
-                credits: next,
-              });
-              return {
-                message: `Added ${input.amount} credits (balance: ${next})`,
-              };
+              // A real app keeps these in its database, next to the balance.
+              if (grantedRuns.has(runId)) {
+                return { message: "These credits were already added" };
+              }
+              grantedRuns.add(runId);
+              try {
+                const updated = await context.adapter.incrementOne<{
+                  credits: number;
+                }>({
+                  model: "user",
+                  where: [{ field: "id", value: user.id }],
+                  increment: { credits: amount },
+                });
+                return {
+                  message: `Added ${amount} credits (balance: ${updated?.credits})`,
+                };
+              } catch (error) {
+                grantedRuns.delete(runId);
+                throw error;
+              }
             },
           }),
           userAction({

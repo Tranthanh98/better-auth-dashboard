@@ -6,4 +6,6 @@ export default defineConfig({
   dts: true,
   clean: true,
   shims: true,
+  // Both entries serve the UI. Without this, the CJS files each embed a copy.
+  splitting: true,
 });

@@ -17,7 +17,7 @@ import {
   type ActionResult,
   type PageResult,
 } from "better-auth-panel/plugin";
-import { desc, ilike, or, sql } from "drizzle-orm";
+import { desc, eq, ilike, or, sql } from "drizzle-orm";
 import { db, schema } from "./db/index.js";
 
 const ac = createAccessControl(defaultStatements);
@@ -117,17 +117,31 @@ export const auth = betterAuth({
               required: false,
             },
           },
-          run: async ({ user, input, context }): Promise<ActionResult> => {
-            if (input.amount <= 0 || input.amount > 1000) {
-              return { error: "Enter an amount between 1 and 1000 credits" };
+          run: async ({ user, input, runId }): Promise<ActionResult> => {
+            const { amount } = input;
+            if (!Number.isInteger(amount) || amount < 1 || amount > 1000) {
+              return { error: "Enter a whole number between 1 and 1000" };
             }
-            const next = Number(user.credits ?? 0) + input.amount;
-            await context.internalAdapter.updateUser(user.id, {
-              credits: next,
+            return db.transaction(async (tx) => {
+              // The admin can submit the same dialog again after a timeout.
+              const [grant] = await tx
+                .insert(schema.creditGrant)
+                .values({ id: runId, userId: user.id, amount })
+                .onConflictDoNothing()
+                .returning();
+              if (!grant) return { message: "These credits were already added" };
+              // The database adds them, so simultaneous grants both count.
+              const [updated] = await tx
+                .update(schema.user)
+                .set({
+                  credits: sql`coalesce(${schema.user.credits}, 0) + ${amount}`,
+                })
+                .where(eq(schema.user.id, user.id))
+                .returning({ credits: schema.user.credits });
+              return {
+                message: `Added ${amount} credits (balance: ${updated.credits})`,
+              };
             });
-            return {
-              message: `Added ${input.amount} credits (balance: ${next})`,
-            };
           },
         }),
         organizationAction({

@@ -3,6 +3,11 @@ import type { Plugin } from "vite";
 
 const ID = "virtual:world-map";
 const WIDTH = 1000;
+/**
+ * Borders are rounded to 1/2 of a unit and stored as whole numbers. The map is
+ * at most 1024 pixels wide, so nobody sees it, and the file is a third smaller.
+ */
+const PATH_SCALE = 2;
 /** Antarctica and the empty ocean around it are cut off. */
 const NORTH = 78;
 const SOUTH = -56;
@@ -49,14 +54,20 @@ function toCountryCode({ id, properties }: Geometry) {
 }
 
 function toPath(points: Point[]) {
-  let [lastX, lastY] = points[0];
-  let path = `M${lastX} ${lastY}`;
+  const [start, ...rest] = points.map(([x, y]): Point => [
+    Math.round(x * PATH_SCALE),
+    Math.round(y * PATH_SCALE),
+  ]);
+  let [lastX, lastY] = start;
+  const steps: number[] = [];
   // The last point repeats the first one.
-  for (const [x, y] of points.slice(1, -1)) {
-    path += `l${round(x - lastX)} ${round(y - lastY)}`;
+  for (const [x, y] of rest.slice(0, -1)) {
+    if (x === lastX && y === lastY) continue;
+    steps.push(x - lastX, y - lastY);
     [lastX, lastY] = [x, y];
   }
-  return `${path.replaceAll(" -", "-")}z`;
+  const line = steps.length ? `l${steps.join(" ")}` : "";
+  return `M${start.join(" ")}${line}z`.replaceAll(" -", "-");
 }
 
 function createWorldMap() {
@@ -136,7 +147,7 @@ function createWorldMap() {
       };
     });
   const height = Math.round((toMiller(NORTH) - toMiller(SOUTH)) * scale);
-  return { width: WIDTH, height, countries };
+  return { width: WIDTH, height, pathScale: PATH_SCALE, countries };
 }
 
 /** Converts the Natural Earth borders in World Atlas to SVG at build time. */
