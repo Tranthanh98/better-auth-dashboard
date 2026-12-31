@@ -66,9 +66,11 @@ import {
   createPageRegistry,
   customPage,
   menuLink,
+  pageRowAction,
   validatePagesContext,
   type CustomPageDefinition,
   type CustomPageOptions,
+  type InferPageFilters,
   type MenuLinkDefinition,
   type MenuLinkOptions,
   type PageAdmin,
@@ -76,9 +78,17 @@ import {
   type PageCellLink,
   type PageColumns,
   type PageDefinition,
+  type PageExportOptions,
+  type PageFilterDefinition,
+  type PageFilterOption,
+  type PageFilters,
   type PageLoadContext,
   type PageResult,
   type PageRow,
+  type PageRowActionContext,
+  type PageRowActionDefinition,
+  type PageRowActionOptions,
+  type PageRowWithActions,
   type PageStat,
 } from "./pages.js";
 import { createRequestTracker } from "./request-tracker.js";
@@ -189,6 +199,7 @@ export {
   menuLink,
   organizationAction,
   organizationSection,
+  pageRowAction,
   userAction,
   userSection,
 };
@@ -207,6 +218,7 @@ export type {
   CustomPageOptions,
   EditableFieldsOptions,
   InferActionInput,
+  InferPageFilters,
   MenuLinkDefinition,
   MenuLinkOptions,
   OrganizationActionAvailabilityContext,
@@ -220,9 +232,17 @@ export type {
   PageCellLink,
   PageColumns,
   PageDefinition,
+  PageExportOptions,
+  PageFilterDefinition,
+  PageFilterOption,
+  PageFilters,
   PageLoadContext,
   PageResult,
   PageRow,
+  PageRowActionContext,
+  PageRowActionDefinition,
+  PageRowActionOptions,
+  PageRowWithActions,
   PageStat,
   SectionAdmin,
   SectionCell,
@@ -306,7 +326,8 @@ export const adminPanel = (
   };
   const access = createAccessMiddleware(roles);
   const protectHigherRoles = options.protectHigherRoles ?? true;
-  const recorder = auditLog && createAuditLogRecorder(auditLog, actionRegistry);
+  const recorder =
+    auditLog && createAuditLogRecorder(auditLog, actionRegistry, pageRegistry);
 
   const accountEvents =
     recorder &&

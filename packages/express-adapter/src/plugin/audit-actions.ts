@@ -6,6 +6,11 @@ import {
   type ResolvedActionField,
 } from "./actions.js";
 import { parseDateValue } from "./field-validation.js";
+import {
+  PAGE_RESERVED_AUDIT_FIELD_NAMES,
+  parsePageFilters,
+  type PageRegistry,
+} from "./pages.js";
 
 export interface AuditDescription {
   target?: { type: "user" | "organization"; id: unknown; label?: unknown };
@@ -18,7 +23,10 @@ interface AuditInput {
   body: Record<string, unknown>;
   query: Record<string, unknown>;
   sessionUser: User;
+  actorRoles: string[];
+  actorIsAdminById: boolean;
   actions?: ActionRegistry;
+  pages?: PageRegistry;
 }
 
 interface AuditAction {
@@ -150,19 +158,14 @@ function toAuditFieldValue(
   }
 }
 
-function describeActionRun(
-  target: ActionTarget,
-  body: Record<string, unknown>,
-  actions: ActionRegistry | undefined
+function appendAuditActionFields(
+  details: Record<string, unknown>,
+  fieldDefs: Map<string, ResolvedActionField> | undefined,
+  rawInput: unknown,
+  extraReserved?: ReadonlySet<string>
 ) {
-  const actionId = typeof body.action === "string" ? body.action : undefined;
-  const details: Record<string, unknown> = {
-    action: toDetail(actionId),
-  };
-  const definition = actionId ? actions?.get(target, actionId) : undefined;
-  const rawInput = body.input;
   if (
-    !definition ||
+    !fieldDefs ||
     !rawInput ||
     typeof rawInput !== "object" ||
     Array.isArray(rawInput)
@@ -171,11 +174,15 @@ function describeActionRun(
   }
   const input = rawInput as Row;
   const fields: string[] = [];
-  for (const [name, field] of definition.fields) {
+  for (const [name, field] of fieldDefs) {
     if (!Object.hasOwn(input, name)) continue;
     const raw = input[name];
     if (raw === undefined || raw === null || raw === "") continue;
-    if (field.audit && !RESERVED_AUDIT_FIELD_NAMES.has(name)) {
+    if (
+      field.audit &&
+      !RESERVED_AUDIT_FIELD_NAMES.has(name) &&
+      !extraReserved?.has(name)
+    ) {
       const value = toAuditFieldValue(field, raw);
       if (value !== undefined) {
         details[name] = value;
@@ -186,6 +193,52 @@ function describeActionRun(
   }
   if (fields.length > 0) details.fields = fields;
   return details;
+}
+
+function describeActionRun(target: ActionTarget, input: AuditInput) {
+  const { body, actions } = input;
+  const actionId = typeof body.action === "string" ? body.action : undefined;
+  const details: Record<string, unknown> = {
+    action: toDetail(actionId),
+  };
+  const definition = actionId ? actions?.get(target, actionId) : undefined;
+  return appendAuditActionFields(details, definition?.fields, body.input);
+}
+
+function actorHasRole(input: AuditInput, allowed: string[]) {
+  return (
+    input.actorIsAdminById ||
+    input.actorRoles.some((role) => allowed.includes(role))
+  );
+}
+
+function describePageActionRun(input: AuditInput) {
+  const { body, pages } = input;
+  const pageId = typeof body.page === "string" ? body.page : undefined;
+  const actionId = typeof body.action === "string" ? body.action : undefined;
+  const rowId = typeof body.rowId === "string" ? body.rowId : undefined;
+  const details: Record<string, unknown> = {
+    page: toDetail(pageId),
+    action: toDetail(actionId),
+    rowId: toDetail(rowId),
+  };
+  const pageDef = pageId ? pages?.getPage(pageId) : undefined;
+  const definition =
+    pageDef && actionId ? pageDef.rowActions.get(actionId) : undefined;
+  if (
+    !pageDef ||
+    !definition ||
+    !actorHasRole(input, pageDef.roles) ||
+    !actorHasRole(input, definition.roles)
+  ) {
+    return details;
+  }
+  return appendAuditActionFields(
+    details,
+    definition.fields,
+    body.input,
+    PAGE_RESERVED_AUDIT_FIELD_NAMES
+  );
 }
 
 /** Every endpoint that is recorded, by path. */
@@ -322,7 +375,7 @@ export const auditActions: Record<string, AuditAction> = {
     name: "user.run-action",
     describe: async (input) => ({
       ...(await describeUser(input)),
-      details: describeActionRun("user", input.body, input.actions),
+      details: describeActionRun("user", input),
     }),
   },
   "/organization/create": {
@@ -370,7 +423,7 @@ export const auditActions: Record<string, AuditAction> = {
     name: "organization.run-action",
     describe: async (input) => ({
       ...(await describeOrganization(input)),
-      details: describeActionRun("organization", input.body, input.actions),
+      details: describeActionRun("organization", input),
     }),
   },
   "/admin-dashboard/organization/update-member-role": {
@@ -493,6 +546,48 @@ export const auditActions: Record<string, AuditAction> = {
         status: toDetail(query.status) || undefined,
       },
     }),
+    describeResult: (result) => ({
+      details: { rows: toDetail(result?.rows) },
+    }),
+  },
+  "/admin-dashboard/page/run-action": {
+    name: "page.run-action",
+    describe: (input) => ({
+      details: describePageActionRun(input),
+    }),
+  },
+  "/admin-dashboard/page/export": {
+    name: "page.export",
+    describe: (input) => {
+      const { query, pages } = input;
+      const pageId = typeof query.id === "string" ? query.id : undefined;
+      const pageDef = pageId ? pages?.getPage(pageId) : undefined;
+      const canExport =
+        Boolean(pageDef) &&
+        pageDef!.exportRoles !== null &&
+        actorHasRole(input, pageDef!.roles) &&
+        actorHasRole(input, pageDef!.exportRoles);
+      const rawFilters =
+        typeof query.filters === "string" ? query.filters : undefined;
+      const activeFilters =
+        canExport && pageDef
+          ? Object.entries(parsePageFilters(pageDef, rawFilters)).filter(
+              ([, value]) => value !== null
+            )
+          : [];
+      return {
+        details: {
+          page: toDetail(pageId),
+          search: toDetail(query.search) || undefined,
+          ...(activeFilters.length > 0 && {
+            filters: activeFilters
+              .map(([key, value]) => `${key}=${value}`)
+              .join(", ")
+              .slice(0, MAX_DETAIL_LENGTH),
+          }),
+        },
+      };
+    },
     describeResult: (result) => ({
       details: { rows: toDetail(result?.rows) },
     }),

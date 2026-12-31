@@ -78,6 +78,22 @@ const endpoints: Record<
     supportStatus: 404,
     data: { id: "payments" },
   },
+  dashboardRunPageAction: {
+    write: true,
+    supportStatus: 404,
+    data: {
+      page: "payments",
+      action: "refund",
+      rowId: "row-1",
+      input: {},
+      runId: "550e8400-e29b-41d4-a716-446655440000",
+    },
+  },
+  dashboardExportPage: {
+    write: false,
+    supportStatus: 404,
+    data: { id: "payments" },
+  },
   dashboardListOrganizations: { write: false, data: {} },
   dashboardGetOrganization: { write: false, data: {} },
   dashboardListMembers: { write: false, data: {} },

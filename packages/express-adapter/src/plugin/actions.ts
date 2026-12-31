@@ -279,7 +279,7 @@ export function canRunAction(powers: Powers, target: ActionTarget, id: string) {
 }
 
 /** Turns `companyName` or `first_name` into "Company name" or "First name". */
-function formatFieldLabel(name: string) {
+export function formatFieldLabel(name: string) {
   const words = name
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
@@ -298,26 +298,27 @@ function formatFieldLabel(name: string) {
     .join(" ");
 }
 
-function validateFields(
-  actionId: string,
-  fields: ActionFields | undefined
+export function validateActionFields(
+  actionLabel: string,
+  fields: ActionFields | undefined,
+  extraReservedAuditFields?: ReadonlySet<string>
 ): Map<string, ResolvedActionField> {
   const resolved = new Map<string, ResolvedActionField>();
   if (fields === undefined) return resolved;
   if (!fields || typeof fields !== "object" || Array.isArray(fields)) {
     throw new BetterAuthError(
-      `adminPanel: action "${actionId}" fields must be an object`
+      `adminPanel: ${actionLabel} fields must be an object`
     );
   }
   for (const [name, field] of Object.entries(fields)) {
     if (!name.trim() || name === "__proto__") {
       throw new BetterAuthError(
-        `adminPanel: action "${actionId}" has an invalid field name "${name}"`
+        `adminPanel: ${actionLabel} has an invalid field name "${name}"`
       );
     }
     if (!field || typeof field !== "object" || Array.isArray(field)) {
       throw new BetterAuthError(
-        `adminPanel: action "${actionId}" field "${name}" must be an object`
+        `adminPanel: ${actionLabel} field "${name}" must be an object`
       );
     }
     const { type, options } = getFieldType(field.type);
@@ -326,7 +327,7 @@ function validateFields(
       (type === "select" && options?.some((option) => option.length === 0))
     ) {
       throw new BetterAuthError(
-        `adminPanel: action "${actionId}" field "${name}" has an unsupported type`
+        `adminPanel: ${actionLabel} field "${name}" has an unsupported type`
       );
     }
     if (
@@ -334,7 +335,7 @@ function validateFields(
       (typeof field.label !== "string" || !field.label.trim())
     ) {
       throw new BetterAuthError(
-        `adminPanel: action "${actionId}" field "${name}" label must be a non-empty string`
+        `adminPanel: ${actionLabel} field "${name}" label must be a non-empty string`
       );
     }
     if (
@@ -342,32 +343,36 @@ function validateFields(
       typeof field.description !== "string"
     ) {
       throw new BetterAuthError(
-        `adminPanel: action "${actionId}" field "${name}" description must be a string`
+        `adminPanel: ${actionLabel} field "${name}" description must be a string`
       );
     }
     if (field.required !== undefined && typeof field.required !== "boolean") {
       throw new BetterAuthError(
-        `adminPanel: action "${actionId}" field "${name}" required must be a boolean`
+        `adminPanel: ${actionLabel} field "${name}" required must be a boolean`
       );
     }
     if (field.multiline !== undefined && typeof field.multiline !== "boolean") {
       throw new BetterAuthError(
-        `adminPanel: action "${actionId}" field "${name}" multiline must be a boolean`
+        `adminPanel: ${actionLabel} field "${name}" multiline must be a boolean`
       );
     }
     if (field.multiline && type !== "string") {
       throw new BetterAuthError(
-        `adminPanel: action "${actionId}" field "${name}" can only use multiline with type "string"`
+        `adminPanel: ${actionLabel} field "${name}" can only use multiline with type "string"`
       );
     }
     if (field.audit !== undefined && typeof field.audit !== "boolean") {
       throw new BetterAuthError(
-        `adminPanel: action "${actionId}" field "${name}" audit must be a boolean`
+        `adminPanel: ${actionLabel} field "${name}" audit must be a boolean`
       );
     }
-    if (field.audit && RESERVED_AUDIT_FIELD_NAMES.has(name)) {
+    if (
+      field.audit &&
+      (RESERVED_AUDIT_FIELD_NAMES.has(name) ||
+        extraReservedAuditFields?.has(name))
+    ) {
       throw new BetterAuthError(
-        `adminPanel: action "${actionId}" field "${name}" cannot use audit: true because "${name}" is reserved in the audit log`
+        `adminPanel: ${actionLabel} field "${name}" cannot use audit: true because "${name}" is reserved in the audit log`
       );
     }
     if (field.validator !== undefined) {
@@ -377,7 +382,7 @@ function validateFields(
         Array.isArray(field.validator)
       ) {
         throw new BetterAuthError(
-          `adminPanel: action "${actionId}" field "${name}" validator must be an object`
+          `adminPanel: ${actionLabel} field "${name}" validator must be an object`
         );
       }
       if (
@@ -385,7 +390,7 @@ function validateFields(
         typeof field.validator.input?.["~standard"]?.validate !== "function"
       ) {
         throw new BetterAuthError(
-          `adminPanel: action "${actionId}" field "${name}" validator.input must be a Standard Schema validator`
+          `adminPanel: ${actionLabel} field "${name}" validator.input must be a Standard Schema validator`
         );
       }
     }
@@ -483,7 +488,7 @@ export function createActionRegistry(
         );
       }
 
-      const fields = validateFields(action.id, action.fields);
+      const fields = validateActionFields(`action "${action.id}"`, action.fields);
       bucket.set(action.id, {
         target: action.target,
         id: action.id,
@@ -571,7 +576,13 @@ function toActionOrganization(
   };
 }
 
-function serializeAction(action: ResolvedAction) {
+export function serializeAction(action: {
+  id: string;
+  label: string;
+  description: string | null;
+  isDestructive: boolean;
+  fields: Map<string, ResolvedActionField>;
+}) {
   return {
     id: action.id,
     label: action.label,
@@ -625,8 +636,8 @@ async function listAvailableActions(
   return allowed.filter((_, index) => availability[index]).map(serializeAction);
 }
 
-async function validateActionInput(
-  action: ResolvedAction,
+export async function validateActionInput(
+  action: { fields: Map<string, ResolvedActionField> },
   rawInput: Record<string, unknown>
 ) {
   for (const name of Object.keys(rawInput)) {
@@ -644,8 +655,11 @@ async function validateActionInput(
   return validated;
 }
 
-async function executeAction(
-  action: ResolvedAction,
+export async function executeAction(
+  action: {
+    logLabel: string;
+    run: (ctx: any) => ActionResult | Promise<ActionResult>;
+  },
   arg: Record<string, unknown>,
   context: AuthContext
 ) {
@@ -654,7 +668,7 @@ async function executeAction(
     result = await action.run(arg);
   } catch (error) {
     context.logger.error(
-      `[admin-dashboard] ${action.target} action "${action.id}" failed`,
+      `[admin-dashboard] ${action.logLabel} failed`,
       error
     );
     throw new APIError("INTERNAL_SERVER_ERROR", {
@@ -672,7 +686,7 @@ async function executeAction(
     }
     if (error !== undefined && error !== null && error !== false) {
       context.logger.error(
-        `[admin-dashboard] ${action.target} action "${action.id}" failed`,
+        `[admin-dashboard] ${action.logLabel} failed`,
         error
       );
       throw new APIError("INTERNAL_SERVER_ERROR", {
@@ -693,7 +707,7 @@ async function executeAction(
 }
 
 /** Preserves own keys such as `__proto__` so unknown fields are refused. */
-const rawInputSchema = z
+export const rawInputSchema = z
   .unknown()
   .refine(
     (value): value is Record<string, unknown> =>
@@ -812,7 +826,10 @@ export function createActionEndpoints(
         const input = await validateActionInput(action, ctx.body.input);
         return ctx.json(
           await executeAction(
-            action,
+            {
+              logLabel: `${action.target} action "${action.id}"`,
+              run: action.run,
+            },
             {
               user,
               input,
@@ -891,7 +908,10 @@ export function createActionEndpoints(
         const input = await validateActionInput(action, ctx.body.input);
         return ctx.json(
           await executeAction(
-            action,
+            {
+              logLabel: `${action.target} action "${action.id}"`,
+              run: action.run,
+            },
             {
               organization,
               input,

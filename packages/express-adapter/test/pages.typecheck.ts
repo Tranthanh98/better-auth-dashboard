@@ -6,6 +6,7 @@ import {
   adminPanel,
   customPage,
   menuLink,
+  pageRowAction,
   type AdminDashboardOptions,
   type AdminPanelOptions,
   type PageCell,
@@ -90,8 +91,8 @@ const paymentsPage = customPage({
 customPage({
   id: "wrong-key",
   label: "Wrong key",
-  // @ts-expect-error unknown column key "typo" is missing in columns
   columns: { customer: "Customer", amount: "Amount" },
+  // @ts-expect-error unknown column key "typo" is missing in columns
   load: async () => ({
     rows: [
       {
@@ -106,8 +107,8 @@ declare const sampleItems: { email: string }[];
 customPage({
   id: "wrong-key-map",
   label: "Wrong key map",
-  // @ts-expect-error unknown column key "extra" is missing in columns
   columns: { customer: "Customer", amount: "Amount" },
+  // @ts-expect-error unknown column key "extra" is missing in columns
   load: async () => ({
     rows: sampleItems.map((item) => ({
       customer: item.email,
@@ -224,5 +225,103 @@ type _DeprecatedAuthIsNotAny = Expect<
   Equal<IsAny<typeof deprecatedAuth>, false>
 >;
 
+// Filters, row actions, and export type inference.
+const enhancedPage = customPage({
+  id: "orders",
+  label: "Orders",
+  search: true,
+  filters: {
+    status: { label: "Status", options: ["paid", "refunded", "failed"] as const },
+    plan: {
+      options: [
+        { value: "pro", label: "Pro" },
+        { value: "enterprise", label: "Enterprise" },
+      ] as const,
+    },
+  },
+  export: { roles: ["admin"] },
+  columns: {
+    order: "Order",
+    amount: "Amount",
+  },
+  rowActions: [
+    pageRowAction({
+      id: "refund",
+      label: "Refund",
+      fields: {
+        reason: { type: ["duplicate", "requested"] as const, audit: true },
+        note: { type: "string", required: false },
+      },
+      run: async ({ rowId, input, admin: actingAdmin, runId }) => {
+        type _RunCtx = [
+          Expect<Equal<typeof rowId, string>>,
+          Expect<Equal<typeof input.reason, "duplicate" | "requested">>,
+          Expect<Equal<typeof input.note, string | null>>,
+          Expect<Equal<typeof actingAdmin.id, string>>,
+          Expect<Equal<typeof runId, string>>,
+        ];
+        return { message: `Refunded ${rowId}: ${input.reason}` };
+      },
+    }),
+  ],
+  load: async ({ filters }) => {
+    type _Filters = [
+      Expect<Equal<typeof filters.status, "paid" | "refunded" | "failed" | null>>,
+      Expect<Equal<typeof filters.plan, "pro" | "enterprise" | null>>,
+    ];
+    return {
+      rows: [
+        {
+          rowId: "ord_1",
+          rowActions: ["refund"],
+          order: "ORD-1",
+          amount: 49,
+        },
+      ],
+      total: 1,
+    };
+  },
+});
+
+// Explicit `: Promise<PageResult>` works with `rowId` and `rowActions`.
+const explicitResultWithRowActions = customPage({
+  id: "explicit-orders",
+  label: "Explicit Orders",
+  columns: { order: "Order" },
+  rowActions: [
+    pageRowAction({
+      id: "refund",
+      label: "Refund",
+      run: () => ({ message: "ok" }),
+    }),
+  ],
+  load: async (): Promise<PageResult> => ({
+    rows: [
+      {
+        rowId: "ord_1",
+        rowActions: ["refund"],
+        order: "ORD-1",
+      },
+    ],
+    total: 1,
+  }),
+});
+
+// Interface-typed rows (without an implicit index signature) still compile cleanly.
+interface InterfaceRow {
+  email: string;
+  name: string;
+}
+declare function getInterfaceRows(): Promise<InterfaceRow[]>;
+const interfaceRowsPage = customPage({
+  id: "interface-rows",
+  label: "Interface rows",
+  columns: { email: "Email", name: "Name" },
+  load: async () => ({ rows: await getInterfaceRows() }),
+});
+
+void interfaceRowsPage;
+void explicitResultWithRowActions;
+void enhancedPage;
 void auth;
 void deprecatedAuth;

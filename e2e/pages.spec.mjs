@@ -337,4 +337,114 @@ test.describe("with custom pages", () => {
     expect(overflow.docScrollWidth).toBeLessThanOrEqual(overflow.innerWidth);
     expect(overflow.tableWrapperScrollable).toBe(true);
   });
+
+  test("filters rows via URL, runs row actions with refresh and audit log, exports filtered CSV, and enforces roles", async ({
+    page,
+    request,
+    asAdmin,
+    createUser,
+  }) => {
+    await request.post("/test/pageState", {
+      data: {
+        failOnce: null,
+        delayPaymentsMs: 0,
+        linkedUser: null,
+        linkedOrg: null,
+        refundedIds: [],
+      },
+    });
+
+    await asAdmin("/pages/payments?page=2");
+    await expect(page.getByRole("table")).toContainText(
+      "customer-26@example.com"
+    );
+
+    // Selecting a filter updates URL, resets page to 1, and filters rows.
+    const statusFilter = page.getByLabel("Status");
+    await statusFilter.selectOption("refunded");
+    await expect(page).toHaveURL(`${DASHBOARD}/pages/payments?status=refunded`);
+    await expect(page.getByRole("table")).toContainText(
+      "customer-05@example.com"
+    );
+    await expect(page.getByRole("table")).not.toContainText(
+      "customer-02@example.com"
+    );
+
+    // Export CSV uses active filter and downloads matching rows.
+    const exportRequest = page.waitForRequest((req) =>
+      req.url().includes("/admin-dashboard/page/export")
+    );
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Export CSV" }).click(),
+    ]);
+    const req = await exportRequest;
+    expect(req.url()).toContain("refunded");
+    expect(download.suggestedFilename()).toMatch(
+      /^payments-\d{4}-\d{2}-\d{2}\.csv$/
+    );
+
+    // Clear filters restores full list, and browser Back restores the filter.
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await expect(page).toHaveURL(`${DASHBOARD}/pages/payments`);
+    await expect(page.getByRole("table")).toContainText(
+      "customer-02@example.com"
+    );
+    await page.goBack();
+    await expect(page).toHaveURL(`${DASHBOARD}/pages/payments?status=refunded`);
+    await expect(statusFilter).toHaveValue("refunded");
+    await page.goForward();
+    await expect(page).toHaveURL(`${DASHBOARD}/pages/payments`);
+    await expect(statusFilter).toHaveValue("");
+
+    // Phone width & dark mode keep toolbar and table free of page overflow.
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
+    const phoneOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(phoneOverflow).toBe(false);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.evaluate(() =>
+      document.documentElement.classList.remove("dark")
+    );
+
+    // Run destructive row action "Refund" on row 2 and confirm row refreshes & audit log records it.
+    const row2 = page.getByRole("row", { name: /customer-02@example\.com/ });
+    await row2.getByRole("button", { name: "Refund" }).click();
+    const dialog = page.getByRole("dialog", { name: "Refund" });
+    await dialog.getByLabel("Reason").selectOption("requested");
+    await dialog.getByRole("button", { name: "Refund" }).click();
+    await expect(
+      page.getByText("Refunded pay-2 (requested)")
+    ).toBeVisible();
+    // Row 2 is now refunded, so the Refund button is removed from that row.
+    await expect(
+      row2.getByRole("button", { name: "Refund" })
+    ).toHaveCount(0);
+
+    await page.getByRole("link", { name: "Audit log" }).click();
+    await expect(
+      page.getByRole("row", { name: /Run action.*page: payments/ })
+    ).toContainText("rowId: pay-2");
+
+    // Support admin sees Flag row action, but not Refund or Export CSV.
+    const support = await createUser("PageSupport", "support");
+    await page.goto(`${DASHBOARD}/login`);
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await page.waitForURL(`${DASHBOARD}/login`);
+    await page.getByLabel("Email").fill(support.email);
+    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.waitForURL((url) => !url.pathname.endsWith("/login"));
+
+    await page.goto(`${DASHBOARD}/pages/payments`);
+    await expect(
+      page.getByRole("button", { name: "Export CSV" })
+    ).toHaveCount(0);
+    const row3 = page.getByRole("row", { name: /customer-03@example\.com/ });
+    await expect(row3.getByRole("button", { name: "Flag" })).toBeVisible();
+    await expect(row3.getByRole("button", { name: "Refund" })).toHaveCount(0);
+  });
 });
