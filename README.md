@@ -32,6 +32,8 @@
 
 ![Dashboard overview with user figures, a sign-up chart and a world map](https://raw.githubusercontent.com/Tranthanh98/better-auth-dashboard/master/packages/express-adapter/images/overview.png)
 
+[Try the live demo](https://better-auth-panel.bythanh.dev/demo/) in your browser with sample data.
+
 > **Coming from 0.1?** Version 0.4 is a rewrite as a Better Auth plugin. Read the [upgrade guide](https://better-auth-panel.bythanh.dev/docs/upgrade/).
 
 ## Quick start

@@ -18,7 +18,7 @@ import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
 import { UserSecurity } from "@/components/user-security";
 import { UserStatus } from "@/components/user-status";
-import { useAccess } from "../../contexts/auth-context";
+import { useAccess, useAuth } from "../../contexts/auth-context";
 import { adminApi, type Session, type User } from "../../lib/auth-client";
 import {
   can,
@@ -48,6 +48,7 @@ export default function UserDetailPage() {
 
 function UserDetail({ userId }: { userId: string }) {
   const access = useAccess();
+  const { refresh: refreshAuth } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const {
@@ -116,11 +117,24 @@ function UserDetail({ userId }: { userId: string }) {
     await refresh();
     setIsBusy(false);
   };
-  const impersonate = () =>
-    run(async () => {
+  const impersonate = async () => {
+    if (import.meta.env.VITE_DEMO) {
+      setIsBusy(true);
+      setActionError(null);
+      try {
+        await unwrap(adminApi.impersonateUser({ userId }));
+        await refreshAuth();
+      } catch (err) {
+        setActionError(getErrorMessage(err));
+        setIsBusy(false);
+      }
+      return;
+    }
+    await run(async () => {
       await unwrap(adminApi.impersonateUser({ userId }));
       window.location.href = "/";
     });
+  };
 
   const name = user.name || user.email;
   const canUser = (action: string) => can(access, "user", action);

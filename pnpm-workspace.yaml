@@ -1,5 +1,6 @@
 packages:
   - "client"
+  - "demo"
   - "server"
   - "packages/*"
 

@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Live demo | Better Auth Panel</title>
+    <meta
+      name="description"
+      content="Try Better Auth Panel in your browser with sample users, organizations, teams, custom actions, custom pages, audit log and analytics."
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <script id="better-auth-admin-config" type="application/json">{"basePath":"","authUrl":"/api/auth","title":"Better Auth Panel"}</script>
+    <script>
+      try {
+        var m = localStorage.getItem("better-auth-admin-mode");
+        if (m === "light" || m === "dark" || m === "system") {
+          document.documentElement.dataset.mode = m;
+        }
+      } catch (e) {}
+    </script>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      :root[data-mode="light"] {
+        color-scheme: light;
+      }
+      :root[data-mode="dark"] {
+        color-scheme: dark;
+      }
+      body {
+        margin: 0;
+        background: var(--background, light-dark(#ffffff, #0a0a0a));
+        color: var(--foreground, light-dark(#171717, #ededed));
+        font-family:
+          ui-sans-serif,
+          system-ui,
+          sans-serif,
+          "Apple Color Emoji",
+          "Segoe UI Emoji",
+          "Segoe UI Symbol",
+          "Noto Color Emoji";
+        font-size: 0.875rem;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+      .demo-bar {
+        background: var(--muted, light-dark(#fafafa, #141414));
+        color: var(--muted-foreground, light-dark(#666666, #a1a1a1));
+        border-bottom: 1px solid var(--border, light-dark(#e5e5e5, #2a2a2a));
+        font-size: 0.8125rem;
+        line-height: 1.4;
+      }
+      .demo-bar-inner {
+        max-width: 90rem;
+        margin: 0 auto;
+        padding: 0.4375rem 1rem;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.25rem 1rem;
+      }
+      @media (min-width: 640px) {
+        .demo-bar-inner {
+          padding-inline: 1.5rem;
+        }
+      }
+      .demo-bar-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.875rem;
+        flex-shrink: 0;
+      }
+      .demo-bar a,
+      .demo-bar button {
+        color: var(--foreground, light-dark(#171717, #ededed));
+        font: inherit;
+        font-weight: 500;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        background: transparent;
+        border: 0;
+        padding: 0;
+        cursor: pointer;
+      }
+      .demo-bar a:hover,
+      .demo-bar button:hover {
+        color: var(--brand, light-dark(#2563eb, #3b82f6));
+      }
+      .demo-bar button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .demo-status {
+        min-height: calc(100dvh - 2.5rem);
+        display: grid;
+        place-items: center;
+        padding: 1.5rem;
+        text-align: center;
+      }
+      .demo-status-card {
+        display: grid;
+        justify-items: center;
+        gap: 0.5rem;
+        max-width: 26rem;
+      }
+      .demo-spinner {
+        width: 1.5rem;
+        height: 1.5rem;
+        border: 2px solid var(--foreground, light-dark(#171717, #ededed));
+        border-top-color: transparent;
+        border-radius: 9999px;
+        animation: demo-spin 0.7s linear infinite;
+      }
+      @keyframes demo-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .demo-spinner {
+          animation: none;
+        }
+      }
+      .demo-status-title {
+        margin: 0.25rem 0 0;
+        font-size: 1rem;
+        font-weight: 600;
+      }
+      .demo-status-detail {
+        margin: 0;
+        color: var(--muted-foreground, light-dark(#666666, #a1a1a1));
+      }
+      .demo-status-links {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0.75rem;
+        margin-top: 0.75rem;
+      }
+      .demo-status-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 2.25rem;
+        padding: 0 0.875rem;
+        border: 1px solid var(--border, light-dark(#e5e5e5, #2a2a2a));
+        background: var(--foreground, light-dark(#171717, #ededed));
+        color: var(--background, light-dark(#ffffff, #0a0a0a));
+        font: inherit;
+        font-weight: 500;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .demo-status-link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 2.25rem;
+        padding: 0 0.875rem;
+        border: 1px solid var(--border, light-dark(#e5e5e5, #2a2a2a));
+        color: var(--foreground, light-dark(#171717, #ededed));
+        text-decoration: none;
+        font-weight: 500;
+      }
+    </style>
+  </head>
+  <body>
+    <aside class="demo-bar" aria-label="Demo notice">
+      <div class="demo-bar-inner">
+        <span>Demo with sample data. Changes reset when you reload.</span>
+        <span class="demo-bar-actions">
+          <a href="https://better-auth-panel.bythanh.dev/install/">Install</a>
+          <button type="button" id="demo-reset">Reset</button>
+        </span>
+      </div>
+    </aside>
+    <div id="root">
+      <main class="demo-status" role="status" aria-live="polite">
+        <div class="demo-status-card">
+          <div class="demo-spinner" aria-hidden="true"></div>
+          <p class="demo-status-title">Starting live demo…</p>
+          <p class="demo-status-detail">
+            Loading Better Auth and sample data in your browser.
+          </p>
+        </div>
+      </main>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -22,6 +22,7 @@ Open http://localhost:3000/api/auth/dashboard and sign in with the account that 
 
 - `pnpm db:demo` adds 3,000 made-up users and three months of activity to your local database, and resets its analytics.
 - `pnpm client:dev`, next to the running server, serves the UI with hot reload at http://localhost:5173.
+- `pnpm dev:demo` runs the standalone in-browser demo with sample data at http://localhost:5180, with no database or server needed.
 
 | Folder | Content |
 | --- | --- |

@@ -74,6 +74,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter client typecheck
+      - run: pnpm --filter demo typecheck
+      - run: pnpm build:demo
 
   example:
     name: Example server

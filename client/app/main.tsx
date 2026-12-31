@@ -1,6 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, Navigate, useParams } from "react-router";
+import {
+  createBrowserRouter,
+  createHashRouter,
+  Navigate,
+  useParams,
+} from "react-router";
 import { RouterProvider } from "react-router/dom";
 import "./app.css";
 import { AuthProvider } from "./contexts/auth-context";
@@ -40,51 +45,63 @@ function NotFoundPage() {
   return <p className="text-muted-foreground">This page does not exist.</p>;
 }
 
-const router = createBrowserRouter(
-  [
-    {
-      errorElement: <ErrorPage />,
-      children: [
-        { path: "/login", element: <LoginPage /> },
-        { path: "/dashboard/*", element: <LegacyRedirect /> },
-        {
-          path: "/",
-          element: <DashboardLayout />,
-          children: [
-            { index: true, element: <DashboardHome /> },
-            { path: "users", element: <UsersListPage /> },
-            { path: "users/new", element: <CreateUserPage /> },
-            { path: "users/:userId", element: <UserDetailPage /> },
-            { path: "organizations", element: <OrganizationsListPage /> },
-            { path: "organizations/new", element: <CreateOrganizationPage /> },
-            {
-              path: "organizations/:orgId",
-              element: <OrganizationDetailPage />,
-            },
-            {
-              path: "organizations/:orgId/edit",
-              element: <EditOrganizationPage />,
-            },
-            {
-              path: "organizations/:orgId/teams/:teamId",
-              element: <TeamDetailPage />,
-            },
-            { path: "audit-log", element: <AuditLogPage /> },
-            { path: "pages/:pageId", element: <CustomPage /> },
-            { path: "*", element: <NotFoundPage /> },
-          ],
-        },
-      ],
-    },
-  ],
-  { basename: config.basePath || "/" }
-);
+const routes = [
+  {
+    errorElement: <ErrorPage />,
+    children: [
+      { path: "/login", element: <LoginPage /> },
+      { path: "/dashboard/*", element: <LegacyRedirect /> },
+      {
+        path: "/",
+        element: <DashboardLayout />,
+        children: [
+          { index: true, element: <DashboardHome /> },
+          { path: "users", element: <UsersListPage /> },
+          { path: "users/new", element: <CreateUserPage /> },
+          { path: "users/:userId", element: <UserDetailPage /> },
+          { path: "organizations", element: <OrganizationsListPage /> },
+          { path: "organizations/new", element: <CreateOrganizationPage /> },
+          {
+            path: "organizations/:orgId",
+            element: <OrganizationDetailPage />,
+          },
+          {
+            path: "organizations/:orgId/edit",
+            element: <EditOrganizationPage />,
+          },
+          {
+            path: "organizations/:orgId/teams/:teamId",
+            element: <TeamDetailPage />,
+          },
+          { path: "audit-log", element: <AuditLogPage /> },
+          { path: "pages/:pageId", element: <CustomPage /> },
+          { path: "*", element: <NotFoundPage /> },
+        ],
+      },
+    ],
+  },
+];
+
+const router = import.meta.env.VITE_DEMO
+  ? createHashRouter(routes)
+  : createBrowserRouter(routes, { basename: config.basePath || "/" });
 
 applyTheme();
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <AuthProvider>
-      <RouterProvider router={router} />
-    </AuthProvider>
-  </StrictMode>
-);
+const root = createRoot(document.getElementById("root")!);
+const renderApp = (key = 0) =>
+  root.render(
+    <StrictMode>
+      <AuthProvider key={key}>
+        <RouterProvider router={router} />
+      </AuthProvider>
+    </StrictMode>
+  );
+renderApp();
+
+if (import.meta.env.VITE_DEMO) {
+  let resetCount = 0;
+  window.addEventListener("demo:reset", () => {
+    void router.navigate("/", { replace: true });
+    renderApp(++resetCount);
+  });
+}

@@ -53,7 +53,8 @@ Every feature must keep these true:
 
 - [ ] Stable options and extension points, with a clear policy on breaking changes
 - [ ] Independent review of the permission checks
-- [ ] Documentation site and a public demo that resets itself
+- [x] Documentation site
+- [x] Public demo that resets itself
 - [ ] Remove the deprecated `betterAuthAdmin()` Express adapter
 
 ## After 1.0: Mobile app
