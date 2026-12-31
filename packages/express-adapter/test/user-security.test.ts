@@ -159,6 +159,40 @@ describe("two-factor", () => {
     expect((await signIn(app, user)).body.token).toBeTruthy();
   });
 
+  it("forgets trusted devices in secondary storage when storeInDatabase is true", async () => {
+    const store = new Map<string, string>();
+    const app = await setupSecurity({
+      secondaryStorage: {
+        get: (key) => store.get(key) ?? null,
+        set: (key, value) => void store.set(key, value),
+        delete: (key) => void store.delete(key),
+        getAndDelete: (key) => {
+          const value = store.get(key) ?? null;
+          store.delete(key);
+          return value;
+        },
+        increment: () => 1,
+      },
+      auth: { verification: { storeInDatabase: true } },
+    });
+    const { secret, user } = await enableTwoFactor(app, app.owner);
+    const { cookie } = await signIn(app, user);
+    const verified = await verify(app, user, cookie, { code: nextCode(secret), trustDevice: true });
+    expect(verified.status).toBe(200);
+    const device = verified.cookie.split("; ").find((item) => item.includes("trust_device"))!;
+    expect((await signIn(app, user, device)).body.token).toBeTruthy();
+    expect([...store.keys()].some((key) => key.startsWith("verification:trust-device-"))).toBe(true);
+
+    const response = await change(app, "disable-two-factor", app.admin, { userId: user.id });
+    expect(response).toMatchObject({ status: 200, body: { hasForgottenDevices: true } });
+    expect([...store.keys()].some((key) => key.startsWith("verification:trust-device-"))).toBe(false);
+    expect(await app.query("select value from verification where identifier like 'trust-device-%'")).toEqual([]);
+
+    const { cookie: fresh } = await signIn(app, user);
+    await enableTwoFactor(app, { ...user, cookie: fresh });
+    expect((await signIn(app, user, device)).body.twoFactorRedirect).toBe(true);
+  });
+
   it.each([
     [undefined, true],
     ["plain", true],

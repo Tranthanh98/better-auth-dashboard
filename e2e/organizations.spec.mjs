@@ -84,9 +84,26 @@ test("editing the name keeps a slug in another format", async ({
 test("an organization with a relative logo can be edited", async ({ page, id, asAdmin, createUser, createOrganization }) => {
   const organization = await createOrganization("Logo", await createUser("Olivia"));
   await asAdmin(`/organizations/${organization.id}/edit`);
+
+  let updateRequests = 0;
+  await page.route("**/admin-dashboard/organization/update", (route) => {
+    updateRequests++;
+    return route.continue();
+  });
+
+  for (const invalid of ["https://", "uploads/acme.png"]) {
+    await page.getByLabel("Logo URL").fill(invalid);
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(
+      page.getByRole("alert").getByText("Enter an http(s) URL or a path starting with /")
+    ).toBeVisible();
+  }
+  expect(updateRequests).toBe(0);
+
   await page.getByLabel("Logo URL").fill("/uploads/acme.png");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("heading", { name: `Logo ${id}` })).toBeVisible();
+  expect(updateRequests).toBe(1);
 
   await page.getByRole("link", { name: "Edit" }).click();
   await expect(page.getByLabel("Logo URL")).toHaveValue("/uploads/acme.png");

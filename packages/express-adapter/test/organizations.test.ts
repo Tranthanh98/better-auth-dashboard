@@ -1,4 +1,10 @@
+import type { AuthContext } from "better-auth";
+import type { Member } from "better-auth/plugins/organization";
 import { describe, expect, it, vi } from "vitest";
+import {
+  replaceOwnerRole,
+  restoreDemotedOwnerRole,
+} from "../src/plugin/organization-store.js";
 import { setup } from "./helpers.js";
 
 describe("reading organizations", () => {
@@ -304,6 +310,112 @@ describe("managing members", () => {
     const response = await app.post("/organization/remove-member", app.admin, { organizationId: app.org.id, memberId: other });
     expect(response.body.code).toBe("ORGANIZATION_NEEDS_OWNER");
     expect(await app.query("select role from member where id = ?", other)).toEqual([{ role: "admin,owner" }]);
+  });
+
+  it("preserves concurrent role updates when owner restoration runs", async () => {
+    for (const [concurrentRole, expectedRole] of [
+      ["admin,owner", "admin,owner"],
+      ["admin", "admin,owner"],
+    ] as const) {
+      const members = new Map<string, Member>([
+        ["a", { id: "a", organizationId: "org-1", userId: "u1", role: "owner", createdAt: new Date() }],
+        ["b", { id: "b", organizationId: "org-1", userId: "u2", role: "owner", createdAt: new Date() }],
+      ]);
+      const matches = (row: Member, where: any[] = []) =>
+        where.every(({ field, operator = "eq", value }) => {
+          const current = String(row[field as keyof Member]);
+          return operator === "contains" ? current.includes(String(value)) : current === String(value);
+        });
+      let injected = false;
+      const adapter = {
+        findOne: async ({ where }: any) => [...members.values()].find((row) => matches(row, where)) ?? null,
+        findMany: async ({ where }: any) => {
+          if (!injected) {
+            injected = true;
+            // Concurrent request updates A, and another demotes B.
+            members.set("a", { ...members.get("a")!, role: concurrentRole });
+            members.set("b", { ...members.get("b")!, role: "member" });
+          }
+          return [...members.values()].filter((row) => matches(row, where));
+        },
+        update: async ({ where, update }: any) => {
+          const row = [...members.values()].find((item) => matches(item, where));
+          if (!row) return null;
+          const next = { ...row, ...update };
+          members.set(row.id, next);
+          return next;
+        },
+        updateMany: async ({ where, update }: any) => {
+          let count = 0;
+          for (const row of members.values()) {
+            if (!matches(row, where)) continue;
+            members.set(row.id, { ...row, ...update });
+            count++;
+          }
+          return count;
+        },
+      };
+      const context = { adapter } as unknown as AuthContext;
+      await expect(
+        replaceOwnerRole(context, {}, { ...members.get("a")! }, "member")
+      ).rejects.toMatchObject({ body: { code: "ORGANIZATION_NEEDS_OWNER" } });
+      expect(members.get("a")?.role).toBe(expectedRole);
+    }
+  });
+
+  it("restores the owner role if membership deletion fails", async () => {
+    let failDelete = false;
+    const app = await setup({
+      plugins: [
+        {
+          id: "fail-member-delete",
+          init(ctx) {
+            const original = ctx.adapter.transaction.bind(ctx.adapter);
+            ctx.adapter.transaction = async (callback) =>
+              original(async (trx) => {
+                const result = await callback(trx);
+                if (failDelete) {
+                  failDelete = false;
+                  throw new Error("simulated delete failure");
+                }
+                return result;
+              });
+          },
+        },
+      ],
+    });
+    const user = await app.signUp("user");
+    const ownerMember = await app.memberId(app.org.id, app.owner.id);
+    await app.addMember(app.org.id, user.id, "owner");
+
+    failDelete = true;
+    const response = await app.post("/organization/remove-member", app.admin, {
+      organizationId: app.org.id,
+      memberId: ownerMember,
+    });
+    expect(response.status).toBeGreaterThanOrEqual(500);
+    expect(await app.query("select role from member where id = ?", ownerMember)).toEqual([
+      { role: "owner" },
+    ]);
+
+    // Conditional restore never overwrites a newer role update.
+    let updated: string | null = "admin";
+    const context = {
+      adapter: {
+        updateMany: async ({ where, update }: any) => {
+          const expected = where.find((item: any) => item.field === "role")?.value;
+          if (updated !== expected) return 0;
+          updated = update.role;
+          return 1;
+        },
+      },
+    } as unknown as AuthContext;
+    await restoreDemotedOwnerRole(
+      context,
+      { id: ownerMember, organizationId: app.org.id, userId: app.owner.id, role: "owner", createdAt: new Date() },
+      ""
+    );
+    expect(updated).toBe("admin");
   });
 
   it("frees team seats when a member is removed", async () => {

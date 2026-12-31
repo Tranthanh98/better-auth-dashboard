@@ -34,6 +34,7 @@ import {
   requireMember,
   requireOrganization,
   resolveRoles,
+  restoreDemotedOwnerRole,
   toInvitation,
   toMember,
   toOrganization,
@@ -511,15 +512,30 @@ export function createOrganizationEndpoints(
         if (user) {
           await hooks?.beforeRemoveMember?.({ member, user, organization });
         }
+        const demotedRole = currentRoles
+          .filter((item) => item !== creatorRole)
+          .join(",");
         if (isOwner) {
-          await replaceOwnerRole(
+          const updated = await replaceOwnerRole(
             ctx.context,
             options,
             member,
-            currentRoles.filter((item) => item !== creatorRole).join(",")
+            demotedRole
           );
+          if (!updated) throw badRequest("MEMBER_NOT_FOUND", "Member not found");
         }
-        await deleteMember(ctx.context, options, member);
+        try {
+          await deleteMember(ctx.context, options, member);
+        } catch (error) {
+          if (isOwner) {
+            await restoreDemotedOwnerRole(
+              ctx.context,
+              member,
+              demotedRole
+            ).catch(() => {});
+          }
+          throw error;
+        }
         if (
           caller.user.id === member.userId &&
           caller.activeOrganizationId === organizationId

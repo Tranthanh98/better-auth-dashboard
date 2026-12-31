@@ -165,17 +165,40 @@ async function forgetTrustedDevices(context: AuthContext, userId: string) {
   // Then there is no table, and secondary storage cannot be searched.
   if (secondaryStorage && !verification?.storeInDatabase) return false;
   if (hasHashedDevices(verification?.storeIdentifier)) return false;
-  await context.adapter.deleteMany({
-    model: "verification",
-    where: [
-      { field: "value", value: userId },
-      {
-        field: "identifier",
-        operator: "starts_with",
-        value: TRUSTED_DEVICE_PREFIX,
-      },
-    ],
-  });
+  const where = [
+    { field: "value", value: userId },
+    {
+      field: "identifier",
+      operator: "starts_with" as const,
+      value: TRUSTED_DEVICE_PREFIX,
+    },
+  ];
+  if (secondaryStorage) {
+    // Better Auth reads secondary storage before the database, so remove each
+    // stored identifier from both locations before reporting success.
+    const seen = new Set<string>();
+    while (true) {
+      const rows = await context.adapter.findMany<{
+        id: string;
+        identifier: string;
+      }>({
+        model: "verification",
+        where,
+        limit: 100,
+        sortBy: { field: "id", direction: "asc" },
+      });
+      const next = rows.filter((row) => !seen.has(row.id));
+      if (next.length === 0) break;
+      for (const row of next) seen.add(row.id);
+      await Promise.all(
+        next.map((row) =>
+          context.internalAdapter.deleteVerificationByIdentifier(row.identifier)
+        )
+      );
+      if (rows.length < 100) break;
+    }
+  }
+  await context.adapter.deleteMany({ model: "verification", where });
   return true;
 }
 
