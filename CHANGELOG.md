@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.1 (2026-12-31)
 
 ### Security
 
@@ -20,7 +20,7 @@
 
 ### Changed
 
-- Smaller package: the UI is 212.1 KB gzipped instead of 230.1 KB, and the CommonJS build no longer contains it twice.
+- Smaller package: the UI is 212.3 KB gzipped instead of 230.1 KB, and the CommonJS build no longer contains it twice.
 
 ## 0.6.0 (2026-12-31)
 
