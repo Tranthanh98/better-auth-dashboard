@@ -46,6 +46,7 @@ Every feature must keep these true:
 - [x] Custom actions on users and organizations, such as "Refund" or "Resend welcome email"
 - [x] Custom sections on users and organizations, such as billing summaries, credit ledgers and seat usage
 - [x] Custom pages and links in the menu, with filters, row actions and CSV export
+- [ ] Server callback after each audit log entry (`auditLog.onEntry`) for security emails, alerts and custom webhooks
 - [ ] A command that copies the UI source into your project, while the server part stays an npm dependency
 - [ ] Guide for maintaining a fork
 - [ ] Translations
