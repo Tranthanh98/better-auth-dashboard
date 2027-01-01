@@ -717,6 +717,20 @@ describe("safety", () => {
     expect(fail2.actorId).toBe(app.owner.id);
     expect(fail2.details).toEqual({ method: "email" });
 
+    // Changing the user's email mid-hour still reports the persisted row's labels on merged attempts.
+    const renamedEmail = "renamed-owner@example.com";
+    await app.query(
+      'update "user" set email = ? where id = ?',
+      renamedEmail,
+      app.owner.id
+    );
+    expect((await app.signIn(renamedEmail, "wrong-password")).status).toBe(401);
+    const fail3 = received.at(-1)!;
+    expect(fail3.id).toBe(fail1.id);
+    expect(fail3.attempts).toBe(3);
+    expect(fail3.actorLabel).toBe(app.owner.email);
+    expect(fail3.targetLabel).toBe(app.owner.email);
+
     expect(unknownFail).toMatchObject({
       action: "account.sign-in-failed",
       actorId: null,

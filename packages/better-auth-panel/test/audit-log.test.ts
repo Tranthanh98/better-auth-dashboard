@@ -464,6 +464,7 @@ describe("reading", () => {
   });
 
   it("hides expired entries and deletes them later", async () => {
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
     const app = await setupLog({ retentionDays: 90 });
     await addEntry(app, "old", 91);
     await addEntry(app, "kept", 89);
@@ -481,7 +482,6 @@ describe("reading", () => {
           `select id from "adminAuditLog" where action = 'user.ban'`
         )
       );
-    const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
     await ban();
     expect(await stored()).toContain("old");
     random.mockReturnValue(0);
@@ -790,6 +790,37 @@ describe("onEntry callback", () => {
           action: "drop-log",
           input: {},
           runId: "550e8400-e29b-41d4-a716-446655440055",
+        })
+      ).status
+    ).toBe(200);
+    expect(onEntry).not.toHaveBeenCalled();
+
+    // Case 3: started row is deleted before completion so adapter.update() returns null.
+    const appDeletedRow = await setup({
+      dashboard: {
+        auditLog: { ignoreErrors: true, onEntry },
+        actions: [
+          userAction({
+            id: "clear-log",
+            label: "Clear log",
+            run: async ({ context }) => {
+              await context.adapter.deleteMany({
+                model: "adminAuditLog",
+                where: [],
+              });
+              return { message: "Cleared" };
+            },
+          }),
+        ],
+      },
+    });
+    expect(
+      (
+        await appDeletedRow.post("/user/run-action", appDeletedRow.admin, {
+          userId: appDeletedRow.owner.id,
+          action: "clear-log",
+          input: {},
+          runId: "550e8400-e29b-41d4-a716-446655440056",
         })
       ).status
     ).toBe(200);

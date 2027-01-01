@@ -57,7 +57,7 @@ Every feature must keep these true:
 - [ ] Independent review of the permission checks
 - [x] Documentation site
 - [x] Public demo that resets itself
-- [ ] Remove the deprecated `betterAuthAdmin()` Express adapter and rename `packages/express-adapter`
+- [ ] Remove the deprecated `betterAuthAdmin()` Express adapter
 
 ## After 1.0: Mobile app
 

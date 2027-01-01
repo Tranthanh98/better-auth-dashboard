@@ -611,11 +611,11 @@ export function createAuditLogRecorder(
           action: FAILED_SIGN_IN,
           status: "failed",
           errorCode: normalizedErrorCode,
-          actorId: user?.id ?? null,
-          actorLabel,
-          targetType: user ? "user" : null,
-          targetId: user ? toText(user.id) : null,
-          targetLabel: user ? actorLabel : null,
+          actorId: saved.actorId ?? null,
+          actorLabel: saved.actorLabel ?? null,
+          targetType: saved.targetType ?? null,
+          targetId: saved.targetId ?? null,
+          targetLabel: saved.targetLabel ?? null,
           ipAddress: base.ipAddress,
           userAgent: base.userAgent,
           details: cleanedDetails,
@@ -694,41 +694,43 @@ export function createAuditLogRecorder(
             status: "success",
             ...resultColumns,
           };
-      await ctx.context.adapter.update({
+      const updated = await ctx.context.adapter.update({
         model: MODEL,
         where: [{ field: "id", value: entry.id }],
         update,
       });
-      completed = {
-        id: entry.id,
-        createdAt: entry.createdAt,
-        lastAt: entry.lastAt,
-        category: "admin",
-        action: entry.action,
-        status: error ? "failed" : "success",
-        errorCode,
-        actorId: entry.actorId,
-        actorLabel: entry.actorLabel,
-        targetType:
-          resultColumns?.targetType !== undefined
-            ? resultColumns.targetType
-            : entry.targetType,
-        targetId:
-          resultColumns?.targetType !== undefined
-            ? (resultColumns.targetId ?? null)
-            : entry.targetId,
-        targetLabel:
-          resultColumns?.targetType !== undefined
-            ? (resultColumns.targetLabel ?? null)
-            : entry.targetLabel,
-        ipAddress: entry.ipAddress,
-        userAgent: entry.userAgent,
-        details:
-          resultColumns?.details !== undefined
-            ? parseDetails(resultColumns.details)
-            : parseDetails(entry.detailsJson),
-        attempts: entry.attempts,
-      };
+      if (updated) {
+        completed = {
+          id: entry.id,
+          createdAt: entry.createdAt,
+          lastAt: entry.lastAt,
+          category: "admin",
+          action: entry.action,
+          status: error ? "failed" : "success",
+          errorCode,
+          actorId: entry.actorId,
+          actorLabel: entry.actorLabel,
+          targetType:
+            resultColumns?.targetType !== undefined
+              ? resultColumns.targetType
+              : entry.targetType,
+          targetId:
+            resultColumns?.targetType !== undefined
+              ? (resultColumns.targetId ?? null)
+              : entry.targetId,
+          targetLabel:
+            resultColumns?.targetType !== undefined
+              ? (resultColumns.targetLabel ?? null)
+              : entry.targetLabel,
+          ipAddress: entry.ipAddress,
+          userAgent: entry.userAgent,
+          details:
+            resultColumns?.details !== undefined
+              ? parseDetails(resultColumns.details)
+              : parseDetails(entry.detailsJson),
+          attempts: entry.attempts,
+        };
+      }
     } catch (err) {
       ctx.context.logger.error(
         `[admin-dashboard] Could not complete the audit log entry for "${entry.action}".`,
