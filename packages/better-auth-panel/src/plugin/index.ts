@@ -46,6 +46,13 @@ import {
   createAuditLogEndpoints,
   createAuditLogRecorder,
   resolveAuditLogOptions,
+  type AccountEventOptions,
+  type AuditLogActionName,
+  type AuditLogCategory,
+  type AuditLogEntryContext,
+  type AuditLogEntryHandler,
+  type AuditLogEntryStatus,
+  type AuditLogHookEntry,
   type AuditLogOptions,
 } from "./audit-log.js";
 import { auditActions } from "./audit-actions.js";
@@ -204,6 +211,7 @@ export {
   userSection,
 };
 export type {
+  AccountEventOptions,
   ActionAdmin,
   ActionDefinition,
   ActionField,
@@ -213,6 +221,12 @@ export type {
   ActionResult,
   ActionUser,
   AnalyticsOptions,
+  AuditLogActionName,
+  AuditLogCategory,
+  AuditLogEntryContext,
+  AuditLogEntryHandler,
+  AuditLogEntryStatus,
+  AuditLogHookEntry,
   AuditLogOptions,
   CustomPageDefinition,
   CustomPageOptions,

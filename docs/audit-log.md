@@ -29,6 +29,7 @@ adminPanel({
 | `retentionDays` | none | Hide older entries and delete them over time. By default, entries are kept forever. |
 | `viewerRoles` | `["admin"]` | Roles that can read and export the log. They also need dashboard access. |
 | `accountEvents` | `false` | Also record [account events](#account-events). |
+| `onEntry` | none | Server callback that runs after each entry is saved. See [Reacting to entries](#reacting-to-entries). |
 
 Good to know:
 
@@ -64,3 +65,44 @@ Good to know:
 - With two-factor authentication, a sign-in counts once the second step is done. Wrong codes count as failed sign-ins.
 - Failed sign-ins are recorded for passwords (email, username or phone number), email codes and two-factor codes. Failed attempts with social providers, magic links, phone codes, passkeys and other plugins are not recorded.
 - Recording never fails or changes a user's request, even with `ignoreErrors: false`. It adds one database write, which does not delay the response if you set up Better Auth's [background tasks](https://better-auth.com/docs/reference/options).
+
+## Reacting to entries
+
+Pass `onEntry` to run your own server code after an entry is saved — for example, to notify a user when an admin disables their two-factor authentication, alert Slack on repeated failed sign-ins, or forward entries to a log drain or webhook. The panel itself still sends no emails or network requests.
+
+```ts
+adminPanel({
+  auditLog: {
+    accountEvents: true,
+    onEntry: async (entry, { context }) => {
+      if (
+        entry.action === "user.disable-two-factor" &&
+        entry.status === "success" &&
+        entry.targetLabel
+      ) {
+        await sendEmail({
+          to: entry.targetLabel,
+          subject: "Two-factor authentication was disabled on your account",
+          text: `An administrator (${entry.actorLabel}) turned off 2FA on your account.`,
+        });
+      }
+
+      if (entry.action === "account.sign-in-failed" && entry.attempts === 10) {
+        await notifySlack(
+          `10 failed sign-ins in the last hour for ${entry.targetLabel ?? "unknown account"}`
+        );
+      }
+    },
+  },
+});
+```
+
+`entry` has the persisted fields (`id`, `createdAt`, `lastAt`, `category`, `action`, `status`, `errorCode`, `actorId`, `actorLabel`, `targetType`, `targetId`, `targetLabel`, `ipAddress`, `userAgent`, `attempts`) with `details` already parsed as `Record<string, unknown> | null`. The second argument `{ context }` gives you Better Auth's `AuthContext` if you need to look up extra data.
+
+Good to know:
+
+- For admin actions, `onEntry` runs once after the action finishes (`status` is `"success"` or `"failed"`), never for the initial `"started"` row.
+- For failed sign-ins merged into the same hourly row, `onEntry` runs on each attempt with the updated `attempts` count.
+- Errors thrown or rejected by `onEntry` are logged on the server and never fail or alter the admin's or user's request, even when `ignoreErrors: false`.
+- `onEntry` runs through Better Auth's [background tasks](https://better-auth.com/docs/reference/options) when configured (such as `waitUntil` on Cloudflare Workers or serverless hosts), so slow email or webhook calls do not delay responses.
+- If `auditLog` is disabled (`enabled: false`), `onEntry` does not run.

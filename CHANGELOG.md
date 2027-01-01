@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `auditLog.onEntry` server callback invoked after each completed admin action, account event, or failed sign-in entry is persisted, with parsed `details`, typed built-in action names (`AuditLogActionName`), error isolation, and Better Auth `backgroundTasks` support.
+
 ## 0.7.0 (2027-01-01)
 
 ### Added

@@ -19,7 +19,6 @@ import {
   type createAccessMiddleware,
   type DashboardAccess,
 } from "./access.js";
-import { createUnless } from "./create-unless.js";
 import { exportLimits, toCsv } from "./csv.js";
 import { auditActions, type AuditDescription } from "./audit-actions.js";
 import type { ActionRegistry } from "./actions.js";
@@ -38,6 +37,89 @@ const FAILED_SIGN_IN = "account.sign-in-failed";
 const MAX_FAILURE_ROWS = 1000;
 /** Indexed text columns hold 255 characters on MySQL. */
 const MAX_TEXT_LENGTH = 255;
+
+export type AuditLogCategory = "admin" | "account";
+export type AuditLogEntryStatus = "success" | "failed";
+
+/** Built-in audit log action names, with open string compatibility. */
+export type AuditLogActionName =
+  | "user.create"
+  | "user.update"
+  | "user.set-role"
+  | "user.ban"
+  | "user.unban"
+  | "user.delete"
+  | "user.set-password"
+  | "user.impersonate"
+  | "user.stop-impersonating"
+  | "user.revoke-session"
+  | "user.revoke-sessions"
+  | "user.disable-two-factor"
+  | "user.unlock-two-factor"
+  | "user.delete-passkey"
+  | "user.become-first-admin"
+  | "user.run-action"
+  | "user.export"
+  | "organization.create"
+  | "organization.update"
+  | "organization.delete"
+  | "organization.run-action"
+  | "organization.update-member"
+  | "organization.update-member-role"
+  | "organization.remove-member"
+  | "organization.invite"
+  | "organization.cancel-invitation"
+  | "organization.create-team"
+  | "organization.update-team"
+  | "organization.delete-team"
+  | "organization.add-team-member"
+  | "organization.remove-team-member"
+  | "audit-log.export"
+  | "page.run-action"
+  | "page.export"
+  | "account.sign-up"
+  | "account.sign-in"
+  | "account.sign-in-failed"
+  | "account.link"
+  | "account.unlink"
+  | "account.delete"
+  | "account.change-email"
+  | "account.change-password"
+  | "account.reset-password"
+  | "account.enable-two-factor"
+  | "account.disable-two-factor"
+  | "account.add-passkey"
+  | "account.delete-passkey"
+  | (string & {});
+
+/** A finalized audit log entry passed to `auditLog.onEntry`. */
+export interface AuditLogHookEntry {
+  id: string;
+  createdAt: Date;
+  lastAt: Date;
+  category: AuditLogCategory;
+  action: AuditLogActionName;
+  status: AuditLogEntryStatus;
+  errorCode: string | null;
+  actorId: string | null;
+  actorLabel: string | null;
+  targetType: string | null;
+  targetId: string | null;
+  targetLabel: string | null;
+  ipAddress: string | null;
+  userAgent: string | null;
+  details: Record<string, unknown> | null;
+  attempts: number;
+}
+
+export interface AuditLogEntryContext {
+  context: AuthContext;
+}
+
+export type AuditLogEntryHandler = (
+  entry: AuditLogHookEntry,
+  ctx: AuditLogEntryContext
+) => void | Promise<void>;
 
 export interface AuditLogOptions {
   /**
@@ -66,6 +148,12 @@ export interface AuditLogOptions {
    * @default false
    */
   accountEvents?: boolean | AccountEventOptions;
+  /**
+   * Server callback invoked after each audit log entry finishes being saved
+   * (`"success"` or `"failed"`). Errors thrown here are logged and never affect
+   * the underlying request.
+   */
+  onEntry?: AuditLogEntryHandler;
 }
 
 export interface AccountEventOptions {
@@ -86,10 +174,11 @@ export interface AuditLogConfig {
   retentionDays: number | null;
   viewerRoles: string[];
   accountEvents: { successfulSignIns: boolean; retentionDays: number } | null;
+  onEntry: AuditLogEntryHandler | null;
 }
 
 const CATEGORIES = ["admin", "account"] as const;
-type Category = (typeof CATEGORIES)[number];
+type Category = AuditLogCategory;
 
 interface AuditLogEntry {
   id: string;
@@ -150,6 +239,7 @@ export function resolveAuditLogOptions(
     retentionDays,
     viewerRoles = ["admin"],
     accountEvents = false,
+    onEntry,
   } = options === true ? {} : options;
   const events = accountEvents === true ? {} : accountEvents || null;
   for (const [name, days] of [
@@ -170,6 +260,11 @@ export function resolveAuditLogOptions(
       "adminPanel: auditLog.viewerRoles must be an array of role names"
     );
   }
+  if (onEntry !== undefined && typeof onEntry !== "function") {
+    throw new BetterAuthError(
+      "adminPanel: auditLog.onEntry must be a function"
+    );
+  }
   if (!enabled) return null;
   return {
     ignoreErrors,
@@ -179,6 +274,7 @@ export function resolveAuditLogOptions(
       successfulSignIns: events.successfulSignIns ?? true,
       retentionDays: events.retentionDays ?? ACCOUNT_EVENT_DAYS,
     },
+    onEntry: onEntry ?? null,
   };
 }
 
@@ -187,19 +283,48 @@ function toText(value: unknown) {
   return String(value).slice(0, MAX_TEXT_LENGTH) || null;
 }
 
-/** Fields that describe the action, ready to be stored. */
-function toColumns({ target, details }: AuditDescription) {
-  const defined = Object.entries(details ?? {}).filter(
+function cleanDetails(
+  details: Record<string, unknown> | undefined
+): Record<string, unknown> | null {
+  if (!details) return null;
+  const defined = Object.entries(details).filter(
     ([, value]) => value !== undefined && value !== null
   );
+  return defined.length > 0 ? Object.fromEntries(defined) : null;
+}
+
+function toDate(value: Date | string | number, fallback: Date): Date {
+  if (value instanceof Date) return value;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? fallback : parsed;
+}
+
+async function invokeOnEntry(
+  onEntry: AuditLogEntryHandler,
+  entry: AuditLogHookEntry,
+  context: AuthContext
+) {
+  try {
+    await onEntry(entry, { context });
+  } catch (error) {
+    context.logger.error(
+      `[admin-dashboard] auditLog.onEntry failed for "${entry.action}"`,
+      error
+    );
+  }
+}
+
+/** Fields that describe the action, ready to be stored. */
+function toColumns({ target, details }: AuditDescription) {
+  const cleaned = cleanDetails(details);
   return {
     ...(target && {
       targetType: target.type,
       targetId: toText(target.id),
       targetLabel: toText(target.label),
     }),
-    ...(defined.length > 0 && {
-      details: JSON.stringify(Object.fromEntries(defined)),
+    ...(cleaned && {
+      details: JSON.stringify(cleaned),
     }),
   };
 }
@@ -267,6 +392,23 @@ interface EntryContext {
   headers?: Headers;
 }
 
+interface StartedEntry {
+  id: string;
+  createdAt: Date;
+  lastAt: Date;
+  attempts: number;
+  action: string;
+  actorId: string | null;
+  actorLabel: string | null;
+  targetType: string | null;
+  targetId: string | null;
+  targetLabel: string | null;
+  ipAddress: string | null;
+  userAgent: string | null;
+  details?: Record<string, unknown>;
+  detailsJson: string | null;
+}
+
 /**
  * Writes an entry before an admin action runs and adds the result afterwards, so
  * an interrupted action still leaves a trace. Only actions by dashboard admins
@@ -281,10 +423,7 @@ export function createAuditLogRecorder(
    * Entries of running requests, by their headers. Better Auth copies these for
    * each request, while the organization plugin replaces the context.
    */
-  const started = new WeakMap<
-    object,
-    { id: string; action: string; details?: Record<string, unknown> }
-  >();
+  const started = new WeakMap<object, StartedEntry>();
   /** Writes the entry. The after hook adds the result of the request. */
   const start = async (
     ctx: EntryContext,
@@ -296,26 +435,40 @@ export function createAuditLogRecorder(
       const prepared = await prepare();
       if (!prepared) return;
       const { actor, description } = prepared;
+      const base = createBaseColumns(ctx);
+      const actorLabel = toText(actor.email);
+      const columns = toColumns(description);
       const entry = await ctx.context.adapter.create<
         Omit<AuditLogEntry, "id">,
         AuditLogEntry
       >({
         model: MODEL,
         data: {
-          ...createBaseColumns(ctx),
+          ...base,
           category: "admin",
           action,
           status: "started",
           actorId: actor.id,
-          actorLabel: toText(actor.email),
-          ...toColumns(description),
+          actorLabel,
+          ...columns,
         },
       });
       if (ctx.headers) {
         started.set(ctx.headers, {
           id: entry.id,
+          createdAt: toDate(entry.createdAt, base.createdAt),
+          lastAt: toDate(entry.lastAt, base.lastAt),
+          attempts: Number(entry.attempts ?? base.attempts),
           action,
+          actorId: actor.id,
+          actorLabel,
+          targetType: columns.targetType ?? null,
+          targetId: columns.targetId ?? null,
+          targetLabel: columns.targetLabel ?? null,
+          ipAddress: base.ipAddress,
+          userAgent: base.userAgent,
           details: description.details,
+          detailsJson: columns.details ?? null,
         });
       }
     } catch (error) {
@@ -336,21 +489,51 @@ export function createAuditLogRecorder(
     ctx: EntryContext,
     { action, user, details }: AccountEvent
   ) => {
-    await ctx.context.adapter.create({
+    const base = createBaseColumns(ctx);
+    const actorLabel = toText(user.email);
+    const cleanedDetails = cleanDetails(details);
+    const created = await ctx.context.adapter.create<
+      Omit<AuditLogEntry, "id">,
+      AuditLogEntry
+    >({
       model: MODEL,
       data: {
-        ...createBaseColumns(ctx),
+        ...base,
         category: "account",
         action,
         status: "success",
         actorId: user.id,
-        actorLabel: toText(user.email),
+        actorLabel,
         ...toColumns({
           target: { type: "user", id: user.id, label: user.email },
-          details,
+          details: cleanedDetails ?? undefined,
         }),
       },
     });
+    if (config.onEntry) {
+      await invokeOnEntry(
+        config.onEntry,
+        {
+          id: created.id,
+          createdAt: toDate(created.createdAt, base.createdAt),
+          lastAt: toDate(created.lastAt, base.lastAt),
+          category: "account",
+          action,
+          status: "success",
+          errorCode: null,
+          actorId: user.id,
+          actorLabel,
+          targetType: "user",
+          targetId: toText(user.id),
+          targetLabel: actorLabel,
+          ipAddress: base.ipAddress,
+          userAgent: base.userAgent,
+          details: cleanedDetails,
+          attempts: Number(created.attempts ?? base.attempts),
+        },
+        ctx.context
+      );
+    }
     await deleteExpiredEntries(ctx.context, config);
   };
 
@@ -370,12 +553,14 @@ export function createAuditLogRecorder(
     const base = createBaseColumns(ctx);
     const hour = Math.floor(base.createdAt.getTime() / HOUR);
     const mergeKey = `sign-in-failed:${hour}:${user?.id ?? "unknown"}`;
+    const normalizedErrorCode = toText(errorCode);
+    const cleanedDetails = cleanDetails({ method });
     const latest = {
       lastAt: base.lastAt,
-      errorCode: toText(errorCode),
+      errorCode: normalizedErrorCode,
       ipAddress: base.ipAddress,
       userAgent: base.userAgent,
-      ...toColumns({ details: { method } }),
+      ...toColumns({ details: cleanedDetails ?? undefined }),
     };
     const addAttempt = () =>
       context.adapter.incrementOne<AuditLogEntry>({
@@ -384,11 +569,10 @@ export function createAuditLogRecorder(
         increment: { attempts: 1 },
         set: latest,
       });
-    if (await addAttempt()) return;
-    await createUnless(
-      context,
-      MODEL,
-      {
+    const actorLabel = toText(user?.email);
+    let saved = await addAttempt();
+    if (!saved) {
+      const data: Omit<AuditLogEntry, "id"> = {
         ...base,
         ...latest,
         mergeKey,
@@ -396,14 +580,50 @@ export function createAuditLogRecorder(
         action: FAILED_SIGN_IN,
         status: "failed",
         actorId: user?.id ?? null,
-        actorLabel: toText(user?.email),
+        actorLabel,
         ...(user &&
           toColumns({
             target: { type: "user", id: user.id, label: user.email },
           })),
-      },
-      addAttempt
-    );
+      };
+      try {
+        saved = await context.adapter.create<
+          Omit<AuditLogEntry, "id">,
+          AuditLogEntry
+        >({
+          model: MODEL,
+          data,
+        });
+      } catch (error) {
+        // Adapters report duplicates in different ways, so retry the increment.
+        saved = await addAttempt();
+        if (!saved) throw error;
+      }
+    }
+    if (config.onEntry) {
+      await invokeOnEntry(
+        config.onEntry,
+        {
+          id: saved.id,
+          createdAt: toDate(saved.createdAt, base.createdAt),
+          lastAt: toDate(saved.lastAt, base.lastAt),
+          category: "account",
+          action: FAILED_SIGN_IN,
+          status: "failed",
+          errorCode: normalizedErrorCode,
+          actorId: saved.actorId ?? null,
+          actorLabel: saved.actorLabel ?? null,
+          targetType: saved.targetType ?? null,
+          targetId: saved.targetId ?? null,
+          targetLabel: saved.targetLabel ?? null,
+          ipAddress: base.ipAddress,
+          userAgent: base.userAgent,
+          details: cleanedDetails,
+          attempts: Number(saved.attempts ?? 1),
+        },
+        context
+      );
+    }
     await deleteExpiredEntries(context, config);
   };
 
@@ -447,38 +667,90 @@ export function createAuditLogRecorder(
     started.delete(ctx.headers);
     const result = ctx.context.returned;
     const error = isAPIError(result) ? result : null;
+    let completed: AuditLogHookEntry | null = null;
     // The action is done, so a failure here must not change its response.
     try {
       const describeResult = auditActions[ctx.path]?.describeResult;
       const resultDescription = error ? null : describeResult?.(result);
+      const mergedDetails = resultDescription?.details
+        ? { ...entry.details, ...resultDescription.details }
+        : entry.details;
       const mergedResult =
         resultDescription &&
         (resultDescription.details
-          ? {
-              ...resultDescription,
-              details: { ...entry.details, ...resultDescription.details },
-            }
+          ? { ...resultDescription, details: mergedDetails }
           : resultDescription);
+      const errorCode = error
+        ? (toText(error.body?.code) ?? toText(error.status))
+        : null;
+      const resultColumns =
+        !error && mergedResult ? toColumns(mergedResult) : undefined;
       const update = error
         ? {
             status: "failed",
-            errorCode: toText(error.body?.code) ?? toText(error.status),
+            errorCode,
           }
         : {
             status: "success",
-            ...(mergedResult && toColumns(mergedResult)),
+            ...resultColumns,
           };
-      await ctx.context.adapter.update({
+      const updated = await ctx.context.adapter.update({
         model: MODEL,
         where: [{ field: "id", value: entry.id }],
         update,
       });
-      await deleteExpiredEntries(ctx.context, config);
-    } catch (error) {
+      if (updated) {
+        completed = {
+          id: entry.id,
+          createdAt: entry.createdAt,
+          lastAt: entry.lastAt,
+          category: "admin",
+          action: entry.action,
+          status: error ? "failed" : "success",
+          errorCode,
+          actorId: entry.actorId,
+          actorLabel: entry.actorLabel,
+          targetType:
+            resultColumns?.targetType !== undefined
+              ? resultColumns.targetType
+              : entry.targetType,
+          targetId:
+            resultColumns?.targetType !== undefined
+              ? (resultColumns.targetId ?? null)
+              : entry.targetId,
+          targetLabel:
+            resultColumns?.targetType !== undefined
+              ? (resultColumns.targetLabel ?? null)
+              : entry.targetLabel,
+          ipAddress: entry.ipAddress,
+          userAgent: entry.userAgent,
+          details:
+            resultColumns?.details !== undefined
+              ? parseDetails(resultColumns.details)
+              : parseDetails(entry.detailsJson),
+          attempts: entry.attempts,
+        };
+      }
+    } catch (err) {
       ctx.context.logger.error(
         `[admin-dashboard] Could not complete the audit log entry for "${entry.action}".`,
-        error
+        err
       );
+    }
+    if (completed && config.onEntry) {
+      await ctx.context.runInBackgroundOrAwait(
+        invokeOnEntry(config.onEntry, completed, ctx.context)
+      );
+    }
+    if (completed) {
+      try {
+        await deleteExpiredEntries(ctx.context, config);
+      } catch (err) {
+        ctx.context.logger.error(
+          "[admin-dashboard] Could not clean up expired audit log entries.",
+          err
+        );
+      }
     }
   });
 

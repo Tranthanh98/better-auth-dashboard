@@ -182,4 +182,31 @@ describe("first admin setup", () => {
     const user = { ...app.owner, cookie: done.cookie };
     expect((await app.request("GET", "/admin/list-users", { user })).status).toBe(200);
   });
+
+  it("notifies auditLog.onEntry when the first admin is created", async () => {
+    const received: { action: string; status: string; targetId: string | null }[] =
+      [];
+    const app = await setupWithoutAdmin({
+      dashboard: {
+        auditLog: {
+          onEntry: (entry) => {
+            received.push({
+              action: entry.action,
+              status: entry.status,
+              targetId: entry.targetId,
+            });
+          },
+        },
+      },
+    });
+    const code = await requestCode(app, app.owner);
+    expect((await complete(app, app.owner, code)).status).toBe(200);
+    expect(received).toEqual([
+      {
+        action: "user.become-first-admin",
+        status: "success",
+        targetId: app.owner.id,
+      },
+    ]);
+  });
 });
