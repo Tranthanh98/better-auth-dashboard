@@ -18,11 +18,14 @@
       "require": "./dist/plugin.cjs"
     }
   },
+  "bin": {
+    "better-auth-panel": "./dist/cli.js"
+  },
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "pnpm build:ui && tsup",
+    "build": "pnpm build:ui && node -e \"import('node:fs').then(fs=>fs.rmSync('dist',{recursive:true,force:true}))\" && tsup && node scripts/prepare-ui-template.mjs",
     "prepublishOnly": "pnpm build",
     "prepack": "cp ../../README.md README.md",
     "dev": "tsup --watch",

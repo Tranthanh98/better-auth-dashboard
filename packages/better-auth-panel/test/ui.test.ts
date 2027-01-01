@@ -135,6 +135,25 @@ describe("plugin UI", () => {
       /fonts\.googleapis|cdn\.jsdelivr|unpkg\.com/
     );
   });
+
+  it("can disable embedded UI routes with ui: false while keeping API endpoints active", async () => {
+    const get = createApp({ ui: false });
+    for (const path of [
+      "/api/auth/dashboard",
+      "/api/auth/dashboard/users",
+      `/api/auth/dashboard/assets/${ui.script.name}`,
+    ]) {
+      expect((await get(path)).status).toBe(404);
+    }
+    // API endpoints stay mounted (401 unauthenticated instead of 404).
+    expect((await get("/api/auth/admin-dashboard/session")).status).toBe(401);
+  });
+
+  it("rejects non-boolean ui option", () => {
+    expect(() => adminPanel({ ui: "false" as any })).toThrow(
+      "adminPanel: ui must be a boolean"
+    );
+  });
 });
 
 describe("deprecated adminDashboard alias", () => {

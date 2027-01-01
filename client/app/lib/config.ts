@@ -11,16 +11,26 @@ interface RuntimeConfig {
   };
 }
 
+function normalizeBasePath(value: string | undefined) {
+  const trimmed = (value ?? "").trim().replace(/\/+$/, "");
+  if (!trimmed) return "";
+  return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+}
+
 /** The server injects the configuration; a standalone build uses env variables. */
 function readConfig(): RuntimeConfig {
   const element = document.getElementById("better-auth-admin-config");
   if (element?.textContent) {
     return JSON.parse(element.textContent) as RuntimeConfig;
   }
+  const title = (import.meta.env.VITE_TITLE || "").trim() || "Better Auth Panel";
+  if (typeof document !== "undefined") {
+    document.title = title;
+  }
   return {
-    basePath: "",
+    basePath: normalizeBasePath(import.meta.env.VITE_BASE_PATH),
     authUrl: import.meta.env.VITE_AUTH_API_URL || "http://localhost:3000",
-    title: "Better Auth Panel",
+    title,
     loginUrl: import.meta.env.VITE_LOGIN_URL || undefined,
   };
 }

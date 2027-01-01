@@ -12,6 +12,7 @@ adminPanel({
 
 | Option | Default | Description |
 | --- | --- | --- |
+| `ui` | `true` | Serve the built-in dashboard UI at `/dashboard`. Set to `false` when hosting your own UI (such as after [`eject-ui`](./customize-ui.md)) while keeping all `/admin-dashboard/*` API endpoints active. |
 | `title` | `"Better Auth Panel"` | Name shown in the dashboard. |
 | `theme` | none | Logo, colors and shape. See [Theme](#theme). |
 | `loginUrl` | none | Your login page. Visitors without a session go there with a `callbackURL` query parameter. By default, the dashboard shows an email and password form. |
@@ -48,7 +49,7 @@ adminPanel({
 | `radius` | `0` | Corner radius in pixels, from 0 to 12. |
 | `defaultMode` | `"system"` | `"light"`, `"dark"` or `"system"`. Each admin can switch it. |
 
-For deeper changes, fork the repository. The UI uses [shadcn/ui](https://ui.shadcn.com) conventions, and all colors are CSS variables in `client/app/app.css`.
+For deeper UI changes, copy the UI source into your project with `npx better-auth-panel eject-ui` while keeping the server plugin as an npm dependency, or maintain a fork. See [Customize the UI and maintain a fork](./customize-ui.md). The UI uses [shadcn/ui](https://ui.shadcn.com) conventions, and all colors are CSS variables in `app/app.css`.
 
 ## Additional fields
 
