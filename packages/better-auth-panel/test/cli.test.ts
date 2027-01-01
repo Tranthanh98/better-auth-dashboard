@@ -131,28 +131,55 @@ describe("better-auth-panel CLI", () => {
     expect(readme).toContain("ui: false");
   });
 
-  it("quotes .env.example values containing #, $, quotes, or backslashes for Vite dotenv", () => {
-    const cwd = makeTempDir();
-    const res = runCli(
-      [
-        "eject-ui",
-        "quoted-app",
-        "--title",
-        'Acme #1 "$USER" Admin',
-        "--login-url",
-        "/login#admin",
-      ],
-      cwd
-    );
-    expect(res.status).toBe(0);
-    const envExample = readFileSync(
-      join(cwd, "quoted-app/.env.example"),
-      "utf8"
-    );
-    expect(envExample).toContain(
-      'VITE_TITLE="Acme #1 \\"\\$USER\\" Admin"'
-    );
-    expect(envExample).toContain('VITE_LOGIN_URL="/login#admin"');
+  it("preserves titles and URLs containing #, $, quotes, and backslashes when loaded by Vite", async () => {
+    const { loadEnv } = (await import(
+      new URL("../../../client/node_modules/vite/dist/node/index.js", import.meta.url)
+        .href
+    )) as {
+      loadEnv: (mode: string, envDir: string, prefixes?: string) => Record<string, string>;
+    };
+
+    const cases = [
+      {
+        dir: "case-double-quote",
+        title: 'Acme #1 "$USER" C:\\app',
+        loginUrl: "/login#admin",
+      },
+      {
+        dir: "case-single-quote",
+        title: "Acme #1 'Ops' $USER C:\\app",
+        loginUrl: "/login#ops",
+      },
+      {
+        dir: "case-both-quotes",
+        title: `Acme #1 'Ops' "Admin" $USER C:\\app`,
+        loginUrl: "/login#both",
+      },
+    ];
+
+    for (const testCase of cases) {
+      const cwd = makeTempDir();
+      const res = runCli(
+        [
+          "eject-ui",
+          testCase.dir,
+          "--title",
+          testCase.title,
+          "--login-url",
+          testCase.loginUrl,
+        ],
+        cwd
+      );
+      expect(res.status).toBe(0);
+      const target = join(cwd, testCase.dir);
+      writeFileSync(
+        join(target, ".env"),
+        readFileSync(join(target, ".env.example"), "utf8")
+      );
+      const loaded = loadEnv("production", target, "VITE_");
+      expect(loaded.VITE_TITLE).toBe(testCase.title);
+      expect(loaded.VITE_LOGIN_URL).toBe(testCase.loginUrl);
+    }
   });
 
   it("refuses non-empty directories unless --force is passed, and rejects file targets", () => {
@@ -184,6 +211,15 @@ describe("better-auth-panel CLI", () => {
     expect(runCli(["eject-ui", "--nope"], cwd).status).toBe(1);
     expect(
       runCli(["eject-ui", "--auth-url", "javascript:alert(1)"], cwd).status
+    ).toBe(1);
+    expect(
+      runCli(["eject-ui", "--auth-url", "https://"], cwd).status
+    ).toBe(1);
+    expect(
+      runCli(["eject-ui", "--auth-url", "http://"], cwd).status
+    ).toBe(1);
+    expect(
+      runCli(["eject-ui", "--login-url", "https://"], cwd).status
     ).toBe(1);
     expect(
       runCli(["eject-ui", "--auth-url", "http://localhost:3000\nBAD=1"], cwd)

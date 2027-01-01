@@ -49,16 +49,32 @@ function hasControlChars(value: string) {
 
 function validateUrlOrPath(name: string, value: string): string {
   const trimmed = value.trim();
-  if (
-    !trimmed ||
-    hasControlChars(trimmed) ||
-    !/^(https?:\/\/|\/(?![/\\]))/.test(trimmed)
-  ) {
+  if (!trimmed || hasControlChars(trimmed)) {
     throw new Error(
       `${name} must be a path starting with "/" (such as "/api/auth") or an http(s) URL`
     );
   }
-  return trimmed;
+  if (/^\/(?![/\\])/.test(trimmed)) {
+    return trimmed;
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    let parsed: URL;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
+      throw new Error(`${name} must be a valid http(s) URL with a host`);
+    }
+    if (
+      (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+      !parsed.host
+    ) {
+      throw new Error(`${name} must be a valid http(s) URL with a host`);
+    }
+    return trimmed;
+  }
+  throw new Error(
+    `${name} must be a path starting with "/" (such as "/api/auth") or an http(s) URL`
+  );
 }
 
 function validateBasePath(value: string): string {
@@ -80,14 +96,18 @@ function toPackageName(dirName: string) {
   return slug || "better-auth-panel-ui";
 }
 
-function formatEnvValue(value: string) {
+function formatEnvValue(name: string, value: string) {
   if (!value) return "";
-  if (!/[#$"'\\]/.test(value)) return value;
-  const escaped = value
-    .replace(/\\/g, "\\\\")
-    .replace(/"/g, '\\"')
-    .replace(/\$/g, "\\$");
-  return `"${escaped}"`;
+  // dotenv-expand expands $VAR inside single, double, and backtick quotes
+  // unless escaped with \$, while dotenv keeps backslashes and quotes literal.
+  const escaped = value.replaceAll("$", "\\$");
+  if (!/[#"'`\\]/.test(value)) return escaped;
+  if (!value.includes("'")) return `'${escaped}'`;
+  if (!value.includes('"')) return `"${escaped}"`;
+  if (!value.includes("`")) return `\`${escaped}\``;
+  throw new Error(
+    `${name} cannot contain all three quote characters (', ", and \`) in .env.example`
+  );
 }
 
 function buildEnvExample(options: {
@@ -97,16 +117,16 @@ function buildEnvExample(options: {
   loginUrl: string;
 }) {
   return `# Better Auth server URL (e.g. http://localhost:3000) or same-origin base path (e.g. /api/auth)
-VITE_AUTH_API_URL=${formatEnvValue(options.authUrl)}
+VITE_AUTH_API_URL=${formatEnvValue("--auth-url", options.authUrl)}
 
 # Optional: mount path if hosted under a subpath (e.g. /admin). Leave empty for root (/).
-VITE_BASE_PATH=${formatEnvValue(options.basePath)}
+VITE_BASE_PATH=${formatEnvValue("--base-path", options.basePath)}
 
 # Optional: title shown in the header and browser tab.
-VITE_TITLE=${formatEnvValue(options.title)}
+VITE_TITLE=${formatEnvValue("--title", options.title)}
 
 # Optional: your app's login page. Leave empty to use the built-in form.
-VITE_LOGIN_URL=${formatEnvValue(options.loginUrl)}
+VITE_LOGIN_URL=${formatEnvValue("--login-url", options.loginUrl)}
 `;
 }
 
@@ -246,6 +266,16 @@ function main(argv: string[]) {
     process.exit(1);
   }
 
+  let envExampleContent: string;
+  try {
+    envExampleContent = buildEnvExample({ authUrl, basePath, title, loginUrl });
+  } catch (error) {
+    console.error(
+      `Error: ${error instanceof Error ? error.message : String(error)}`
+    );
+    process.exit(1);
+  }
+
   const targetDir = resolve(process.cwd(), dirArg || "admin-ui");
   if (existsSync(targetDir)) {
     const stat = statSync(targetDir);
@@ -279,10 +309,7 @@ function main(argv: string[]) {
   pkg.betterAuthPanel = { ejectedFrom: version };
   writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
 
-  writeFileSync(
-    join(targetDir, ".env.example"),
-    buildEnvExample({ authUrl, basePath, title, loginUrl })
-  );
+  writeFileSync(join(targetDir, ".env.example"), envExampleContent);
   writeFileSync(
     join(targetDir, "README.md"),
     buildReadme({ version, authUrl, basePath })

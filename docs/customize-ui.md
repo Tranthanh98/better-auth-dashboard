@@ -67,7 +67,19 @@ Keep `adminPanel()` mounted in your Better Auth server — your ejected UI talks
 
 2. **Origins and cookies:**
    - **Same origin (simplest):** host the built UI on the same origin as your app (for example at `/admin` with `VITE_BASE_PATH=/admin` and `VITE_AUTH_API_URL=/api/auth`), or proxy `/api/auth` in development. No CORS setup is needed.
-   - **Separate origin:** set `VITE_AUTH_API_URL=https://api.example.com` and add the UI's origin (and `http://localhost:5173` for local dev) to Better Auth's `trustedOrigins`. Make sure cookies are configured for cross-subdomain/cross-origin use if they are on different origins.
+   - **Separate origin:**
+     1. Set `VITE_AUTH_API_URL=https://api.example.com`.
+     2. Add the UI's origin (and `http://localhost:5173` for local dev) to Better Auth's `trustedOrigins`.
+     3. Configure CORS on your server to allow the UI's origin **with credentials** (`Access-Control-Allow-Origin` + `Access-Control-Allow-Credentials: true`) — this is separate from Better Auth's `trustedOrigins`. For example, in Express (see [`server/src/index.ts`](../server/src/index.ts)):
+        ```ts
+        app.use(
+          cors({
+            origin: process.env.CORS_ORIGIN || "http://localhost:5173",
+            credentials: true,
+          })
+        );
+        ```
+     4. Make sure Better Auth session cookies are configured for cross-subdomain/cross-origin use if the UI and API are on different origins.
 
 ### Upgrading after ejecting
 
@@ -132,6 +144,7 @@ pnpm install
 pnpm build
 pnpm typecheck
 pnpm test
+pnpm exec playwright install --only-shell chromium
 pnpm test:e2e
 ```
 
