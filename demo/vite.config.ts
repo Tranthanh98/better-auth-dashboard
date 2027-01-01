@@ -18,7 +18,7 @@ function demoAliases(): Plugin {
     enforce: "pre",
     resolveId(source, importer) {
       if (
-        importer?.includes("packages/express-adapter") &&
+        importer?.includes("packages/better-auth-panel") &&
         source.endsWith("/generated/ui.js")
       ) {
         return EMPTY_UI_ID;

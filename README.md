@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Tranthanh98/better-auth-dashboard/master/packages/express-adapter/images/icon-dark.png">
-    <img alt="" src="https://raw.githubusercontent.com/Tranthanh98/better-auth-dashboard/master/packages/express-adapter/images/icon.png" width="72" height="72">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Tranthanh98/better-auth-dashboard/master/packages/better-auth-panel/images/icon-dark.png">
+    <img alt="" src="https://raw.githubusercontent.com/Tranthanh98/better-auth-dashboard/master/packages/better-auth-panel/images/icon.png" width="72" height="72">
   </picture>
 </p>
 
@@ -30,7 +30,7 @@
   <a href="https://github.com/Tranthanh98/better-auth-dashboard/blob/master/LICENSE"><img alt="MIT license" src="https://img.shields.io/npm/l/better-auth-panel"></a>
 </p>
 
-![Dashboard overview with user figures, a sign-up chart and a world map](https://raw.githubusercontent.com/Tranthanh98/better-auth-dashboard/master/packages/express-adapter/images/overview.png)
+![Dashboard overview with user figures, a sign-up chart and a world map](https://raw.githubusercontent.com/Tranthanh98/better-auth-dashboard/master/packages/better-auth-panel/images/overview.png)
 
 [Try the live demo](https://better-auth-panel.bythanh.dev/demo/) in your browser with sample data.
 
