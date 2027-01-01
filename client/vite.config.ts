@@ -5,7 +5,7 @@ import { defineConfig } from "vite";
 import { worldMap } from "./world-map-plugin";
 
 // The npm package embeds this build: one stylesheet, one main script and the
-// scripts it loads on demand. See packages/express-adapter/scripts/embed-ui.mjs.
+// scripts it loads on demand. See packages/better-auth-panel/scripts/embed-ui.mjs.
 export default defineConfig({
   plugins: [tailwindcss(), react(), worldMap()],
   resolve: {

@@ -1,6 +1,6 @@
 # Publish
 
-1. Set the version in `packages/express-adapter/package.json` and `packages/better-auth-admin/package.json` and the date in `CHANGELOG.md`, and push to `master`.
+1. Set the version in `packages/better-auth-panel/package.json` and `packages/better-auth-admin/package.json` and the date in `CHANGELOG.md`, and push to `master`.
 2. When CI passes, push a tag with that version:
 
 ```bash

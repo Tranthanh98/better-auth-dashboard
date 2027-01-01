@@ -23,7 +23,7 @@ import {
   type ActionResult,
   type PageResult,
   type SectionResult,
-} from "../../packages/express-adapter/src/plugin/index.js";
+} from "../../packages/better-auth-panel/src/plugin/index.js";
 import {
   createSeedData,
   DEMO_ADMIN_ID,
