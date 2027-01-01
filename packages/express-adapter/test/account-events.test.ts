@@ -1,7 +1,11 @@
 import { passkey } from "@better-auth/passkey";
 import { bearer, emailOTP, twoFactor, username } from "better-auth/plugins";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { adminPanel, type AuditLogOptions } from "../src/plugin/index.js";
+import {
+  adminPanel,
+  type AuditLogHookEntry,
+  type AuditLogOptions,
+} from "../src/plugin/index.js";
 import {
   addPasskey,
   createTotp,
@@ -657,5 +661,98 @@ describe("safety", () => {
       "account",
       "admin",
     ]);
+  });
+
+  it("invokes onEntry for account events and repeated failed sign-ins with updated attempts", async () => {
+    const received: AuditLogHookEntry[] = [];
+    const app = await setupEvents(true, {
+      dashboard: {
+        auditLog: {
+          accountEvents: true,
+          ignoreErrors: false,
+          onEntry: (entry) => {
+            received.push(entry);
+          },
+        },
+      },
+    });
+    received.length = 0;
+
+    expect((await app.signIn(app.owner.email)).status).toBe(200);
+    expect((await app.signIn(app.owner.email, "wrong-password")).status).toBe(
+      401
+    );
+    expect((await app.signIn(app.owner.email, "wrong-password")).status).toBe(
+      401
+    );
+    expect(
+      (await app.signIn("nobody@example.com", "wrong-password")).status
+    ).toBe(401);
+
+    expect(
+      received.map((entry) => [entry.action, entry.status, entry.attempts])
+    ).toEqual([
+      ["account.sign-in", "success", 1],
+      ["account.sign-in-failed", "failed", 1],
+      ["account.sign-in-failed", "failed", 2],
+      ["account.sign-in-failed", "failed", 1],
+    ]);
+
+    const [signInEntry, fail1, fail2, unknownFail] = received;
+    expect(signInEntry).toMatchObject({
+      category: "account",
+      actorId: app.owner.id,
+      actorLabel: app.owner.email,
+      targetType: "user",
+      targetId: app.owner.id,
+      targetLabel: app.owner.email,
+      details: { method: "email" },
+    });
+    expect(signInEntry.createdAt).toBeInstanceOf(Date);
+    expect(signInEntry.lastAt).toBeInstanceOf(Date);
+
+    // Repeated failures in the same hour share the same entry id and increment attempts.
+    expect(fail2.id).toBe(fail1.id);
+    expect(fail2.attempts).toBe(2);
+    expect(fail2.actorId).toBe(app.owner.id);
+    expect(fail2.details).toEqual({ method: "email" });
+
+    expect(unknownFail).toMatchObject({
+      action: "account.sign-in-failed",
+      actorId: null,
+      actorLabel: null,
+      targetType: null,
+      targetId: null,
+      targetLabel: null,
+      attempts: 1,
+    });
+  });
+
+  it("isolates onEntry errors on account events without affecting users", async () => {
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const app = await setupEvents(true, {
+      dashboard: {
+        auditLog: {
+          accountEvents: true,
+          ignoreErrors: false,
+          onEntry: async () => {
+            throw new Error("slack unreachable");
+          },
+        },
+      },
+    });
+    expect((await app.signIn(app.owner.email)).status).toBe(200);
+    expect((await app.signIn(app.owner.email, "wrong-password")).status).toBe(
+      401
+    );
+    expect(await app.getActions()).toEqual([
+      "account.sign-in",
+      "account.sign-in-failed",
+    ]);
+    const logged = errorLog.mock.calls.flat().map(String).join(" ");
+    expect(logged).toContain('auditLog.onEntry failed for "account.sign-in"');
+    expect(logged).toContain(
+      'auditLog.onEntry failed for "account.sign-in-failed"'
+    );
   });
 });

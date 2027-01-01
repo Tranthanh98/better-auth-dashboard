@@ -11,6 +11,9 @@ import {
   menuLink,
   organizationAction,
   userAction,
+  type AuditLogActionName,
+  type AuditLogEntryHandler,
+  type AuditLogHookEntry,
 } from "better-auth-admin/plugin";
 import panelDefaultBetterAuthAdmin, {
   betterAuthAdmin as panelBetterAuthAdmin,
@@ -48,6 +51,10 @@ describe("better-auth-admin compatibility package", () => {
   });
 
   it("runs a Better Auth app with adminDashboard() from better-auth-admin/plugin", async () => {
+    const onEntry: AuditLogEntryHandler = (entry: AuditLogHookEntry) => {
+      const action: AuditLogActionName = entry.action;
+      void action;
+    };
     const auth = betterAuth({
       baseURL: "http://localhost:3000",
       secret: "test-secret-3f9a1c7e5b2d8f6a4c0e9b7d",
@@ -55,6 +62,7 @@ describe("better-auth-admin compatibility package", () => {
       plugins: [
         admin(),
         adminDashboard({
+          auditLog: { onEntry },
           actions: [
             userAction({
               id: "ping",

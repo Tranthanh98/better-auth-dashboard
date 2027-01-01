@@ -4,10 +4,17 @@ import {
   defaultStatements,
   userAc,
 } from "better-auth/plugins/admin/access";
-import { admin, bearer } from "better-auth/plugins";
+import { admin, bearer, twoFactor } from "better-auth/plugins";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { auditActions } from "../src/plugin/audit-actions.js";
-import { adminPanel, type AuditLogOptions } from "../src/plugin/index.js";
+import {
+  adminPanel,
+  customPage,
+  pageRowAction,
+  userAction,
+  type AuditLogHookEntry,
+  type AuditLogOptions,
+} from "../src/plugin/index.js";
 import { setup, type TestUser } from "./helpers.js";
 
 const SECRET = "new-secret-password";
@@ -53,6 +60,8 @@ describe("turning the audit log on", () => {
       { retentionDays: 0 },
       { retentionDays: NaN },
       { viewerRoles: [""] },
+      { onEntry: "not-a-function" as any },
+      { enabled: false, onEntry: 123 as any },
     ]) {
       expect(() => adminPanel({ auditLog })).toThrow(/^adminPanel: auditLog/);
     }
@@ -480,5 +489,310 @@ describe("reading", () => {
     const left = await stored();
     expect(left).not.toContain("old");
     expect(left).toContain("kept");
+  });
+});
+
+describe("onEntry callback", () => {
+  it("does not run when auditLog is disabled", async () => {
+    const onEntry = vi.fn();
+    const app = await setupLog({ enabled: false, onEntry });
+    expect(
+      (await call(app, "/admin/ban-user", app.admin, { userId: app.owner.id }))
+        .status
+    ).toBe(200);
+    expect(onEntry).not.toHaveBeenCalled();
+  });
+
+  it("fires once per completed admin action with merged target, parsed details, and Dates", async () => {
+    const received: AuditLogHookEntry[] = [];
+    const seenContexts: unknown[] = [];
+    const app = await setup({
+      plugins: [twoFactor()],
+      dashboard: {
+        auditLog: {
+          onEntry: (entry, { context }) => {
+            received.push(entry);
+            seenContexts.push(context);
+          },
+        },
+        actions: [
+          userAction({
+            id: "grant-credits",
+            label: "Grant credits",
+            fields: {
+              amount: { type: "number", audit: true },
+              note: { type: "string", required: false },
+            },
+            run: () => ({ message: "Granted" }),
+          }),
+        ],
+        pages: [
+          customPage({
+            id: "invoices",
+            label: "Invoices",
+            export: true,
+            columns: { code: "Code" },
+            rowActions: [
+              pageRowAction({
+                id: "void",
+                label: "Void",
+                run: () => ({ message: "Voided" }),
+              }),
+            ],
+            load: () => ({
+              rows: [{ rowId: "inv_1", code: "INV-1" }],
+              total: 1,
+            }),
+          }),
+        ],
+      },
+    });
+
+    // Enable 2FA on owner directly in DB so admin can disable it.
+    await app.query(
+      'update "user" set "twoFactorEnabled" = ? where id = ?',
+      true,
+      app.owner.id
+    );
+
+    // 1. Disabling two-factor (the primary security notification use case).
+    const disableRes = await app.post("/user/disable-two-factor", app.admin, {
+      userId: app.owner.id,
+    });
+    expect(disableRes.status).toBe(200);
+
+    // 2. Creating a user populates targetId/targetLabel from describeResult.
+    const createRes = await call(app, "/admin/create-user", app.admin, {
+      email: "created@example.com",
+      name: "Created",
+      password: SECRET,
+      role: "user",
+    });
+    expect(createRes.status).toBe(200);
+    const createdUserId = createRes.body.user.id;
+
+    // 3. Failed action (cannot ban yourself) delivers status: "failed" + errorCode.
+    const selfBan = await call(app, "/admin/ban-user", app.admin, {
+      userId: app.admin.id,
+      banReason: "oops",
+    });
+    expect(selfBan.status).toBe(400);
+
+    // 4. Custom user action + custom page row action + page export.
+    expect(
+      (
+        await app.post("/user/run-action", app.admin, {
+          userId: app.owner.id,
+          action: "grant-credits",
+          input: { amount: 50, note: "hidden" },
+          runId: "550e8400-e29b-41d4-a716-446655440050",
+        })
+      ).status
+    ).toBe(200);
+    expect(
+      (
+        await app.post("/page/run-action", app.admin, {
+          page: "invoices",
+          action: "void",
+          rowId: "inv_1",
+          input: {},
+          runId: "550e8400-e29b-41d4-a716-446655440051",
+        })
+      ).status
+    ).toBe(200);
+    expect(
+      (await app.get("/page/export", app.admin, { id: "invoices" })).status
+    ).toBe(200);
+
+    // 5. Non-admin call is never recorded and never triggers onEntry.
+    expect(
+      (await call(app, "/admin/ban-user", app.owner, { userId: app.admin.id }))
+        .status
+    ).toBe(403);
+
+    expect(received.map((entry) => [entry.action, entry.status])).toEqual([
+      ["user.disable-two-factor", "success"],
+      ["user.create", "success"],
+      ["user.ban", "failed"],
+      ["user.run-action", "success"],
+      ["page.run-action", "success"],
+      ["page.export", "success"],
+    ]);
+
+    const [disableEntry, createEntry, failEntry, actionEntry, pageActionEntry, pageExportEntry] =
+      received;
+
+    expect(disableEntry).toMatchObject({
+      category: "admin",
+      action: "user.disable-two-factor",
+      status: "success",
+      errorCode: null,
+      actorId: app.admin.id,
+      actorLabel: app.admin.email,
+      targetType: "user",
+      targetId: app.owner.id,
+      targetLabel: app.owner.email,
+      details: null,
+      attempts: 1,
+    });
+    expect(disableEntry.id).toEqual(expect.any(String));
+    expect(disableEntry.createdAt).toBeInstanceOf(Date);
+    expect(disableEntry.lastAt).toBeInstanceOf(Date);
+
+    expect(createEntry).toMatchObject({
+      targetType: "user",
+      targetId: createdUserId,
+      targetLabel: "created@example.com",
+      details: { role: "user" },
+    });
+
+    expect(failEntry).toMatchObject({
+      action: "user.ban",
+      status: "failed",
+      targetId: app.admin.id,
+      details: { reason: "oops" },
+    });
+    expect(failEntry.errorCode).toEqual(expect.any(String));
+
+    expect(actionEntry.details).toEqual({
+      action: "grant-credits",
+      amount: 50,
+      fields: ["note"],
+    });
+    expect(pageActionEntry.details).toEqual({
+      page: "invoices",
+      action: "void",
+      rowId: "inv_1",
+    });
+    expect(pageExportEntry.details).toEqual({
+      page: "invoices",
+      rows: 1,
+    });
+    expect(seenContexts.every((ctx) => Boolean((ctx as any)?.adapter))).toBe(
+      true
+    );
+  });
+
+  it("isolates synchronous throws and async rejections even when ignoreErrors is false", async () => {
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    let count = 0;
+    const app = await setupLog({
+      ignoreErrors: false,
+      onEntry: () => {
+        count += 1;
+        if (count === 1) throw new Error("sync smtp boom");
+        return Promise.reject(new Error("async webhook boom"));
+      },
+    });
+
+    const first = await call(app, "/admin/ban-user", app.admin, {
+      userId: app.owner.id,
+      banReason: "test",
+    });
+    const second = await call(app, "/admin/unban-user", app.admin, {
+      userId: app.owner.id,
+    });
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(count).toBe(2);
+
+    // Both audit entries remain persisted despite callback failures.
+    const entries = await getEntries(app);
+    expect(entries.map((e) => e.action).sort()).toEqual([
+      "user.ban",
+      "user.unban",
+    ]);
+    const logged = errorLog.mock.calls.flat().map(String).join(" ");
+    expect(logged).toContain('auditLog.onEntry failed for "user.ban"');
+    expect(logged).toContain('auditLog.onEntry failed for "user.unban"');
+  });
+
+  it("uses Better Auth backgroundTasks handler when configured", async () => {
+    const backgroundPromises: Promise<unknown>[] = [];
+    let releaseCallback!: () => void;
+    let finished = false;
+    const received: AuditLogHookEntry[] = [];
+
+    const app = await setupLog(
+      {
+        onEntry: async (entry) => {
+          received.push(entry);
+          await new Promise<void>((resolve) => {
+            releaseCallback = resolve;
+          });
+          finished = true;
+        },
+      },
+      {
+        auth: {
+          advanced: {
+            backgroundTasks: {
+              handler: (promise: Promise<unknown>) => {
+                backgroundPromises.push(promise);
+              },
+            },
+          },
+        },
+      }
+    );
+
+    const response = await call(app, "/admin/ban-user", app.admin, {
+      userId: app.owner.id,
+    });
+    expect(response.status).toBe(200);
+    expect(backgroundPromises.length).toBeGreaterThanOrEqual(1);
+    expect(received).toHaveLength(1);
+    expect(finished).toBe(false);
+
+    releaseCallback();
+    await Promise.all(backgroundPromises);
+    expect(finished).toBe(true);
+  });
+
+  it("does not invoke onEntry when persisting or updating the audit log row fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const onEntry = vi.fn();
+
+    // Case 1: initial write fails with ignoreErrors: true.
+    const appStartFail = await setupLog({ ignoreErrors: true, onEntry });
+    await appStartFail.query('drop table "adminAuditLog"');
+    expect(
+      (
+        await call(appStartFail, "/admin/ban-user", appStartFail.admin, {
+          userId: appStartFail.owner.id,
+        })
+      ).status
+    ).toBe(200);
+    expect(onEntry).not.toHaveBeenCalled();
+
+    // Case 2: initial write succeeds, then table disappears before after() updates the row.
+    let dropTable!: () => Promise<unknown>;
+    const appUpdateFail = await setup({
+      dashboard: {
+        auditLog: { ignoreErrors: true, onEntry },
+        actions: [
+          userAction({
+            id: "drop-log",
+            label: "Drop log",
+            run: async () => {
+              await dropTable();
+              return { message: "Done" };
+            },
+          }),
+        ],
+      },
+    });
+    dropTable = () => appUpdateFail.query('drop table "adminAuditLog"');
+    expect(
+      (
+        await appUpdateFail.post("/user/run-action", appUpdateFail.admin, {
+          userId: appUpdateFail.owner.id,
+          action: "drop-log",
+          input: {},
+          runId: "550e8400-e29b-41d4-a716-446655440055",
+        })
+      ).status
+    ).toBe(200);
+    expect(onEntry).not.toHaveBeenCalled();
   });
 });

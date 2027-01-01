@@ -429,7 +429,19 @@ export const auth = betterAuth({
           },
         }),
       ],
-      auditLog: { accountEvents: true },
+      auditLog: {
+        accountEvents: true,
+        onEntry: (entry) => {
+          if (
+            entry.action === "user.disable-two-factor" &&
+            entry.status === "success"
+          ) {
+            console.log(
+              `[example] 2FA disabled for ${entry.targetLabel ?? entry.targetId} by ${entry.actorLabel}`
+            );
+          }
+        },
+      },
       analytics: {
         // A real app uses a GeoIP database here, or `countryHeader` behind a CDN.
         getCountry: () => process.env.DEMO_COUNTRY,

@@ -162,7 +162,7 @@ export async function setup(options: SetupOptions = {}) {
     session: options.session,
     secondaryStorage: options.secondaryStorage,
     // Better Auth turns this check off in test environments. Keep it as in production.
-    advanced: { disableOriginCheck: false },
+    advanced: { disableOriginCheck: false, ...options.auth?.advanced },
     plugins,
   } satisfies BetterAuthOptions;
   await (await getMigrations(config)).runMigrations();
