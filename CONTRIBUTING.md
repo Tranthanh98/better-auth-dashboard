@@ -26,7 +26,7 @@ Open http://localhost:3000/api/auth/dashboard and sign in with the account that 
 
 | Folder | Content |
 | --- | --- |
-| `packages/express-adapter` | The `better-auth-panel` npm package: plugin, embedded UI and deprecated Express adapter |
+| `packages/better-auth-panel` | The `better-auth-panel` npm package: plugin, embedded UI and deprecated Express adapter |
 | `packages/better-auth-admin` | Compatibility package that re-exports `better-auth-panel` under the old name |
 | `client` | The dashboard UI |
 | `server` | Example app with Express, Drizzle and PostgreSQL |

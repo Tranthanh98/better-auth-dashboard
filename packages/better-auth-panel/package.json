@@ -33,7 +33,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Tranthanh98/better-auth-dashboard.git",
-    "directory": "packages/express-adapter"
+    "directory": "packages/better-auth-panel"
   },
   "homepage": "https://better-auth-panel.bythanh.dev/",
   "funding": [

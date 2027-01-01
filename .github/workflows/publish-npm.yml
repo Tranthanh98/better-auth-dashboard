@@ -53,7 +53,7 @@ jobs:
             dist_tag="latest"
             panel_dep="^$version"
           fi
-          npm --prefix packages/express-adapter pkg set version="$version"
+          npm --prefix packages/better-auth-panel pkg set version="$version"
           npm --prefix packages/better-auth-admin pkg set version="$version"
           npm --prefix packages/better-auth-admin pkg set "dependencies.better-auth-panel=$panel_dep"
           if grep -q '"workspace:' packages/better-auth-admin/package.json; then
@@ -86,5 +86,5 @@ jobs:
                 ;;
             esac
           }
-          publish_if_missing "better-auth-panel" "packages/express-adapter"
+          publish_if_missing "better-auth-panel" "packages/better-auth-panel"
           publish_if_missing "better-auth-admin" "packages/better-auth-admin"

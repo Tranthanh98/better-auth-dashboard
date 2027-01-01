@@ -28,7 +28,7 @@ const SERVER_URL =
 const PORTS = { next: 4201, hono: 4202, express: 4203, workers: 4204 };
 
 const root = fileURLToPath(new URL(".", import.meta.url));
-const panelPackageDir = join(root, "../packages/express-adapter");
+const panelPackageDir = join(root, "../packages/better-auth-panel");
 const legacyPackageDir = join(root, "../packages/better-auth-admin");
 const exec = promisify(execFile);
 
