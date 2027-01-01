@@ -1,11 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (2027-01-01)
 
 ### Added
 
 - Custom sections on users and organizations with the `sections` option and the `userSection()` and `organizationSection()` helpers: key-value `fields`, typed `columns` and `rows`, dynamic hiding via `null`, per-section `roles` with role-assignment protection, error isolation with targeted single-section retry, and automatic refresh after edits and custom actions.
 - Custom page `filters`, `rowActions` (`pageRowAction()`) and CSV `export`: URL-synced dropdown filters with server-side option validation, typed per-row action dialogs with `runId` idempotency and `page.run-action` audit entries, formula-safe filtered CSV export recorded as `page.export`, and per-action/export role powers for `protectHigherRoles`.
+
+### Fixed
+
+- CSV exports on the users and audit log pages now use the current search input even before the search debounce finishes.
 
 ## 0.6.1 (2026-12-31)
 
