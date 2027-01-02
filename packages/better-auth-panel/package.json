@@ -1,6 +1,6 @@
 {
   "name": "better-auth-panel",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Admin panel and dashboard plugin for Better Auth. Add one line to manage users, organizations and sessions inside your own app",
   "type": "module",
   "main": "./dist/index.js",
