@@ -18,6 +18,7 @@
   "license": "ISC",
   "packageManager": "pnpm@10.12.2",
   "dependencies": {
+    "@better-auth/api-key": "1.7.32",
     "@better-auth/passkey": "1.7.32",
     "better-auth": "^1.7.32",
     "better-auth-panel": "workspace:*",

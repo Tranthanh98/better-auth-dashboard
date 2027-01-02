@@ -15,6 +15,9 @@ export const ACTION_LABELS: Record<string, string> = {
   "user.disable-two-factor": "Turn off two-factor",
   "user.unlock-two-factor": "Unlock two-factor",
   "user.delete-passkey": "Delete passkey",
+  "user.disable-api-key": "Disable API key",
+  "user.enable-api-key": "Enable API key",
+  "user.delete-api-key": "Delete API key",
   "user.impersonate": "Start impersonating",
   "user.become-first-admin": "Become first admin",
   "user.stop-impersonating": "Stop impersonating",
@@ -87,6 +90,8 @@ export function getActionLabel(action: string) {
 }
 
 const DETAIL_LABELS: Record<string, string> = {
+  apiKey: "API key",
+  start: "starts with",
   fromEmail: "from",
   toEmail: "to",
   expiresInSeconds: "expires in seconds",

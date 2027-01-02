@@ -49,7 +49,11 @@ Every feature must keep these true:
 - [x] Server callback after each audit log entry (`auditLog.onEntry`) for security emails, alerts and custom webhooks
 - [x] A command that copies the UI source into your project, while the server part stays an npm dependency
 - [x] Guide for maintaining a fork
-- [ ] Translations
+
+## Next
+
+- [x] API keys on the user page: see, disable and delete them, when the app uses Better Auth's `apiKey()` plugin
+- [ ] Smoke tests for Fastify and Elysia
 
 ## 1.0: Stable
 
@@ -68,10 +72,11 @@ Every feature must keep these true:
 Built when enough people ask for them:
 
 - Subscriptions from the Better Auth Stripe plugin
-- API keys, OAuth clients and other official plugins
+- Translations
+- API keys of organizations, OAuth clients and other official plugins
 - Webhooks for audit log events
 - View SSO and SCIM connections
-- Verified support and smoke tests for Convex (`@convex-dev/better-auth`) and additional server frameworks (Fastify, Elysia, NestJS)
+- Verified support and smoke tests for Convex (`@convex-dev/better-auth`) and NestJS
 
 ## Not planned
 

@@ -65,7 +65,7 @@ Open `/api/auth/dashboard` and sign in. The dashboard helps you [become the firs
 
 - **Users:** search, create, edit, ban, delete, impersonate, bulk actions and CSV export
 - **Organizations:** manage every organization with its members, teams and invitations
-- **Security:** sessions, two-factor authentication, passkeys and limited roles for support teams
+- **Security:** sessions, two-factor authentication, passkeys, API keys and limited roles for support teams
 - **Your data model:** view and edit your `additionalFields`
 - **Custom actions:** add buttons and forms on users and organizations backed by your own server functions
 - **Custom sections:** show your own key-value fields and tables on users and organizations backed by your own server functions

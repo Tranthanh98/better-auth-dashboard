@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- API keys on the user page for apps with Better Auth's `apiKey()` plugin: status, last use and expiry, with disable, enable and delete in every storage mode of the plugin. Changes need the `session: ["revoke"]` permission, follow `protectHigherRoles` and are recorded in the audit log. Banned users with active keys are pointed out, because a ban does not stop their keys.
+
 ## 0.9.0 (2027-01-02)
 
 ### Added

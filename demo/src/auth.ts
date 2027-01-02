@@ -1,3 +1,4 @@
+import { apiKey } from "@better-auth/api-key";
 import { passkey } from "@better-auth/passkey";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { betterAuth } from "better-auth/minimal";
@@ -121,6 +122,7 @@ function createAuthInstance(
       }),
       twoFactor(),
       passkey(),
+      apiKey(),
       adminPanel({
         editableFields: {
           user: ["plan", "credits"],

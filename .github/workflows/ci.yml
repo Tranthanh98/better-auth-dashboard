@@ -47,7 +47,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Use the Better Auth version under test
-        run: pnpm --filter better-auth-panel --filter better-auth-admin add -D "better-auth@${{ matrix.better-auth }}"
+        run: |
+          pnpm --filter better-auth-panel --filter better-auth-admin add -D "better-auth@${{ matrix.better-auth }}"
+          # This plugin needs the same version as Better Auth.
+          pnpm --filter better-auth-panel add -D "@better-auth/api-key@${{ matrix.better-auth }}"
       # Also embeds the UI, which the other steps need, and checks its size.
       - run: pnpm build
       - run: pnpm typecheck
