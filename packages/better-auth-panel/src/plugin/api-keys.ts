@@ -12,7 +12,9 @@ import {
 } from "./access.js";
 import { badRequest } from "./organization-store.js";
 
-const MAX_API_KEYS = 100;
+const MAX_API_KEYS = 500;
+/** How many rows Better Auth reads when a query sets no limit. */
+const DEFAULT_FIND_LIMIT = 100;
 
 interface ApiKeyRow {
   id: string;
@@ -81,13 +83,45 @@ const actAs = (context: AuthContext, userId: string) =>
     session: { user: { id: userId }, session: { userId } },
   }) as unknown as AuthContext;
 
+/**
+ * The plugin lists keys without a limit, so Better Auth cuts the list off.
+ * Returns the rows after that, or nothing if the list is complete.
+ */
+async function findMoreRows(
+  context: AuthContext,
+  userId: string,
+  listed: ApiKeyRow[]
+) {
+  const limit =
+    context.options.advanced?.database?.defaultFindManyLimit ??
+    DEFAULT_FIND_LIMIT;
+  if (listed.length < limit) return [];
+  const where = [{ field: "referenceId", value: userId }];
+  const total = await context.adapter.count({ model: "apikey", where });
+  const rows = await context.adapter.findMany<ApiKeyRow>({
+    model: "apikey",
+    where,
+    limit: Math.max(total, 1),
+  });
+  const ids = new Set(listed.map(({ id }) => String(id)));
+  // With numeric IDs, an organization can have the same ID as the user. Its
+  // keys belong to another configuration.
+  const configIds = new Set(listed.map(({ configId }) => configId ?? null));
+  return rows.filter(
+    (row) => !ids.has(String(row.id)) && configIds.has(row.configId ?? null)
+  );
+}
+
 async function listApiKeys(context: AuthContext, userId: string) {
   const { apiKeys } = await getEndpoints(context).listApiKeys({
     context: actAs(context, userId),
     query: { sortBy: "createdAt", sortDirection: "desc" },
   });
   // The plugin sorts each storage on its own.
-  return [...apiKeys].sort(
+  return [
+    ...apiKeys,
+    ...(await findMoreRows(context, userId, apiKeys)),
+  ].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
 }
@@ -111,18 +145,43 @@ async function findRow(context: AuthContext, userId: string, keyId: string) {
 }
 
 /**
+ * The plugin's list of a user's keys is a cache for keys in the database, but
+ * the only way to find keys that are nowhere else.
+ */
+async function isOnlyCache(context: AuthContext, list: unknown) {
+  let ids: unknown = list;
+  try {
+    if (typeof list === "string") ids = JSON.parse(list);
+  } catch {
+    return true;
+  }
+  if (!Array.isArray(ids) || ids.length === 0) return true;
+  const rows = await context.adapter.count({
+    model: "apikey",
+    where: [{ field: "id", operator: "in", value: ids }],
+  });
+  return rows === ids.length;
+}
+
+/**
  * With several configurations, the plugin can cache a key for one that does not
  * own it, and then never updates that copy. Only for keys that are in the
  * database, because the copy is the only one otherwise.
  */
 async function forgetCopies(
-  { secondaryStorage }: AuthContext,
-  { userId, keyId, hash }: { userId: string; keyId: string; hash: string }
+  context: AuthContext,
+  {
+    userId,
+    keyId,
+    hash,
+    canForgetList,
+  }: { userId: string; keyId: string; hash: string; canForgetList: boolean }
 ) {
+  const { secondaryStorage } = context;
   if (!secondaryStorage) return;
   await Promise.all(
-    [hash, `by-id:${keyId}`, `by-ref:${userId}`].map((name) =>
-      secondaryStorage.delete(`api-key:${name}`)
+    [hash, `by-id:${keyId}`, ...(canForgetList ? [`by-ref:${userId}`] : [])].map(
+      (name) => secondaryStorage.delete(`api-key:${name}`)
     )
   );
 }
@@ -182,6 +241,13 @@ export function createApiKeyEndpoints(
       });
     }
     const row = await findRow(context, userId, keyId);
+    // Before the change, because a deleted key has no row.
+    const canForgetList =
+      row !== null &&
+      (await isOnlyCache(
+        context,
+        await context.secondaryStorage?.get(`api-key:by-ref:${userId}`)
+      ));
     const target = { keyId, configId: apiKey.configId ?? undefined };
     const isDelete = action === "delete";
     try {
@@ -198,7 +264,14 @@ export function createApiKeyEndpoints(
         ? context.adapter.deleteMany(query)
         : context.adapter.updateMany({ ...query, update: { ...action } }));
     }
-    if (row) await forgetCopies(context, { userId, keyId, hash: row.key });
+    if (row) {
+      await forgetCopies(context, {
+        userId,
+        keyId,
+        hash: row.key,
+        canForgetList,
+      });
+    }
 
     // Never report a key as stopped while a copy of it still works.
     const current = await findApiKey(context, userId, keyId);

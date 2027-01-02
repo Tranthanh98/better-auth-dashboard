@@ -81,7 +81,8 @@ Good to know:
 - **Deleting a user does not stop them either,** and the dashboard can then no longer show them. Delete the keys first. The dialog reminds you.
 - Changing keys needs the `revoke` permission for sessions, because a key gives access like a session does. Roles without it only see the list. Admins can change their own keys.
 - The key itself is never shown, and neither are its metadata and permissions. Only the name and the first characters are, if your app stores them.
-- It works wherever the plugin keeps the keys: in the database, in secondary storage or in both.
+- It works wherever the plugin keeps the keys: in the database, in secondary storage or in both. If the dashboard says that a key could not be changed everywhere, the key may still work, so change it in your app.
+- **Several configurations with different storage:** avoid combining a configuration that only uses the database with one that uses `fallbackToDatabase`. Listing keys, here or in your app, can then make the plugin cache a key for the wrong configuration, and that copy can stay valid after the key is disabled. The dashboard removes such copies when it changes a key, but it cannot reach or always detect copies in a `customStorage`.
 - Keys cannot be created here, because the admin would see the secret and could act as the user. Keys that belong to organizations are not shown.
 
 ## Security model

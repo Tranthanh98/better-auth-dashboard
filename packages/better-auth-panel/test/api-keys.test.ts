@@ -226,6 +226,39 @@ describe("changes", () => {
     expect(await verify(key, app)).toBe(false);
   });
 
+  it.each(["disable", "delete"])("%s keeps other keys that are only in secondary storage", async (action) => {
+    const plugin = apiKey([
+      { configId: "default", storage: "secondary-storage" },
+      { configId: "cli", storage: "database" },
+    ]);
+    const app = await setupKeys({ plugins: [plugin, verifier(plugin) as any], secondaryStorage: createStorage() });
+    const stored = await createKey(app, app.owner, { configId: "cli" });
+    const other = await createKey(app, app.owner);
+    expect((await change(app, action, app.admin, app.owner.id, stored.id)).status).toBe(200);
+    expect((await list(app, app.owner)).body.apiKeys.map((item: any) => item.id)).toContain(other.id);
+    expect((await change(app, "disable", app.admin, app.owner.id, other.id)).status).toBe(200);
+    expect(await verify(other.key, app)).toBe(false);
+  });
+
+  it("reach keys beyond the 100 that the plugin lists", async () => {
+    const app = await setupKeys();
+    const old = await createKey(app, app.owner, { name: "Old" });
+    await app.query('update apikey set "createdAt" = ?', new Date(Date.now() - 86_400_000));
+    for (let i = 0; i < 100; i++) {
+      await app.query(
+        'insert into apikey (id, "configId", "referenceId", "key", enabled, "createdAt", "updatedAt") values (?, ?, ?, ?, ?, ?, ?)',
+        `key-${i}`, "default", app.owner.id, `hash-${i}`, false, new Date(), new Date()
+      );
+    }
+    const { body } = await list(app, app.owner);
+    expect(body).toMatchObject({ total: 101, active: 1 });
+    expect(body.apiKeys.at(-1).id).toBe(old.id);
+    expect((await change(app, "disable", app.admin, app.owner.id, old.id)).status).toBe(200);
+    expect(await works(app, old.key)).toBe(false);
+    expect((await change(app, "delete", app.admin, app.owner.id, old.id)).status).toBe(200);
+    expect((await list(app, app.owner)).body).toMatchObject({ total: 100, active: 0 });
+  });
+
   it("list the newest keys first across storages", async () => {
     const app = await setupKeys({
       plugins: [

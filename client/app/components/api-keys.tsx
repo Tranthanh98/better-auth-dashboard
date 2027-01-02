@@ -39,9 +39,11 @@ export function ApiKeys({
     action: () => Promise<unknown>
   ) => (form: FormData) => Promise<void>;
 }) {
-  const { data, error, reload } = useQuery(`${userId}:${version}`, () =>
+  const { data, error, isLoading, reload } = useQuery(`${userId}:${version}`, () =>
     userApiKeys.list(userId)
   );
+  // The buttons depend on the status, which is old until the list has reloaded.
+  const isDisabled = isBusy || isLoading;
   const [deleting, setDeleting] = useState<ApiKey | null>(null);
 
   return (
@@ -98,7 +100,7 @@ export function ApiKeys({
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={isBusy}
+                      disabled={isDisabled}
                       aria-label={`${apiKey.isEnabled ? "Disable" : "Enable"} ${label}`}
                       onClick={() =>
                         void onRun(() =>
@@ -114,7 +116,7 @@ export function ApiKeys({
                   <Button
                     variant="destructive"
                     size="sm"
-                    disabled={isBusy}
+                    disabled={isDisabled}
                     aria-label={`Delete ${label}`}
                     onClick={() => setDeleting(apiKey)}
                   >

@@ -21,7 +21,7 @@ The session leaves out the ban, because the plugin refuses to delete keys for ba
 
 - Alternative: read and write the `apikey` table. Rejected because disabled or deleted keys could keep working from secondary storage.
 
-With several configurations, the plugin can cache a key for a configuration that does not own it, and refuses keys of a configuration that was removed. So for keys with a database row, the server also changes the row if the plugin refuses, and deletes cached copies. It then lists the keys again, and answers with 409 if the key did not change, for example because of a copy in a custom storage.
+With several configurations, the plugin can cache a key for a configuration that does not own it, and refuses keys of a configuration that was removed. So for keys with a database row, the server also changes the row if the plugin refuses, and deletes cached copies. It then lists the keys again, and answers with 409 if the key did not change, for example because of a copy in a custom storage. It cannot detect such a copy when a database configuration comes first, which the docs warn about. The list of a user's keys in secondary storage is kept if it contains keys that are not in the database, because nothing else points to them.
 
 ### 2. Endpoints
 - `GET /admin-dashboard/user/api-keys`
@@ -34,7 +34,7 @@ Disabling and enabling are separate, because the audit log has one action per en
 The list is a separate request, so a storage problem shows an error in this section and not on the whole user page. The server finds the key in the user's list first and takes its configuration from there, so the browser does not choose it.
 
 ### 3. Which data
-Only ID, name, first characters, enabled, and the dates are sent. Never the hashed key, and not the metadata, which may contain private data. At most 100 keys are shown, newest first, with the total.
+Only ID, name, first characters, enabled, and the dates are sent. Never the hashed key, and not the metadata, which may contain private data. At most 500 keys are shown, newest first, with the total.
 
 ### 4. Which permission
 Seeing keys needs `user: ["list"]`, like the rest of the page. Changing them needs `session: ["revoke"]`, because a key gives access like a session does. Support roles that can sign a user out can then also stop a leaked key. The guard for higher roles applies. Admins may change their own keys.
