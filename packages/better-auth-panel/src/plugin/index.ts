@@ -129,6 +129,7 @@ import {
   twoFactorFieldGuard,
 } from "./user-security.js";
 import { validateTheme, type ThemeOptions } from "./theme.js";
+import { createApiKeyEndpoints, hasApiKeys } from "./api-keys.js";
 import { createUiEndpoints } from "./ui-endpoints.js";
 import { createUserEndpoints } from "./user-endpoints.js";
 
@@ -487,6 +488,7 @@ export const adminPanel = (
               ctx.context,
               editableFields
             ),
+            hasApiKeys: canListUsers && hasApiKeys(ctx.context),
             actions: {
               hasUser:
                 canListUsers && actionRegistry.hasAllowed(powers, "user"),
@@ -515,6 +517,7 @@ export const adminPanel = (
         isEnabled: options.firstAdminSetup ?? true,
         recorder,
       }),
+      ...createApiKeyEndpoints(access),
       ...createUserEndpoints(access, {
         hasAnalytics: analytics !== null,
         protectHigherRoles,

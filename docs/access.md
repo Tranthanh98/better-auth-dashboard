@@ -68,6 +68,23 @@ Good to know:
 - Turning off two-factor authentication also forgets the user's trusted devices. This is not possible if your app keeps verification values only in secondary storage or stores them hashed. If the user turns it on again, devices that they trusted before then skip the second step until that trust ends, after 30 days by default. The dashboard shows a warning in that case.
 - `/admin/update-user` refuses to change `twoFactorEnabled`, because that would skip these rules. Your own server code can still do it.
 
+## API keys
+
+If your app uses the [`apiKey()`](https://better-auth.com/docs/plugins/api-key) plugin of Better Auth, the user page lists the user's API keys with their status, last use and expiry. There is nothing to configure. Admins can:
+
+- **Disable** a key, and enable it again later.
+- **Delete** a key for good.
+
+Good to know:
+
+- **Banning a user does not stop their API keys.** Better Auth ends their sessions, but the keys stay valid. The dashboard points this out on the page of a banned user.
+- **Deleting a user does not stop them either,** and the dashboard can then no longer show them. Delete the keys first. The dialog reminds you.
+- Changing keys needs the `revoke` permission for sessions, because a key gives access like a session does. Roles without it only see the list. Admins can change their own keys.
+- The key itself is never shown, and neither are its metadata and permissions. Only the name and the first characters are, if your app stores them.
+- It works wherever the plugin keeps the keys: in the database, in secondary storage or in both. If the dashboard says that a key could not be changed everywhere, the key may still work, so change it in your app.
+- **Several configurations with different storage:** avoid combining a configuration that only uses the database with one that uses `fallbackToDatabase`. Listing keys, here or in your app, can then make the plugin cache a key for the wrong configuration, and that copy can stay valid after the key is disabled. The dashboard removes such copies when it changes a key, but it cannot reach or always detect copies in a `customStorage`.
+- Keys cannot be created here, because the admin would see the secret and could act as the user. Keys that belong to organizations are not shown.
+
 ## Security model
 
 - Access follows the admin plugin: users with a role in `adminRoles`, or listed in `adminUserIds`.

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { ApiKeys } from "@/components/api-keys";
 import { AuditHistory } from "@/components/audit-history";
 import { Avatar } from "@/components/avatar";
 import { BanFields, readBanForm } from "@/components/ban-fields";
@@ -291,6 +292,17 @@ function UserDetail({ userId }: { userId: string }) {
                 onConfirm={confirm}
               />
             )}
+            {access.hasPlugin && access.hasApiKeys && (
+              <ApiKeys
+                userId={userId}
+                version={version}
+                isBanned={Boolean(user.banned)}
+                canChange={canRevoke && !isProtected}
+                isBusy={isLocked}
+                onRun={run}
+                onConfirm={confirm}
+              />
+            )}
             {shouldLoadSections && (
               <CustomSections
                 sections={userSections.data}
@@ -451,7 +463,11 @@ function UserDetail({ userId }: { userId: string }) {
       {dialog === "delete" && (
         <ConfirmDialog
           title={`Delete ${name}?`}
-          description="The account and its sessions are removed. This cannot be undone."
+          description={`The account and its sessions are removed. This cannot be undone.${
+            access.hasPlugin && access.hasApiKeys
+              ? " API keys can keep working, so delete those first."
+              : ""
+          }`}
           confirmLabel="Delete user"
           onClose={() => setDialog(null)}
           onConfirm={async () => {

@@ -86,6 +86,7 @@ const accounts: (typeof schema.account.$inferInsert)[] = [];
 const sessions: (typeof schema.session.$inferInsert)[] = [];
 const twoFactors: (typeof schema.twoFactor.$inferInsert)[] = [];
 const passkeys: (typeof schema.passkey.$inferInsert)[] = [];
+const apiKeys: (typeof schema.apikey.$inferInsert)[] = [];
 const activities: (typeof schema.adminUserActivity.$inferInsert)[] = [];
 
 const passwordHash = await (await auth.$context).password.hash(PASSWORD);
@@ -140,6 +141,23 @@ for (let index = 1; index <= USERS; index++) {
       secret: "demo",
       backupCodes: "demo",
       lockedUntil: index % 60 === 0 ? new Date(now + DAY) : null,
+    });
+  }
+  if (index % 7 === 0) {
+    apiKeys.push({
+      id: `${PREFIX}api-key-${index}`,
+      name: "CI pipeline",
+      start: "acme_x",
+      referenceId: id,
+      // Not a hash, so no key can match it.
+      key: `demo-${index}`,
+      enabled: index % 21 !== 0,
+      lastRequest:
+        index % 2 === 0
+          ? new Date(Math.max(now - 3 * HOUR, createdAt.getTime()))
+          : null,
+      createdAt,
+      updatedAt: createdAt,
     });
   }
   if (index % 5 === 0) {
@@ -367,6 +385,7 @@ await db.transaction(async (tx) => {
   await tx.delete(schema.organization).where(like(schema.organization.id, `${PREFIX}%`));
   await tx.delete(schema.user).where(like(schema.user.id, `${PREFIX}%`));
   await tx.delete(schema.adminAuditLog).where(like(schema.adminAuditLog.id, `${PREFIX}%`));
+  await tx.delete(schema.apikey).where(like(schema.apikey.id, `${PREFIX}%`));
   // Totals cannot be told apart, so all analytics start again.
   await tx.delete(schema.adminUserActivity);
   await tx.delete(schema.adminMetric);
@@ -376,6 +395,7 @@ await db.transaction(async (tx) => {
   await insert(schema.session, sessions);
   await insert(schema.twoFactor, twoFactors);
   await insert(schema.passkey, passkeys);
+  await insert(schema.apikey, apiKeys);
   await insert(schema.organization, organizations);
   await insert(schema.member, members);
   await insert(schema.team, teams);

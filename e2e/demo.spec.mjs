@@ -71,6 +71,10 @@ test("opens signed in from /demo/ with overview, search, ban, audit log and cust
   await expect(page.getByText("Two-factor authentication")).toBeVisible();
   await expect(page.getByText("MacBook Pro")).toBeVisible();
 
+  const apiKeys = page.getByRole("region", { name: "API keys" });
+  await apiKeys.getByRole("button", { name: "Disable CI pipeline" }).click();
+  await expect(apiKeys.getByRole("button", { name: "Enable CI pipeline" })).toBeVisible();
+
   // Run "Grant credits" custom action and see the new balance.
   await expect(page.locator("dd", { hasText: /^120$/ })).toBeVisible();
   await page.getByRole("button", { name: "Grant credits" }).click();

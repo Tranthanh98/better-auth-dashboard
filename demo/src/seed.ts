@@ -135,6 +135,7 @@ export function createSeedData(now = Date.now()): SeedResult {
   const sessions: Record<string, unknown>[] = [];
   const twoFactors: Record<string, unknown>[] = [];
   const passkeys: Record<string, unknown>[] = [];
+  const apiKeys: Record<string, unknown>[] = [];
   const activities: Record<string, unknown>[] = [];
 
   const adminCreatedAt = new Date(now - 380 * DAY);
@@ -319,6 +320,38 @@ export function createSeedData(now = Date.now()): SeedResult {
           !isFeatured && index % 60 === 0 ? new Date(now + DAY) : null,
       });
     }
+    const addApiKey = (
+      name: string,
+      data: { start: string; enabled?: boolean; usedAgo?: number; endsIn?: number }
+    ) =>
+      apiKeys.push({
+        id: `${PREFIX}api-key-${index}-${data.start}`,
+        configId: "default",
+        name,
+        start: data.start,
+        referenceId: id,
+        // Not a hash, so no key can match it.
+        key: `demo-${index}-${data.start}`,
+        enabled: data.enabled ?? true,
+        lastRequest: data.usedAgo
+          ? new Date(Math.max(now - data.usedAgo, createdAt.getTime()))
+          : null,
+        expiresAt: data.endsIn ? new Date(now + data.endsIn) : null,
+        createdAt,
+        updatedAt: createdAt,
+      });
+    if (isFeatured) {
+      addApiKey("CI pipeline", { start: "acme_x", usedAgo: 2 * HOUR });
+      addApiKey("Reporting script", {
+        start: "acme_q",
+        usedAgo: 3 * DAY,
+        endsIn: 60 * DAY,
+      });
+      addApiKey("Old laptop", { start: "acme_t", enabled: false });
+    } else if (index % 7 === 0) {
+      addApiKey("CI pipeline", { start: "acme_m", usedAgo: 5 * HOUR });
+    }
+
     if (isFeatured) {
       passkeys.push(
         {
@@ -623,6 +656,7 @@ export function createSeedData(now = Date.now()): SeedResult {
     invitation: invitations,
     twoFactor: twoFactors,
     passkey: passkeys,
+    apikey: apiKeys,
     adminAuditLog: [...adminActions, ...accountEvents],
     adminMetric: adminMetrics,
     adminUserActivity: activities,

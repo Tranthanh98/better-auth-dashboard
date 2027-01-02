@@ -5,6 +5,7 @@ import {
   type ActionTarget,
   type ResolvedActionField,
 } from "./actions.js";
+import { findApiKey } from "./api-keys.js";
 import { parseDateValue } from "./field-validation.js";
 import {
   PAGE_RESERVED_AUDIT_FIELD_NAMES,
@@ -127,6 +128,21 @@ function getChangedFields(current: Row | null, data: unknown) {
 const describeUser = async (input: AuditInput) => {
   const { target } = await getUser(input);
   return { target };
+};
+
+const describeApiKey = async (input: AuditInput) => {
+  const { context, body } = input;
+  // A failed lookup only makes the entry less detailed.
+  const apiKey = await findApiKey(context, body.userId, body.keyId).catch(
+    () => undefined
+  );
+  return {
+    ...(await describeUser(input)),
+    details: {
+      apiKey: toDetail(apiKey?.name ?? undefined),
+      start: toDetail(apiKey?.start ?? undefined),
+    },
+  };
 };
 
 const describeOrganization = async (input: AuditInput) => {
@@ -360,6 +376,18 @@ export const auditActions: Record<string, AuditAction> = {
         },
       };
     },
+  },
+  "/admin-dashboard/user/disable-api-key": {
+    name: "user.disable-api-key",
+    describe: describeApiKey,
+  },
+  "/admin-dashboard/user/enable-api-key": {
+    name: "user.enable-api-key",
+    describe: describeApiKey,
+  },
+  "/admin-dashboard/user/delete-api-key": {
+    name: "user.delete-api-key",
+    describe: describeApiKey,
   },
   "/admin-dashboard/user/update-fields": {
     name: "user.update",

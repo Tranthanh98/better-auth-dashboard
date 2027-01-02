@@ -1,3 +1,4 @@
+import { apiKey } from "@better-auth/api-key";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { createAccessControl } from "better-auth/plugins/access";
@@ -46,6 +47,13 @@ const endpoints: Record<
     write: true,
     data: { userId: "x", passkeyId: "x" },
   },
+  dashboardListUserApiKeys: { write: false, data: { userId: "x" } },
+  dashboardDisableUserApiKey: {
+    write: true,
+    data: { userId: "x", keyId: "x" },
+  },
+  dashboardEnableUserApiKey: { write: true, data: { userId: "x", keyId: "x" } },
+  dashboardDeleteUserApiKey: { write: true, data: { userId: "x", keyId: "x" } },
   dashboardUpdateUserFields: { write: true, data: { userId: "x", fields: {} } },
   dashboardCheckUserFields: { write: true, data: { fields: {} } },
   dashboardListUserActions: { write: false, data: {} },
@@ -135,6 +143,7 @@ async function setupCallers() {
   const app = await setup({
     admin: { roles, adminRoles: ["admin", "superadmin", "support"] },
     organization: { teams: { enabled: true } },
+    plugins: [apiKey()],
     dashboard: { auditLog: true, analytics: true },
   });
   const user = await app.signUp("user");
@@ -229,6 +238,7 @@ describe("endpoint protection", () => {
       "/users/export",
       "/user/summary?userId=x",
       "/user/actions?userId=x",
+      "/user/api-keys?userId=x",
       "/overview",
       "/attention",
       "/analytics",

@@ -13,6 +13,7 @@ import {
   type BulkResult,
   type SelectedUser,
 } from "../lib/bulk-users";
+import { useAccess } from "../contexts/auth-context";
 import { bulkUserApi } from "../lib/dashboard-api";
 
 type Phase = "confirm" | "running" | "done";
@@ -79,6 +80,7 @@ export function BulkUserDialog({
   onClose: () => void;
 }) {
   // Keep the list fixed while open so updating selection on completion does not clear it.
+  const access = useAccess();
   const [targets] = useState(initialTargets);
   const [phase, setPhase] = useState<Phase>("confirm");
   const [typedCount, setTypedCount] = useState("");
@@ -213,6 +215,12 @@ export function BulkUserDialog({
           )}
           {action === "ban" && (
             <BanFields hint="Saved with the ban. Users may see it." />
+          )}
+          {action === "delete" && access.hasApiKeys && (
+            <p className="bg-muted rounded-md border px-3 py-2 text-[13px]">
+              API keys of deleted users can keep working. Delete them on the
+              user pages first.
+            </p>
           )}
           {action === "delete" && (
             <Field label={`Type ${count} to confirm`}>

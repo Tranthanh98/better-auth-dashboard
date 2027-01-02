@@ -141,6 +141,8 @@ export interface Access {
   canViewAuditLog: boolean;
   /** True when the log has account events and this admin can view them. */
   hasAccountEvents: boolean;
+  /** The app uses the API key plugin. */
+  hasApiKeys: boolean;
   isImpersonated: boolean;
   /** Null when the `analytics` option is off. */
   analytics: { hasCountries: boolean } | null;
@@ -286,6 +288,24 @@ export interface Passkey {
   name: string | null;
   createdAt: string | null;
   isSynced: boolean;
+}
+
+export interface ApiKey {
+  id: string;
+  name: string | null;
+  /** The first characters, if the app stores them. */
+  start: string | null;
+  isEnabled: boolean;
+  createdAt: string;
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+}
+
+export interface ApiKeyList {
+  /** The newest ones. */
+  apiKeys: ApiKey[];
+  total: number;
+  active: number;
 }
 
 export interface UserSummary {
@@ -517,6 +537,7 @@ export async function fetchAccess(): Promise<Access | null> {
     canListUsers: true,
     canViewAuditLog: false,
     hasAccountEvents: false,
+    hasApiKeys: false,
     isImpersonated: false,
     analytics: null,
     permissions: ALL_PERMISSIONS,
@@ -605,6 +626,16 @@ export const userSecurity = {
     post("/user/unlock-two-factor", { userId }),
   deletePasskey: (userId: string, passkeyId: string) =>
     post("/user/delete-passkey", { userId, passkeyId }),
+};
+
+export const userApiKeys = {
+  list: (userId: string) => get<ApiKeyList>("/user/api-keys", { userId }),
+  disable: (userId: string, keyId: string) =>
+    post("/user/disable-api-key", { userId, keyId }),
+  enable: (userId: string, keyId: string) =>
+    post("/user/enable-api-key", { userId, keyId }),
+  remove: (userId: string, keyId: string) =>
+    post("/user/delete-api-key", { userId, keyId }),
 };
 
 export const userCustomFields = {

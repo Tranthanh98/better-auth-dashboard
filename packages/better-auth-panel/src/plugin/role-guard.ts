@@ -41,6 +41,9 @@ export const guardedActions: Record<string, GuardedAction> = {
   "/admin-dashboard/user/disable-two-factor": { getTarget },
   "/admin-dashboard/user/unlock-two-factor": { getTarget },
   "/admin-dashboard/user/delete-passkey": { getTarget },
+  "/admin-dashboard/user/disable-api-key": { getTarget },
+  "/admin-dashboard/user/enable-api-key": { getTarget },
+  "/admin-dashboard/user/delete-api-key": { getTarget },
   "/admin-dashboard/user/update-fields": { getTarget },
   "/admin-dashboard/user/run-action": { getTarget },
   // The response contains session tokens, which are enough to sign in as the

@@ -2,6 +2,7 @@
 // organizations through /test/*, so they can run at the same time.
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
+import { apiKey } from "@better-auth/api-key";
 import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
@@ -184,6 +185,7 @@ const config = {
     ),
     twoFactor(),
     passkey(),
+    apiKey({ enableSessionForAPIKeys: true }),
     adminPanel({
       auditLog: { accountEvents: true },
       analytics: { countryHeader: "x-test-country" },
