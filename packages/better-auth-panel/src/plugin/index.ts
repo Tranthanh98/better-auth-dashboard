@@ -134,6 +134,13 @@ import { createUserEndpoints } from "./user-endpoints.js";
 
 export interface AdminPanelOptions {
   /**
+   * Serves the built-in dashboard UI at `/dashboard`. Set to `false` when you
+   * host your own UI (for example after `npx better-auth-panel eject-ui`) while
+   * keeping all `/admin-dashboard/*` API endpoints active.
+   * @default true
+   */
+  ui?: boolean;
+  /**
    * Name shown in the dashboard.
    * @default "Better Auth Panel"
    */
@@ -294,6 +301,9 @@ export type AdminDashboardOptions = AdminPanelOptions;
 export type AdminDashboardPlugin = AdminPanelPlugin;
 
 function validateOptions(options: AdminPanelOptions) {
+  if (options.ui !== undefined && typeof options.ui !== "boolean") {
+    throw new BetterAuthError("adminPanel: ui must be a boolean");
+  }
   const roles = options.organizationManagerRoles;
   if (
     roles !== undefined &&
@@ -339,6 +349,7 @@ export const adminPanel = (
     sectionRoles: sectionRegistry.getPowerRules(),
   };
   const access = createAccessMiddleware(roles);
+  const uiEnabled = options.ui ?? true;
   const protectHigherRoles = options.protectHigherRoles ?? true;
   const recorder =
     auditLog && createAuditLogRecorder(auditLog, actionRegistry, pageRegistry);
@@ -406,11 +417,12 @@ export const adminPanel = (
       };
     },
     endpoints: {
-      ...createUiEndpoints({
-        title: options.title,
-        loginUrl: options.loginUrl,
-        theme: options.theme,
-      }),
+      ...(uiEnabled &&
+        createUiEndpoints({
+          title: options.title,
+          loginUrl: options.loginUrl,
+          theme: options.theme,
+        })),
       dashboardGetSession: createAuthEndpoint(
         "/admin-dashboard/session",
         { method: "GET", use: [access] },

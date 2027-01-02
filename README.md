@@ -89,6 +89,7 @@ Tested with Better Auth 1.7, on SQLite, PostgreSQL and MySQL, and in Next.js, Ho
 - [Access and security](https://better-auth-panel.bythanh.dev/docs/access/): first admin, limited roles and the security model
 - [Audit log](https://better-auth-panel.bythanh.dev/docs/audit-log/)
 - [Analytics](https://better-auth-panel.bythanh.dev/docs/analytics/)
+- [Customize the UI & fork guide](https://github.com/Tranthanh98/better-auth-dashboard/blob/master/docs/customize-ui.md): eject the UI source with `npx better-auth-panel eject-ui` or maintain a fork
 - [Changelog](https://github.com/Tranthanh98/better-auth-dashboard/blob/master/CHANGELOG.md) and [roadmap](https://github.com/Tranthanh98/better-auth-dashboard/blob/master/ROADMAP.md)
 
 ## Contributing

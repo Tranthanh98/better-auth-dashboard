@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import type { Plugin } from "vite";
 
 const ID = "virtual:world-map";
@@ -71,10 +72,8 @@ function toPath(points: Point[]) {
 }
 
 function createWorldMap() {
-  const file = new URL(
-    "./node_modules/world-atlas/countries-110m.json",
-    import.meta.url
-  );
+  const require = createRequire(import.meta.url);
+  const file = require.resolve("world-atlas/countries-110m.json");
   const { transform, arcs, objects } = JSON.parse(
     readFileSync(file, "utf8")
   ) as Topology;

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `npx better-auth-panel eject-ui [dir]` CLI command that copies a standalone Vite + React + Tailwind CSS v4 + shadcn/ui copy of the dashboard UI into your project while keeping the `better-auth-panel` server plugin as an npm dependency, with `--auth-url`, `--base-path`, `--title`, `--login-url` and `--force` flags.
+- `ui?: boolean` option on `adminPanel()` (`ui: false` disables the embedded `/dashboard` static routes while keeping all `/admin-dashboard/*` API endpoints active).
+- Standalone `VITE_BASE_PATH` and `VITE_TITLE` environment variable support in the UI, monorepo-safe `world-atlas` resolution in `world-map-plugin.ts`, and the UI customization & fork maintenance guide (`docs/customize-ui.md`).
+
 ## 0.8.0 (2027-01-01)
 
 ### Added

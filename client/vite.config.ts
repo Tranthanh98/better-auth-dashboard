@@ -1,20 +1,29 @@
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import { worldMap } from "./world-map-plugin";
 
-// The npm package embeds this build: one stylesheet, one main script and the
-// scripts it loads on demand. See packages/better-auth-panel/scripts/embed-ui.mjs.
-export default defineConfig({
-  plugins: [tailwindcss(), react(), worldMap()],
-  resolve: {
-    alias: { "@": fileURLToPath(new URL("./app", import.meta.url)) },
-  },
-  // Terser takes a few seconds longer than esbuild and saves about 4%.
-  build: {
-    modulePreload: { polyfill: false },
-    minify: "terser",
-    terserOptions: { compress: { passes: 2 } },
-  },
+function normalizeViteBase(value: string | undefined) {
+  const trimmed = (value ?? "").trim().replace(/^\/+|\/+$/g, "");
+  return trimmed ? `/${trimmed}/` : "/";
+}
+
+const rootDir = fileURLToPath(new URL(".", import.meta.url));
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, rootDir, "VITE_");
+  return {
+    base: normalizeViteBase(env.VITE_BASE_PATH),
+    plugins: [tailwindcss(), react(), worldMap()],
+    resolve: {
+      alias: { "@": fileURLToPath(new URL("./app", import.meta.url)) },
+    },
+    // Terser takes a few seconds longer than esbuild and saves about 4%.
+    build: {
+      modulePreload: { polyfill: false },
+      minify: "terser",
+      terserOptions: { compress: { passes: 2 } },
+    },
+  };
 });
